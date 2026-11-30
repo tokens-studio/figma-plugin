@@ -27,9 +27,7 @@
   "docs": "文档",
   "reportIssue": "报告问题",
   "termsAndConditions": "条款和条件",
-  "consentDescription": "请勾选下方选项表示同意，以继续使用 Tokens Studio for Figma 插件。部分同意项为必选，且可随时撤回。",
+  "consentDescription": "请接受服务条款，以继续使用 Tokens Studio for Figma 插件。你可以随时撤回同意。",
   "termsOfService": "服务条款",
-  "performanceAnalytics": "性能分析",
-  "optional": "（可选）",
   "agreeAndContinue": "同意并继续"
 }

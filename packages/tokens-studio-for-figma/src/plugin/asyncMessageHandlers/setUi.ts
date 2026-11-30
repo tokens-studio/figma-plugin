@@ -43,7 +43,7 @@ export const setUi: AsyncMessageChannelHandlers[AsyncMessageTypes.SET_UI] = asyn
     seenTermsUpdate2026: msg.seenTermsUpdate2026,
     seenTermsUpdate2026Subprocessors: msg.seenTermsUpdate2026Subprocessors,
     acceptedStudioConsent: msg.acceptedStudioConsent,
-    performanceAnalyticsConsent: msg.performanceAnalyticsConsent,
+    launchScreenPending: msg.launchScreenPending,
     bitbucketSecurityNoticeViews2026: msg.bitbucketSecurityNoticeViews2026,
   });
   figma.ui.resize(width, height);

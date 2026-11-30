@@ -51,18 +51,7 @@ describe('ConsentDialog', () => {
     expect(getByTestId('consent-agree')).toHaveProperty('disabled', false);
 
     fireEvent.click(getByTestId('consent-agree'));
-    expect(onAgree).toHaveBeenCalledWith({ performanceAnalytics: false });
-  });
-
-  it('passes the optional analytics choice to onAgree', () => {
-    const onAgree = jest.fn();
-    const { getByTestId } = render(<ConsentDialog isOpen onAgree={onAgree} />);
-
-    fireEvent.click(getByTestId('consent-terms'));
-    fireEvent.click(getByTestId('consent-analytics'));
-    fireEvent.click(getByTestId('consent-agree'));
-
-    expect(onAgree).toHaveBeenCalledWith({ performanceAnalytics: true });
+    expect(onAgree).toHaveBeenCalledTimes(1);
   });
 
   it('calls onCancel from the Cancel button', () => {

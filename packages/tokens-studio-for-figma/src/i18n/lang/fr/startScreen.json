@@ -27,9 +27,7 @@
   "docs": "Documentation",
   "reportIssue": "Signaler un problème",
   "termsAndConditions": "Conditions générales",
-  "consentDescription": "Cochez les cases pour donner votre consentement et continuer à utiliser le plugin Tokens Studio pour Figma. Certains consentements sont obligatoires et révocables.",
+  "consentDescription": "Acceptez les Conditions d’utilisation pour continuer à utiliser le plugin Tokens Studio pour Figma. Vous pouvez retirer votre consentement à tout moment.",
   "termsOfService": "Conditions d’utilisation",
-  "performanceAnalytics": "Analyses de performance",
-  "optional": "(facultatif)",
   "agreeAndContinue": "Accepter et continuer"
 }

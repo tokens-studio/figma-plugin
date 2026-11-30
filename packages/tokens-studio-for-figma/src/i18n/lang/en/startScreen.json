@@ -27,9 +27,7 @@
   "docs": "Docs",
   "reportIssue": "Report issue",
   "termsAndConditions": "Terms & Conditions",
-  "consentDescription": "Please give the consent by checking the boxes to continue using Tokens Studio Plugin for Figma. Some of the consents are required and revocable.",
+  "consentDescription": "Please accept the Terms of service to continue using Tokens Studio Plugin for Figma. You can revoke your consent at any time.",
   "termsOfService": "Terms of service",
-  "performanceAnalytics": "Performance analytics",
-  "optional": "(optional)",
   "agreeAndContinue": "Agree & Continue"
 }

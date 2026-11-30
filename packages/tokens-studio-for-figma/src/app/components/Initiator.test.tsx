@@ -712,7 +712,7 @@ describe('Initiator', () => {
       seenTermsUpdate2026: false,
       seenTermsUpdate2026Subprocessors: false,
       acceptedStudioConsent: false,
-      performanceAnalyticsConsent: false,
+      launchScreenPending: false,
       bitbucketSecurityNoticeViews2026: 0,
     });
   });

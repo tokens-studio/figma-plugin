@@ -99,7 +99,7 @@ export type SavedSettings = {
   seenTermsUpdate2026?: boolean;
   seenTermsUpdate2026Subprocessors?: boolean;
   acceptedStudioConsent?: boolean;
-  performanceAnalyticsConsent?: boolean;
+  launchScreenPending?: boolean;
   bitbucketSecurityNoticeViews2026?: number;
 };
 
@@ -142,7 +142,7 @@ export function notifyUISettings(
     seenTermsUpdate2026,
     seenTermsUpdate2026Subprocessors,
     acceptedStudioConsent,
-    performanceAnalyticsConsent,
+    launchScreenPending,
     bitbucketSecurityNoticeViews2026,
   }: SavedSettings,
 ) {
@@ -187,7 +187,7 @@ export function notifyUISettings(
       seenTermsUpdate2026,
       seenTermsUpdate2026Subprocessors,
       acceptedStudioConsent,
-      performanceAnalyticsConsent,
+      launchScreenPending,
       bitbucketSecurityNoticeViews2026,
     },
   });

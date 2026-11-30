@@ -1,11 +1,13 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, {
+  useCallback, useEffect, useRef, useState,
+} from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import TermsUpdateModal from '../TermsUpdateModal';
 import LegacyLicenseSignInNotice from '../LegacyLicenseSignInNotice';
 import App from '../App';
 import FigmaLoading from '../FigmaLoading';
 import LaunchScreen from '../LaunchScreen/LaunchScreen';
-import ConsentDialog, { ConsentChoices } from '../LaunchScreen/ConsentDialog';
+import ConsentDialog from '../LaunchScreen/ConsentDialog';
 import { OAuthDeviceCodeModal } from '../Login/OAuthDeviceCodeModal';
 import { useAuthStore } from '@/app/store/useAuthStore';
 import { TOKENS_STUDIO_APP_URL } from '@/constants/TokensStudio';
@@ -29,6 +31,7 @@ import AuthModal from '../AuthModal';
 import PullDialog from '../PullDialog';
 import { useFigmaTheme } from '@/hooks/useFigmaTheme';
 import Box from '../Box';
+import { getLastopened } from '@/selectors';
 import { darkThemeMode, lightThemeMode } from '@/stitches.config';
 import BitbucketMigrationDialog from '../BitbucketMigrationDialog';
 import BitbucketSecurityNotice from '../BitbucketSecurityNotice';
@@ -52,23 +55,37 @@ export const AppContainer = (params: Props) => {
   const dispatch = useDispatch<Dispatch>();
   const startupProcess = useStartupProcess(params);
   const [showLoadingScreen, setShowLoadingScreen] = useState(true);
-  // The launch screen and consent dialog are skipped in Jest and Cypress, whose flows expect the app right after loading.
-  const [isAutomatedTest] = useState(() => process.env.NODE_ENV === 'test' || !!(window as any).Cypress);
-  // Shown after every startup until the user logs in or continues without an account.
-  const [showLaunchScreen, setShowLaunchScreen] = useState(!isAutomatedTest);
   const hasConsented = useSelector((state: RootState) => state.settings.acceptedStudioConsent);
+  const launchScreenPending = useSelector((state: RootState) => state.settings.launchScreenPending);
+  // 0 only on the first-ever launch; anyone who opened the plugin before never sees the launch screen.
+  const isFirstLaunch = useSelector(getLastopened) === 0;
+  // lastOpened stays 0 for this session, so "Continue without Account" is also remembered here.
+  const [launchScreenDismissed, setLaunchScreenDismissed] = useState(false);
+  const firstLaunchHandled = useRef(false);
 
   const handleCreateAccount = useCallback(() => {
     window.open(`https://${TOKENS_STUDIO_APP_URL}/register`, '_blank');
   }, []);
 
-  const handleContinueWithoutAccount = useCallback(() => {
-    setShowLaunchScreen(false);
-  }, []);
-
   const {
     loginWithOAuth, logout, isAuthenticated, isLoading: isLoggingIn, error: loginError,
   } = useAuthStore();
+
+  // New users keep seeing the launch screen until they log in or continue without an account.
+  const showLaunchScreen = !isAuthenticated && !launchScreenDismissed && (isFirstLaunch || !!launchScreenPending);
+  const showConsentDialog = isAuthenticated && !hasConsented && !showLoadingScreen;
+
+  // On the first launch, save that the launch screen is pending so it comes back if the plugin is closed.
+  useEffect(() => {
+    if (showLoadingScreen || firstLaunchHandled.current || !isFirstLaunch) return;
+    firstLaunchHandled.current = true;
+    if (!isAuthenticated) dispatch.settings.setLaunchScreenPending(true);
+  }, [dispatch, showLoadingScreen, isFirstLaunch, isAuthenticated]);
+
+  const handleContinueWithoutAccount = useCallback(() => {
+    setLaunchScreenDismissed(true);
+    dispatch.settings.setLaunchScreenPending(false);
+  }, [dispatch]);
 
   const handleLogIn = useCallback(async () => {
     try {
@@ -79,21 +96,22 @@ export const AppContainer = (params: Props) => {
     }
   }, [loginWithOAuth]);
 
-  // Signed in (on startup or via Log In): go straight to the app.
+  // A completed login (on startup or via Log In) clears the pending launch screen.
   useEffect(() => {
-    if (isAuthenticated) setShowLaunchScreen(false);
-  }, [isAuthenticated]);
+    if (isAuthenticated && launchScreenPending) dispatch.settings.setLaunchScreenPending(false);
+  }, [dispatch, isAuthenticated, launchScreenPending]);
 
-  // Signed-in users must accept the terms once; the analytics choice is saved but not acted on yet.
-  const handleConsentAgree = useCallback(({ performanceAnalytics }: ConsentChoices) => {
-    dispatch.settings.setStudioConsent({ accepted: true, performanceAnalytics });
+  // Signed-in users must accept the terms once.
+  const handleConsentAgree = useCallback(() => {
+    dispatch.settings.setAcceptedStudioConsent(true);
   }, [dispatch]);
 
   // The terms are required, so declining signs the user out and returns to the launch screen.
   const handleConsentDecline = useCallback(() => {
     logout();
-    setShowLaunchScreen(true);
-  }, [logout]);
+    setLaunchScreenDismissed(false);
+    dispatch.settings.setLaunchScreenPending(true);
+  }, [dispatch, logout]);
 
   const handleCancelLoadingScreen = useCallback(() => {
     startupProcess.cancelToken.cancel();
@@ -158,7 +176,7 @@ export const AppContainer = (params: Props) => {
         ) : <App />}
       </FigmaLoading>
       <ConsentDialog
-        isOpen={isAuthenticated && !hasConsented && !showLoadingScreen && !isAutomatedTest}
+        isOpen={showConsentDialog}
         onAgree={handleConsentAgree}
         onCancel={handleConsentDecline}
       />
@@ -170,7 +188,8 @@ export const AppContainer = (params: Props) => {
         !showLoadingScreen && <PullDialog />
       }
       <WindowResizer />
-      <OnboardingFlow />
+      {/* On a first launch, wait until the launch screen and consent dialog are gone. */}
+      {!showLaunchScreen && !showConsentDialog && <OnboardingFlow />}
       <SecondScreenSync />
       <AuthModal />
       <BitbucketMigrationDialog />

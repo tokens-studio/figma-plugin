@@ -7,7 +7,6 @@ import { styled } from '@/stitches.config';
 import { Modal } from '../Modal/Modal';
 
 const TERMS_URL = 'https://production.tokens.studio/legal/terms-of-service';
-const PRIVACY_URL = 'https://production.tokens.studio/legal/privacy-policy';
 
 const Description = styled('p', {
   fontSize: '$xsmall',
@@ -31,35 +30,25 @@ const Required = styled('span', {
   color: '$dangerFg',
 });
 
-export type ConsentChoices = {
-  performanceAnalytics: boolean
-};
-
 type Props = {
   isOpen: boolean
-  onAgree?: (choices: ConsentChoices) => void
+  onAgree?: () => void
   onCancel?: () => void
 };
 
 export default function ConsentDialog({ isOpen, onAgree, onCancel }: Props) {
   const { t } = useTranslation(['startScreen']);
   const [termsAccepted, setTermsAccepted] = useState(false);
-  const [performanceAnalytics, setPerformanceAnalytics] = useState(false);
 
-  // The dialog stays mounted, so start from unticked boxes each time it opens (e.g. signing in again after Cancel).
+  // The dialog stays mounted, so start unticked each time it opens (e.g. signing in again after Cancel).
   useEffect(() => {
     if (isOpen) {
       setTermsAccepted(false);
-      setPerformanceAnalytics(false);
     }
   }, [isOpen]);
 
   const handleTermsChange = useCallback((checked: boolean | 'indeterminate') => {
     setTermsAccepted(checked === true);
-  }, []);
-
-  const handleAnalyticsChange = useCallback((checked: boolean | 'indeterminate') => {
-    setPerformanceAnalytics(checked === true);
   }, []);
 
   const handleCancel = useCallback(() => {
@@ -72,8 +61,8 @@ export default function ConsentDialog({ isOpen, onAgree, onCancel }: Props) {
   }, []);
 
   const handleAgree = useCallback(() => {
-    onAgree?.({ performanceAnalytics });
-  }, [onAgree, performanceAnalytics]);
+    onAgree?.();
+  }, [onAgree]);
 
   return (
     <Modal
@@ -105,18 +94,6 @@ export default function ConsentDialog({ isOpen, onAgree, onCancel }: Props) {
           <ConsentLabel htmlFor="consent-terms">
             <a href={TERMS_URL} target="_blank" rel="noreferrer">{t('termsOfService')}</a>
             <Required aria-hidden>*</Required>
-          </ConsentLabel>
-        </Stack>
-        <Stack direction="row" gap={3} align="center">
-          <Checkbox
-            id="consent-analytics"
-            checked={performanceAnalytics}
-            onCheckedChange={handleAnalyticsChange}
-            data-testid="consent-analytics"
-          />
-          <ConsentLabel htmlFor="consent-analytics">
-            <a href={PRIVACY_URL} target="_blank" rel="noreferrer">{t('performanceAnalytics')}</a>
-            {t('optional')}
           </ConsentLabel>
         </Stack>
       </Stack>

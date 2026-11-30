@@ -27,9 +27,7 @@
   "docs": "Documentatie",
   "reportIssue": "Probleem melden",
   "termsAndConditions": "Algemene voorwaarden",
-  "consentDescription": "Vink de vakjes aan om toestemming te geven en Tokens Studio Plugin voor Figma te blijven gebruiken. Sommige toestemmingen zijn verplicht en kunnen worden ingetrokken.",
+  "consentDescription": "Accepteer de Servicevoorwaarden om Tokens Studio Plugin voor Figma te blijven gebruiken. Je kunt je toestemming op elk moment intrekken.",
   "termsOfService": "Servicevoorwaarden",
-  "performanceAnalytics": "Prestatieanalyse",
-  "optional": "(optioneel)",
   "agreeAndContinue": "Akkoord en doorgaan"
 }
