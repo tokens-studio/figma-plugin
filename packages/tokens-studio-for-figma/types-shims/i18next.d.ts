@@ -2,6 +2,9 @@
 // tsconfig.json maps `i18next` here for type-checking only. Remove this and the mapping once we are on TypeScript 5.
 // It covers what we use, plus the types react-i18next imports.
 
+// Type parameters and names mirror i18next's own declarations, which react-i18next imports by name and position.
+/* eslint-disable @typescript-eslint/no-unused-vars, @typescript-eslint/ban-types, @typescript-eslint/naming-convention */
+
 export type Namespace = string | readonly string[];
 export type FlatNamespace = string;
 export type KeyPrefix<Ns> = string | undefined;
