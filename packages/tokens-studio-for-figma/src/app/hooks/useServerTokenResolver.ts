@@ -9,6 +9,7 @@ import {
 } from '@/selectors';
 import { Dispatch, RootState } from '@/app/store';
 import { useAuthStore } from '@/app/store/useAuthStore';
+import { tryGetStudioAccessToken } from '@/app/store/providers/tokens-studio/studioAuth';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 import { TokenSetStatus } from '@/constants/TokenSetStatus';
 import { fetchServerResolvedTokens } from '@/utils/tokensStudio/fetchServerResolvedTokens';
@@ -78,8 +79,7 @@ export function useServerTokenResolver() {
     }
 
     debounceTimer.current = setTimeout(async () => {
-      const { oauthTokens } = useAuthStore.getState();
-      if (!oauthTokens?.accessToken) return;
+      if (!useAuthStore.getState().oauthTokens?.accessToken) return;
 
       const themeSelections = buildThemeSelections();
       const activeSets = Object.entries(usedTokenSet)
@@ -89,6 +89,10 @@ export function useServerTokenResolver() {
       requestId.current += 1;
       const thisRequest = requestId.current;
 
+      // Renews the sign-in first when the stored token has (nearly) expired.
+      const accessToken = await tryGetStudioAccessToken();
+      if (!accessToken || thisRequest !== requestId.current) return;
+
       // Clear any stale server-resolved tokens before starting a new fetch cycle
       dispatch.tokenState.setServerResolvedTokens(null);
 
@@ -96,7 +100,7 @@ export function useServerTokenResolver() {
         apiBaseUrl: serverResolverContext.apiBaseUrl,
         projectId: serverResolverContext.projectId,
         changeSetId: serverResolverContext.changeSetId,
-        authToken: oauthTokens.accessToken,
+        authToken: accessToken,
         themeSelections,
         activeSets,
       });

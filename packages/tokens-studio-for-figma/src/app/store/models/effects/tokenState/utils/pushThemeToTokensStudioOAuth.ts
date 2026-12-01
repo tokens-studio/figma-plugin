@@ -6,6 +6,8 @@ import { TOKENS_STUDIO_APP_URL } from '@/constants/TokensStudio';
 import { useAuthStore } from '@/app/store/useAuthStore';
 import { notifyToUI } from '@/plugin/notifiers';
 import { RestApiError } from '@/utils/tokensStudio/restApi';
+import { studioApiErrorFromResponse } from '@/utils/tokensStudio/StudioApiError';
+import { withStudioAuth } from '@/app/store/providers/tokens-studio/studioAuth';
 import {
   lookupBySanitized,
   resolveSanitizedKey,
@@ -28,8 +30,7 @@ export type ThemePushResult = { ok: true; skipped?: true } | { ok: false; failur
  * Fetch existing theme groups from the REST API to resolve group name → ID.
  */
 async function fetchThemeGroupId(projectId: string, groupName: string, changeSetId?: string): Promise<string | null> {
-  const { oauthTokens } = useAuthStore.getState();
-  if (!oauthTokens?.accessToken) return null;
+  if (!useAuthStore.getState().oauthTokens?.accessToken) return null;
 
   const studioUrl = TOKENS_STUDIO_APP_URL;
   const apiBaseUrl = OAuthService.getApiBaseUrl(studioUrl);
@@ -37,14 +38,16 @@ async function fetchThemeGroupId(projectId: string, groupName: string, changeSet
   const url = `${apiBaseUrl}/api/v1/projects/${projectId}/theme_groups${csQuery}`;
 
   try {
-    const res = await fetch(url, {
-      headers: {
-        Authorization: `Bearer ${oauthTokens.accessToken}`,
-        'Content-Type': 'application/json',
-      },
+    const json = await withStudioAuth(async (accessToken) => {
+      const res = await fetch(url, {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+      });
+      if (!res.ok) throw await studioApiErrorFromResponse(res, 'Failed to fetch theme groups');
+      return res.json();
     });
-    if (!res.ok) return null;
-    const json = await res.json();
     const groups = json.data || [];
     // Server names are raw; `groupName` is sanitized. Compare sanitized forms so
     // an existing group is matched instead of being re-created.
