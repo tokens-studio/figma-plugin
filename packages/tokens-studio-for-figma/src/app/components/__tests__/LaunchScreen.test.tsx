@@ -2,6 +2,7 @@ import React from 'react';
 import { fireEvent, render } from '@testing-library/react';
 import LaunchScreen from '../LaunchScreen/LaunchScreen';
 import ConsentDialog from '../LaunchScreen/ConsentDialog';
+import { TOKENS_STUDIO_APP_URL } from '@/constants/TokensStudio';
 
 describe('LaunchScreen', () => {
   it('calls the matching handler for each button', () => {
@@ -30,6 +31,13 @@ describe('LaunchScreen', () => {
 
     expect(getByTestId('launch-screen-log-in')).toHaveProperty('disabled', true);
     expect(getByRole('alert').textContent).toBe('Login failed');
+  });
+
+  it('loads the animation from the Studio host of this build', () => {
+    const { getByTestId } = render(<LaunchScreen />);
+
+    expect(getByTestId('launch-screen-animation').getAttribute('src'))
+      .toBe(`https://${TOKENS_STUDIO_APP_URL}/figma-plugin/launch-screen-v1.webm`);
   });
 
   it('renders the footer links', () => {

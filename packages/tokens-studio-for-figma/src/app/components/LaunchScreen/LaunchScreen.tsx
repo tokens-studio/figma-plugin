@@ -2,12 +2,13 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Stack } from '@tokens-studio/ui';
 import { styled } from '@/stitches.config';
+import { TOKENS_STUDIO_APP_URL } from '@/constants/TokensStudio';
 import { LaunchScreenLayout } from './LaunchScreenLayout';
 
-// Loaded from jsDelivr instead of bundled, so the 3 MB video doesn't bloat the plugin. Pinned to a commit
-// so the cached file never changes; the source lives in media/launch-screen.webm. If it can't load
-// (e.g. offline), the dark background shows on its own.
-const LAUNCH_ANIMATION_URL = 'https://cdn.jsdelivr.net/gh/tokens-studio/figma-plugin@9c9ec17feee91a868ea0b5ab3b6ae2fdfa2402e9/packages/tokens-studio-for-figma/src/app/assets/launch-screen.webm';
+// Served by Studio (frontends/nuxt-vue/public/figma-plugin/ in studio-on-rails) instead of bundled, so the
+// 3 MB video doesn't bloat the plugin. The file name is versioned: ship a changed animation as a new
+// file rather than replacing this one. If it can't load (e.g. offline), the dark background shows on its own.
+const LAUNCH_ANIMATION_URL = `https://${TOKENS_STUDIO_APP_URL}/figma-plugin/launch-screen-v1.webm`;
 
 const SLACK_URL = 'https://tokens.studio/slack';
 const DOCS_URL = 'https://docs.tokens.studio/?ref=launchscreen';
