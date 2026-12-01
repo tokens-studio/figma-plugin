@@ -135,7 +135,7 @@ export const pushToTokensStudioOAuth = async ({
         break;
       case 'BATCH_UPDATE_TOKENS':
         result = await batchUpdateTokensRest(
-          oauthTokens.accessToken,
+          accessToken,
           apiBaseUrl,
           projectId,
           data.map((update: { token_id: string; changes: { name?: string; value?: unknown } }) => ({
@@ -147,7 +147,7 @@ export const pushToTokensStudioOAuth = async ({
         break;
       case 'LIST_TOKENS':
         // A read, so it gets no success message.
-        return await listTokensSlimRest(oauthTokens.accessToken, apiBaseUrl, projectId, changeSetId);
+        return await listTokensSlimRest(accessToken, apiBaseUrl, projectId, changeSetId);
       case 'CREATE_TOKEN':
         result = await createTokenRest(accessToken, apiBaseUrl, projectId, convertTokenValueForStudio(data), branch, changeSetId);
         break;

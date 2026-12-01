@@ -272,6 +272,28 @@ describe('pushToTokensStudioOAuth token updates', () => {
       .resolves.toEqual([{ id: 'token-1', name: 'color.brand', token_set_id: 'set-1' }]);
     expect(notifyToUI).not.toHaveBeenCalled();
   });
+
+  it('renews an expired sign-in before sending updates or listing tokens', async () => {
+    const refreshTokens = jest.fn(async () => useAuthStore.setState({
+      oauthTokens: {
+        accessToken: 'fresh', refreshToken: 'fresh-refresh', tokenType: 'Bearer', expiresAt: Date.now() + 60 * 60 * 1000,
+      },
+    }));
+    useAuthStore.setState({
+      oauthTokens: {
+        accessToken: 'stale', refreshToken: 'refresh', tokenType: 'Bearer', expiresAt: Date.now() - 1000,
+      },
+      refreshTokens,
+    });
+    jest.mocked(listTokensSlimRest).mockResolvedValue([]);
+
+    await pushToTokensStudioOAuth({ context, action: 'BATCH_UPDATE_TOKENS', data: [{ token_id: 'token-1', changes: { name: 'color.brand' } }] });
+    await pushToTokensStudioOAuth({ context, action: 'LIST_TOKENS', data: {} });
+
+    expect(refreshTokens).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(batchUpdateTokensRest).mock.calls[0][0]).toBe('fresh');
+    expect(jest.mocked(listTokensSlimRest).mock.calls[0][0]).toBe('fresh');
+  });
 });
 
 describe('useTokensStudioOAuth with a lapsed sign-in', () => {
