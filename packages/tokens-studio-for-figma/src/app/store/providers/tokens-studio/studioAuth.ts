@@ -37,6 +37,19 @@ export async function getStudioAccessToken(): Promise<string> {
 }
 
 /**
+ * For requests that fall back quietly when they fail: the access token from getStudioAccessToken,
+ * or null when there is no sign-in or it could not be renewed.
+ */
+export async function tryGetStudioAccessToken(): Promise<string | null> {
+  try {
+    return await getStudioAccessToken();
+  } catch (error) {
+    console.warn('Could not get a Tokens Studio access token:', error);
+    return null;
+  }
+}
+
+/**
  * Runs a Tokens Studio REST request with a live access token: refreshes first when
  * the stored token is (nearly) expired, and once more if the API still answers 401. A 401 after
  * that signs out.

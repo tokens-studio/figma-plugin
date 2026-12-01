@@ -23,6 +23,7 @@ import {
   isTokensStudioSyncSelector,
 } from '@/selectors';
 import { useAuthStore } from '@/app/store/useAuthStore';
+import { tryGetStudioAccessToken } from '@/app/store/providers/tokens-studio/studioAuth';
 import { fetchServerResolvedTokensPerTheme } from '@/utils/tokensStudio/fetchServerResolvedTokensPerTheme';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 import { TokenSetStatus } from '@/constants/TokenSetStatus';
@@ -757,8 +758,10 @@ export default function useTokens() {
         const snapshotContext = serverResolverContext;
         let perThemeServerResolvedTokens: Record<string, Record<string, string>> | null = null;
         if (storageType.provider === StorageProviderType.TOKENS_STUDIO_OAUTH && snapshotContext) {
-          const { oauthTokens } = useAuthStore.getState();
-          if (oauthTokens?.accessToken) {
+          const accessToken = useAuthStore.getState().oauthTokens?.accessToken
+            ? await tryGetStudioAccessToken()
+            : null;
+          if (accessToken) {
             const selectedThemeObjects = themes.filter((t) => selectedThemes.includes(t.id));
             perThemeServerResolvedTokens = await fetchServerResolvedTokensPerTheme(
               selectedThemeObjects,
@@ -766,7 +769,7 @@ export default function useTokens() {
                 apiBaseUrl: snapshotContext.apiBaseUrl,
                 projectId: snapshotContext.projectId,
                 changeSetId: snapshotContext.changeSetId,
-                authToken: oauthTokens.accessToken,
+                authToken: accessToken,
               },
             );
             // Bail out of the write if the user switched project/change-set
