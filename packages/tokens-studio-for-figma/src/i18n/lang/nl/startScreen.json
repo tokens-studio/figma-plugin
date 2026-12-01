@@ -19,5 +19,15 @@
   "loadFromProvider": "Laden van synchronisatieprovider",
   "selectProvider": "Selecteer een aanbieder",
   "chooseProvider": "Kies een aanbieder...",
-  "loadingTokens": "Tokens laden van synchronisatieprovider..."
+  "loadingTokens": "Tokens laden van synchronisatieprovider...",
+  "createAccount": "Account aanmaken",
+  "logIn": "Inloggen",
+  "continueWithoutAccount": "Doorgaan zonder account",
+  "joinSlackShort": "Word lid van Slack",
+  "docs": "Documentatie",
+  "reportIssue": "Probleem melden",
+  "termsAndConditions": "Algemene voorwaarden",
+  "consentDescription": "Accepteer de Servicevoorwaarden om Tokens Studio Plugin voor Figma te blijven gebruiken. Je kunt je toestemming op elk moment intrekken.",
+  "termsOfService": "Servicevoorwaarden",
+  "agreeAndContinue": "Akkoord en doorgaan"
 }
