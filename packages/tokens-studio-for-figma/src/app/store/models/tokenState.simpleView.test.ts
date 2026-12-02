@@ -110,6 +110,106 @@ describe('token set writes in a Tokens Studio project in Simple view', () => {
   });
 });
 
+describe('variable imports and deletes in a Tokens Studio project in Simple view', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  const importedDark = {
+    id: 'color-mode-dark',
+    name: 'Dark',
+    group: 'Color-mode',
+    selectedTokenSets: { 'Color-mode/Dark': 'enabled' },
+    $figmaStyleReferences: {},
+    $figmaVariableReferences: { bg: 'key-bg', accent: 'key-accent' },
+    $figmaCollectionId: 'c1',
+    $figmaModeId: 'm2',
+  };
+  const studioDark = {
+    ...importedDark,
+    id: 'o-dark',
+    selectedTokenSets: { 'Color-mode/Light': 'enabled', 'Color-mode/Dark': 'enabled' },
+    $figmaStyleReferences: { bg: 'S:1,' },
+    $figmaVariableReferences: { bg: 'key-bg' },
+  };
+
+  it('adds an imported mode\'s variable references and keeps its Studio id, sets and styles', () => {
+    const store = setup({ simple: true });
+    store.dispatch.tokenState.replaceThemes([studioDark] as any);
+
+    store.dispatch.tokenState.setThemesFromVariables([importedDark] as any);
+
+    expect(store.getState().tokenState.importedThemes).toEqual({
+      newThemes: [],
+      updatedThemes: [{ ...studioDark, $figmaVariableReferences: { bg: 'key-bg', accent: 'key-accent' } }],
+    });
+  });
+
+  it('updates nothing when the references are already there', () => {
+    const store = setup({ simple: true });
+    store.dispatch.tokenState.replaceThemes([{ ...studioDark, $figmaVariableReferences: importedDark.$figmaVariableReferences }] as any);
+
+    store.dispatch.tokenState.setThemesFromVariables([importedDark] as any);
+
+    expect(store.getState().tokenState.importedThemes.updatedThemes).toEqual([]);
+  });
+
+  it('keeps today\'s merge in an Advanced project', () => {
+    const store = setup({ simple: false });
+    store.dispatch.tokenState.replaceThemes([studioDark] as any);
+
+    store.dispatch.tokenState.setThemesFromVariables([importedDark] as any);
+
+    expect(store.getState().tokenState.importedThemes.updatedThemes).toEqual([
+      { ...importedDark, selectedTokenSets: studioDark.selectedTokenSets },
+    ]);
+  });
+
+  it('takes refused sets out of the imported tokens', () => {
+    const store = setup({ simple: true });
+    const token = (parent?: string) => ({
+      name: 'bg', value: '#fff', type: 'color', parent,
+    });
+    store.dispatch.tokenState.setTokensFromVariables({ colors: [token('Color-mode/New'), token('Motion/Mode 1')] } as any);
+
+    store.dispatch.tokenState.removeImportedTokensOfSets(['Motion/Mode 1']);
+
+    expect(store.getState().tokenState.importedTokens.newTokens.map(({ parent }) => parent)).toEqual(['Color-mode/New']);
+  });
+
+  it('keeps a set order that is older than the sets from adding or dropping one', () => {
+    const store = setup({ simple: true });
+
+    store.dispatch.tokenState.setTokenSetOrder(['Color-mode/Dark', 'Motion/Mode 1']);
+
+    const { tokens } = store.getState().tokenState;
+    expect(Object.keys(tokens)).toEqual(['Color-mode/Dark', 'Color-mode/Light']);
+    expect(Object.values(tokens).every(Array.isArray)).toBe(true);
+  });
+
+  const deleteFrom = async (store: Store, parent: string) => {
+    store.dispatch.tokenState.deleteToken({ parent, path: 'bg', id: 't1' } as any);
+    await flush();
+    mockPush.mock.calls.find(([args]) => args.action === 'DELETE_TOKEN')?.[0].successCallback?.({});
+  };
+
+  it('reloads after a delete from the default mode, which deletes the other modes\' values too', async () => {
+    const store = setup({ simple: true });
+
+    await deleteFrom(store, 'Color-mode/Light');
+
+    expect(mockReload).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads nothing after a delete from another mode or in an Advanced project', async () => {
+    await deleteFrom(setup({ simple: true }), 'Color-mode/Dark');
+    await deleteFrom(setup({ simple: false }), 'Color-mode/Light');
+
+    expect(actions()).toEqual(['DELETE_TOKEN', 'DELETE_TOKEN']);
+    expect(mockReload).not.toHaveBeenCalled();
+  });
+});
+
 describe('token set writes in any other project keep today\'s payloads', () => {
   beforeEach(() => {
     jest.clearAllMocks();

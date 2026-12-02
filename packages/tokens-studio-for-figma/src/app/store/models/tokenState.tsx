@@ -47,7 +47,9 @@ import { TokenFormat, TokenFormatOptions, setFormat } from '@/plugin/TokenFormat
 import { pushToTokensStudioOAuth } from '../providers/tokens-studio';
 import type { StudioSimpleView } from '@/types/StudioSimpleView';
 import { getStudioSimpleView } from '@/selectors/studioSimpleViewSelector';
-import { findModeBySetName, simpleViewRuleMessage } from '@/utils/tokensStudio/simpleView';
+import {
+  findModeById, findModeBySetName, isDefaultModeSet, simpleViewRuleMessage,
+} from '@/utils/tokensStudio/simpleView';
 import { reloadStudioProject } from '../providers/tokens-studio/tokensStudioOAuth';
 import { renameSimpleMode } from '../providers/tokens-studio/simpleViewActions';
 import { StorageTypeCredential, TokensStudioOAuthStorageType } from '@/types/StorageType';
@@ -312,9 +314,11 @@ export const tokenState = createModel<RootModel>()({
       lastSyncedState: data,
     }),
     setTokenSetOrder: (state, data: string[]) => {
-      const newTokens = {};
-      data.forEach((set) => {
-        Object.assign(newTokens, { [set]: state.tokens[set] });
+      // The tree sends the order debounced, so it can be older than the sets: a set that is gone stays gone, and one
+      // added since keeps its tokens.
+      const newTokens: TokenStore['values'] = {};
+      [...data, ...Object.keys(state.tokens)].forEach((set) => {
+        if (set in state.tokens && !(set in newTokens)) newTokens[set] = state.tokens[set];
       });
       return {
         ...state,
@@ -332,6 +336,14 @@ export const tokenState = createModel<RootModel>()({
     setRenamedCollections: (state, renamedCollections: [string, string][] | null) => ({
       ...state,
       renamedCollections,
+    }),
+    // Takes tokens out of the import dialog: their sets can't be written to.
+    removeImportedTokensOfSets: (state, sets: string[]): TokenState => ({
+      ...state,
+      importedTokens: {
+        newTokens: state.importedTokens.newTokens.filter((token) => !token.parent || !sets.includes(token.parent)),
+        updatedTokens: state.importedTokens.updatedTokens.filter((token) => !token.parent || !sets.includes(token.parent)),
+      },
     }),
     resetImportedTokens: (state) => {
       // Strip the ephemeral fromVariableImport flag from all sets so a future style import
@@ -827,7 +839,16 @@ export const tokenState = createModel<RootModel>()({
           return t.id === theme.id || (t.name === theme.name && t.group === theme.group);
         });
 
-        if (existingTheme) {
+        if (existingTheme && findModeById(state.studioSimpleView, existingTheme.id)) {
+          // Simple view: Studio keeps the mode's name, sets and styles. An import only adds variable references.
+          const importedMode = {
+            ...existingTheme,
+            $figmaVariableReferences: { ...existingTheme.$figmaVariableReferences, ...theme.$figmaVariableReferences },
+            $figmaCollectionId: theme.$figmaCollectionId,
+            $figmaModeId: theme.$figmaModeId,
+          };
+          if (!isEqual(importedMode, existingTheme)) updatedThemes.push(importedMode);
+        } else if (existingTheme) {
           // Check if anything has changed that requires an update
           const needsUpdate = !isEqual(existingTheme.selectedTokenSets, theme.selectedTokenSets)
             || !isEqual(existingTheme.name, theme.name)
@@ -934,6 +955,8 @@ export const tokenState = createModel<RootModel>()({
             data: {
               id: payload.id,
             },
+            // Simple view: deleting a token from the default mode deletes the other modes' values in Studio too.
+            ...(isDefaultModeSet(getStudioSimpleView(rootState), payload.parent) ? { successCallback: () => { reloadStudioProject(); } } : {}),
           });
         }
       }

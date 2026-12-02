@@ -143,8 +143,25 @@ export function setTokensFromVariables(dispatch: RematchDispatch<RootModel>) {
 
     if (refusedSets.length > 0) {
       notifyToUI(refusedSetsMessage(refusedSets), { error: true });
+      // Nothing left to import there: take these tokens out of the dialog, so Import all doesn't add them locally.
+      const { newTokens: shownNew = [], updatedTokens: shownUpdated = [] } = store.getState().tokenState.importedTokens ?? {};
+      const refusedParents = [...shownNew, ...shownUpdated]
+        .map((token) => token.parent ?? '')
+        .filter((parent) => parent && refusedSets.includes(sanitizeTokenSetName(parent)));
+      dispatch.tokenState.removeImportedTokensOfSets(Array.from(new Set(refusedParents)));
+      const importedSets = Object.entries(store.getState().tokenState.tokenSetMetadata as Record<string, any>)
+        .filter(([, meta]) => meta?.fromVariableImport)
+        .map(([name]) => name);
       // Drop the local copies of what Studio didn't get.
       await reloadStudioProject();
+      // The reload replaced the metadata: mark the written sets again, so Import all doesn't write them twice.
+      const metadata = store.getState().tokenState.tokenSetMetadata as Record<string, any>;
+      dispatch.tokenState.setTokenSetMetadata({
+        ...metadata,
+        ...Object.fromEntries(importedSets.filter((name) => metadata[name]).map((name) => (
+          [name, { ...metadata[name], fromVariableImport: true } as any]
+        ))),
+      });
     }
   };
 }

@@ -65,6 +65,18 @@ export function findModeBySetName(view: StudioSimpleView | null | undefined, tok
   return null;
 }
 
+/** The mode with this id in a project in Simple view, if any. */
+export function findModeById(view: StudioSimpleView | null | undefined, modeId: string) {
+  if (!view?.active) return null;
+  return view.collections.flatMap((collection) => collection.modes).find((mode) => mode.id === modeId) ?? null;
+}
+
+/** Whether the set holds the values of a collection's default mode. */
+export function isDefaultModeSet(view: StudioSimpleView | null | undefined, tokenSetName: string): boolean {
+  const match = findModeBySetName(view, tokenSetName);
+  return !!match && match.mode.id === match.collection.defaultModeId;
+}
+
 /**
  * The collection a folder of the set tree stands for: each of that collection's modes has its set directly in
  * the folder, as `<folder>/<mode>`. A parent folder (`Brand` above `Brand/Colors`) stands for no collection.
