@@ -63,6 +63,7 @@ AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.RESOLVE_STYLE_INFO, 
 AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.SET_NONE_VALUES_ON_NODE, asyncHandlers.setNoneValuesOnNode);
 AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.GET_FIGMA_FONTS, asyncHandlers.getFigmaFonts);
 AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.GET_AVAILABLE_VARIABLE_COLLECTIONS, asyncHandlers.getAvailableVariableCollections);
+AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.CHECK_FIGMA_ENTERPRISE, asyncHandlers.checkFigmaEnterprise);
 AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.REMOVE_STYLES_WITHOUT_CONNECTION, asyncHandlers.removeStylesWithoutConnection);
 AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.SET_AUTH_DATA, asyncHandlers.setAuthData);
 AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.CREATE_LOCAL_VARIABLES, asyncHandlers.createLocalVariables);
@@ -80,6 +81,7 @@ AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.PREVIEW_REQUEST_STAR
 AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.SET_VARIABLE_EXPORT_SETTINGS, asyncHandlers.setVariableExportSettings);
 AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.SET_SELECTED_EXPORT_THEMES, asyncHandlers.setSelectedExportThemes);
 AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.SET_OAUTH_TOKENS, asyncHandlers.setOAuthTokens);
+AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.GET_OAUTH_TOKENS, asyncHandlers.getOAuthTokens);
 AsyncMessageChannel.PluginInstance.handle(
   AsyncMessageTypes.SET_ACTIVE_ORGANIZATION_ID,
   asyncHandlers.setActiveOrganizationId,

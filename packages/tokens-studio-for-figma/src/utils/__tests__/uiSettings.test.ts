@@ -61,6 +61,7 @@ describe('uiSettings', () => {
       shouldSwapStyles: false,
       baseFontSize: '16',
       aliasBaseFontSize: '16',
+      exportExtendedCollections: undefined,
       seenGenericVersionedHeaderMigrationDialog: undefined,
       seenTermsUpdate2026: undefined,
       seenTermsUpdate2026Subprocessors: undefined,
@@ -93,6 +94,7 @@ describe('uiSettings', () => {
       stylesColor: false,
       stylesGradient: false,
       createStylesWithVariableReferences: true,
+      exportExtendedCollections: false,
       ignoreFirstPartForStyles: false,
       prefixStylesWithThemeName: false,
       renameExistingStylesAndVariables: false,
@@ -109,6 +111,7 @@ describe('uiSettings', () => {
       seenGenericVersionedHeaderMigrationDialog: false,
       seenTermsUpdate2026: false,
       seenTermsUpdate2026Subprocessors: false,
+      bitbucketSecurityNoticeViews2026: 0,
     });
   });
 
@@ -130,6 +133,7 @@ describe('uiSettings', () => {
       stylesTypography: true,
       stylesColor: true,
       createStylesWithVariableReferences: true,
+      exportExtendedCollections: false,
       ignoreFirstPartForStyles: false,
       prefixStylesWithThemeName: false,
       scopeVariablesByTokenType: false,
@@ -162,6 +166,7 @@ describe('uiSettings', () => {
       stylesColor: true,
       stylesGradient: false,
       createStylesWithVariableReferences: true,
+      exportExtendedCollections: false,
       ignoreFirstPartForStyles: false,
       prefixStylesWithThemeName: false,
       renameExistingStylesAndVariables: false,
@@ -178,6 +183,7 @@ describe('uiSettings', () => {
       seenGenericVersionedHeaderMigrationDialog: false,
       seenTermsUpdate2026: false,
       seenTermsUpdate2026Subprocessors: false,
+      bitbucketSecurityNoticeViews2026: 0,
     });
   });
 

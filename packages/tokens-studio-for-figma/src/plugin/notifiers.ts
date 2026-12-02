@@ -86,6 +86,7 @@ export type SavedSettings = {
   prefixStylesWithThemeName: boolean;
   renameExistingStylesAndVariables: boolean;
   removeStylesAndVariablesWithoutConnection: boolean;
+  exportExtendedCollections: boolean;
   inspectDeep: boolean;
   shouldSwapStyles: boolean;
   shouldSwapFigmaModes: boolean;
@@ -97,6 +98,7 @@ export type SavedSettings = {
   seenGenericVersionedHeaderMigrationDialog?: boolean;
   seenTermsUpdate2026?: boolean;
   seenTermsUpdate2026Subprocessors?: boolean;
+  bitbucketSecurityNoticeViews2026?: number;
 };
 
 export function notifyUISettings(
@@ -133,9 +135,11 @@ export function notifyUISettings(
     tokenFormat,
     renameExistingStylesAndVariables,
     removeStylesAndVariablesWithoutConnection,
+    exportExtendedCollections,
     seenGenericVersionedHeaderMigrationDialog,
     seenTermsUpdate2026,
     seenTermsUpdate2026Subprocessors,
+    bitbucketSecurityNoticeViews2026,
   }: SavedSettings,
 ) {
   postToUI({
@@ -174,9 +178,11 @@ export function notifyUISettings(
       tokenFormat,
       renameExistingStylesAndVariables,
       removeStylesAndVariablesWithoutConnection,
+      exportExtendedCollections,
       seenGenericVersionedHeaderMigrationDialog,
       seenTermsUpdate2026,
       seenTermsUpdate2026Subprocessors,
+      bitbucketSecurityNoticeViews2026,
     },
   });
   postToUI({

@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import compact from 'just-compact';
 import { OAuthService } from '../services/OAuthService';
 import { TokenRefreshManager } from '../services/TokenRefreshManager';
 import { RefreshError } from '../services/RefreshError';
@@ -9,11 +8,10 @@ import type {
 } from '@/types/oauth';
 import { AsyncMessageChannel } from '@/AsyncMessageChannel';
 import { AsyncMessageTypes } from '@/types/AsyncMessages';
-import { fetchProjectDataRest } from '@/utils/tokensStudio/fetchProjectDataRest';
 import { store } from '@/app/store';
-import { notifyToUI } from '@/plugin/notifiers';
-import { TokenFormat } from '@/plugin/TokenFormatStoreClass';
 import { TOKENS_STUDIO_APP_URL } from '@/constants/TokensStudio';
+import { isProOrganization } from '@/utils/tokensStudio/organizationAccess';
+import { isTokensStudioOAuthType } from '@/utils/is';
 
 interface DeviceCodeState {
   userCode: string;
@@ -37,13 +35,29 @@ interface AuthState {
   loginWithOAuth: () => Promise<void>;
   logout: () => Promise<void>;
   setError: (error: string | null) => void;
-  setActiveOrganization: (orgId: string) => void;
+  // `persist: false` keeps the change to this session, without replacing the org saved for other files.
+  setActiveOrganization: (orgId: string, options?: { persist?: boolean }) => void;
   setActiveProject: (projectId: string) => void;
   setOAuthTokens: (tokens: OAuthTokens | null) => Promise<void>;
-  fetchUserData: (tokens: OAuthTokens, persistedProjectId?: string) => Promise<void>;
+  // `fileOrganizationId`: the org the open file syncs with. Startup passes it, since the file's storage isn't in the
+  // store yet; otherwise it's read from the store.
+  fetchUserData: (tokens: OAuthTokens, persistedProjectId?: string, fileOrganizationId?: string) => Promise<void>;
   fetchProjects: (orgId: string, persistedProjectId?: string) => Promise<void>;
-  loadProjectTokens: (projectId: string) => Promise<void>;
   refreshTokens: () => Promise<void>;
+}
+
+/**
+ * The tokens saved in Figma's client storage, which every open file shares: null when no
+ * one is signed in, undefined when they could not be read.
+ */
+async function readStoredOAuthTokens(): Promise<OAuthTokens | null | undefined> {
+  try {
+    const result = await AsyncMessageChannel.ReactInstance.message({ type: AsyncMessageTypes.GET_OAUTH_TOKENS });
+    return result?.oauthTokens;
+  } catch (error) {
+    console.warn('Could not read the stored Tokens Studio sign-in:', error);
+    return undefined;
+  }
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -168,16 +182,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  setActiveOrganization: (orgId: string) => {
+  setActiveOrganization: (orgId: string, { persist = true } = {}) => {
     set((state) => {
       const org = state.organizations.find((o) => o.id === orgId) || null;
-      const accessArr = org?.subscription?.access || [];
-      const planName = org?.subscription?.plan?.name || '';
-      const isPartner = planName.toLowerCase().includes('partner');
-      const isTrialExpired = !isPartner && (org?.subscription?.plan_status === 'trial_expired' || org?.subscription?.plan_status === 'expired');
-      const isPro = accessArr.includes('figma_plugin') && org?.current_user_seat_type === 'EDITOR' && !isTrialExpired;
 
-      if (org) {
+      if (org && persist) {
         AsyncMessageChannel.ReactInstance.message({
           type: AsyncMessageTypes.SET_ACTIVE_ORGANIZATION_ID,
           activeOrganizationId: org.id,
@@ -188,7 +197,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         activeOrganization: org,
         activeOrganizationId: org?.id || null,
         activeProject: org?.projects?.data?.[0] || null,
-        isPro,
+        isPro: isProOrganization(org),
       };
     });
     // Fetch projects if needed
@@ -204,13 +213,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   setOAuthTokens: async (tokens: OAuthTokens | null) => {
     set({ oauthTokens: tokens, isAuthenticated: !!tokens });
-    AsyncMessageChannel.ReactInstance.message({
+    // Wait for the write, so a refresh that reads the stored tokens next sees these.
+    await AsyncMessageChannel.ReactInstance.message({
       type: AsyncMessageTypes.SET_OAUTH_TOKENS,
       oauthTokens: tokens,
     });
   },
 
-  fetchUserData: async (tokens: OAuthTokens, persistedProjectId?: string) => {
+  fetchUserData: async (tokens: OAuthTokens, persistedProjectId?: string, fileOrganizationId?: string) => {
     let currentTokens = tokens;
     if (OAuthService.needsRefresh(currentTokens)) {
       try {
@@ -285,17 +295,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             const sub = (org.type && org.attributes ? org.attributes.subscription : org.subscription) || {};
 
             // Plan name mapping
-            const rawPlanName = sub.current_plan || sub.plan?.name || 'Starter';
+            const rawPlanName = sub.current_plan || sub.plan?.name || 'No plan';
             // Capitalize first letter
             let planName = rawPlanName.charAt(0).toUpperCase() + rawPlanName.slice(1);
-            const isPartner = rawPlanName.toLowerCase().includes('partner');
-
-            if (!isPartner) {
-              if (sub.plan_status === 'trial_expired' || sub.plan_status === 'expired') {
-                planName = `${planName} Trial Expired`;
-              } else if (sub.plan_status === 'trialing') {
-                planName = `${planName} Trial`;
-              }
+            if (sub.plan_status === 'trialing') {
+              planName = `${planName} Trial`;
             }
 
             // Billing date mapping
@@ -354,17 +358,19 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         console.warn('Could not fetch organizations via new backend, fallback missing depending on API.', err);
       }
 
-      const storedId = get().activeOrganizationId;
-      const activeOrganization = organizations.find((o) => o.id === storedId) || (organizations.length > 0 ? organizations[0] : null);
-
-      let isPro = false;
-      if (activeOrganization) {
-        const accessArr = activeOrganization.subscription?.access || [];
-        const planName = activeOrganization.subscription?.plan?.name || '';
-        const isPartner = planName.toLowerCase().includes('partner');
-        const isTrialExpired = !isPartner && (activeOrganization.subscription?.plan_status === 'trial_expired' || activeOrganization.subscription?.plan_status === 'expired');
-        isPro = accessArr.includes('figma_plugin') && activeOrganization.current_user_seat_type === 'EDITOR' && !isTrialExpired;
-      }
+      // A file synced with Studio uses the org it syncs with, so Pro and plan come from that org. Other files use the
+      // org picked in Settings, which is shared across files. Without a usable pick, prefer an org that grants Pro:
+      // someone in both a paid and a Free org then gets Pro in local and Git files without picking it first.
+      const { storageType } = store.getState().uiState;
+      const fileOrgId = fileOrganizationId ?? (isTokensStudioOAuthType(storageType) ? storageType.orgId : undefined);
+      const savedId = get().activeOrganizationId;
+      const fileOrganization = organizations.find((o) => o.id === fileOrgId);
+      const savedOrganization = organizations.find((o) => o.id === savedId);
+      const activeOrganization = fileOrganization
+        || savedOrganization
+        || organizations.find(isProOrganization)
+        || organizations[0]
+        || null;
 
       const defaultProject = activeOrganization?.projects?.data?.find((p) => p.id === persistedProjectId) || activeOrganization?.projects?.data?.[0] || null;
 
@@ -374,7 +380,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         activeOrganization,
         activeOrganizationId: activeOrganization?.id || null,
         activeProject: defaultProject,
-        isPro,
+        isPro: isProOrganization(activeOrganization),
         isLoading: false,
         isAuthenticated: true,
       });
@@ -382,7 +388,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (activeOrganization) {
         await get().fetchProjects(activeOrganization.id, persistedProjectId);
 
-        if (activeOrganization.id !== storedId) {
+        // Remember a pick only when none of the user's is usable, and never the file's org: that one is per file.
+        if (!savedOrganization && activeOrganization !== fileOrganization) {
           AsyncMessageChannel.ReactInstance.message({
             type: AsyncMessageTypes.SET_ACTIVE_ORGANIZATION_ID,
             activeOrganizationId: activeOrganization.id,
@@ -451,61 +458,33 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  loadProjectTokens: async (projectId: string) => {
-    const { oauthTokens, activeOrganization } = get();
-    if (!oauthTokens || !activeOrganization) return;
-
-    set({ isLoading: true });
-
-    const studioUrl = TOKENS_STUDIO_APP_URL;
-    const apiBaseUrl = OAuthService.getApiBaseUrl(studioUrl);
-
-    try {
-      const projectData = await fetchProjectDataRest(
-        oauthTokens.accessToken,
-        apiBaseUrl,
-        projectId,
-      );
-
-      if (projectData && projectData.tokens) {
-        // Apply token set order and dispatch to Redux store
-        const { tokens, themes, tokenSetOrder } = projectData;
-
-        store.dispatch.tokenState.setTokenData({
-          values: tokens as any,
-          themes,
-          activeTheme: {},
-          hasChangedRemote: false,
-        });
-
-        store.dispatch.tokenState.setRemoteData({
-          tokens: tokens as any,
-          themes,
-          metadata: { tokenSetOrder },
-        });
-
-        const stringifiedRemoteTokens = JSON.stringify(compact([tokens, themes, TokenFormat.format]), null, 2);
-        store.dispatch.tokenState.setLastSyncedState(stringifiedRemoteTokens);
-
-        notifyToUI('Successfully loaded project tokens', { error: false });
-      } else {
-        notifyToUI('Project has no tokens or could not load tokens.', { error: true });
-      }
-    } catch (error) {
-      console.error('Failed to load project tokens:', error);
-      notifyToUI('Failed to load project tokens', { error: true });
-    } finally {
-      set({ isLoading: false });
-    }
-  },
-
   refreshTokens: async () => {
     const { oauthTokens } = get();
-    if (!oauthTokens || !oauthTokens.refreshToken) return;
+    if (!oauthTokens) return;
 
     try {
+      // Every open file shares the stored tokens but keeps its own copy in memory. Renewing with
+      // a refresh token another file has already rotated counts as reuse on the server, which
+      // ends the sign-in everywhere, so start from the stored pair.
+      const stored = await readStoredOAuthTokens();
+      // The read is async: this file may have signed out or renewed meanwhile.
+      const current = get().oauthTokens;
+      if (!current) return;
+      if (current !== oauthTokens && !OAuthService.needsRefresh(current)) return;
+      if (stored === null) {
+        throw new RefreshError('fatal', 'Signed out of Tokens Studio in another file');
+      }
+      const latest = stored ?? current;
+      if (latest.refreshToken !== current.refreshToken && !OAuthService.needsRefresh(latest)) {
+        set({ oauthTokens: latest, isAuthenticated: true });
+        return;
+      }
+      if (!latest.refreshToken) {
+        throw new RefreshError('fatal', 'No refresh token stored for Tokens Studio');
+      }
+
       const studioUrl = TOKENS_STUDIO_APP_URL;
-      const newTokens = await TokenRefreshManager.refreshTokens(oauthTokens, studioUrl);
+      const newTokens = await TokenRefreshManager.refreshTokens(latest, studioUrl);
       await get().setOAuthTokens(newTokens);
     } catch (error) {
       console.error('Failed to refresh tokens:', error);

@@ -66,6 +66,7 @@ export type UiSettingsFromPluginMessage = {
     prefixStylesWithThemeName: boolean;
     renameExistingStylesAndVariables: boolean;
     removeStylesAndVariablesWithoutConnection: boolean;
+    exportExtendedCollections: boolean;
     inspectDeep: boolean;
     shouldSwapStyles: boolean;
     shouldSwapFigmaModes: boolean;
@@ -76,6 +77,7 @@ export type UiSettingsFromPluginMessage = {
     seenGenericVersionedHeaderMigrationDialog?: boolean;
     seenTermsUpdate2026?: boolean;
     seenTermsUpdate2026Subprocessors?: boolean;
+    bitbucketSecurityNoticeViews2026?: number;
   };
 };
 

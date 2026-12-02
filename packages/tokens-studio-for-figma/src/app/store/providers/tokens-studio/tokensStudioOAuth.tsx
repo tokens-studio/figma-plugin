@@ -18,13 +18,16 @@ import { isEqual } from '@/utils/isEqual';
 import { StorageTypeCredentials } from '@/types/StorageType';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 import { RemoteResponseData } from '../../../../types/RemoteResponseData';
-import { fetchProjectDataRest } from '../../../../utils/tokensStudio/fetchProjectDataRest';
-import { fetchBranchesListRest, fetchChangeSetIdForBranch } from '../../../../utils/tokensStudio/fetchBranchesListRest';
+import { fetchProjectDataRest, ProjectData } from '../../../../utils/tokensStudio/fetchProjectDataRest';
+import { fetchBranches, fetchChangeSetIdForBranch } from '../../../../utils/tokensStudio/fetchBranchesListRest';
+import { describeStudioSyncError, getStudioAccessToken, withStudioAuth } from './studioAuth';
 import { useAuthStore } from '../../useAuthStore';
 import { OAuthService } from '../../../services/OAuthService';
 import { applyTokenSetOrder } from '@/utils/tokenset';
 import { TOKENS_STUDIO_APP_URL } from '@/constants/TokensStudio';
 import { TokenFormat } from '@/plugin/TokenFormatStoreClass';
+import { canSyncWithStudio } from '@/utils/tokensStudio/organizationAccess';
+import { convertTokenValueForStudio } from '../../models/effects/tokenState/utils/sanitizeForStudio';
 import {
   createTokenRest,
   updateTokenRest,
@@ -38,7 +41,9 @@ import {
   createThemeOptionRest,
   updateThemeOptionRest,
   deleteThemeOptionRest,
+  listThemeOptionsRest,
   batchCreateTokensRest,
+  isNameConflictError,
 } from '../../../../utils/tokensStudio/restApi';
 
 type TokensStudioOAuthCredentials = Extract<StorageTypeCredentials, { provider: StorageProviderType.TOKENS_STUDIO_OAUTH }>;
@@ -48,6 +53,11 @@ interface PushToTokensStudioOAuth {
   action: string;
   data: any;
   successCallback?: (result: any) => void;
+  // Throw API failures instead of notifying and returning null, so the caller can report them in its
+  // own terms and undo whatever it applied locally.
+  rethrowErrors?: boolean;
+  // False when the caller reports the outcome of several writes in one message.
+  notifyOnSuccess?: boolean;
 }
 
 const ACTION_LABELS: Record<string, string> = {
@@ -67,10 +77,19 @@ const ACTION_LABELS: Record<string, string> = {
 };
 
 export const pushToTokensStudioOAuth = async ({
-  context, action, data, successCallback,
+  context, action, data, successCallback, rethrowErrors, notifyOnSuccess = true,
 }: PushToTokensStudioOAuth) => {
   const { oauthTokens } = useAuthStore.getState();
   if (!oauthTokens?.accessToken) return null;
+  let accessToken: string;
+  try {
+    accessToken = await getStudioAccessToken();
+  } catch (error) {
+    console.error('Failed to refresh Tokens Studio sign-in before push:', error);
+    if (rethrowErrors) throw error;
+    notifyToUI(`Failed to sync: ${describeStudioSyncError(error).message}`, { error: true });
+    return null;
+  }
   const studioUrl = TOKENS_STUDIO_APP_URL;
   const apiBaseUrl = OAuthService.getApiBaseUrl(studioUrl);
   const { id: projectId, branch } = context;
@@ -84,7 +103,7 @@ export const pushToTokensStudioOAuth = async ({
   // the round-trip.
   if (!changeSetId) {
     const resolved = await fetchChangeSetIdForBranch(
-      oauthTokens.accessToken,
+      accessToken,
       apiBaseUrl,
       projectId,
       branch,
@@ -98,84 +117,98 @@ export const pushToTokensStudioOAuth = async ({
       return null;
     }
     changeSetId = resolved;
-    store.dispatch.uiState.setApiData({ ...context, changeSetId });
+    // The user can switch branch during the fetch. Writing `context` back would then undo the switch.
+    const liveApi = store.getState().uiState.api as TokensStudioOAuthCredentials | null;
+    if (liveApi?.id === projectId && liveApi?.branch === branch) {
+      store.dispatch.uiState.setApiData({ ...context, changeSetId });
+    }
   }
   let result: any;
 
   try {
     switch (action) {
       case 'BATCH_CREATE_TOKENS':
-        result = await batchCreateTokensRest(oauthTokens.accessToken, apiBaseUrl, projectId, data, changeSetId);
+        result = await batchCreateTokensRest(accessToken, apiBaseUrl, projectId, data.map(convertTokenValueForStudio), changeSetId);
         break;
       case 'CREATE_TOKEN':
-        result = await createTokenRest(oauthTokens.accessToken, apiBaseUrl, projectId, data, branch, changeSetId);
+        result = await createTokenRest(accessToken, apiBaseUrl, projectId, convertTokenValueForStudio(data), branch, changeSetId);
         break;
       case 'EDIT_TOKEN': {
         if (!data?.id) break;
-        result = await updateTokenRest(oauthTokens.accessToken, apiBaseUrl, projectId, data.id, data, branch, changeSetId);
+        result = await updateTokenRest(accessToken, apiBaseUrl, projectId, data.id, convertTokenValueForStudio(data), branch, changeSetId);
         break;
       }
       case 'DELETE_TOKEN': {
         if (!data?.id) break;
-        result = await deleteTokenRest(oauthTokens.accessToken, apiBaseUrl, projectId, data.id, branch, changeSetId);
+        result = await deleteTokenRest(accessToken, apiBaseUrl, projectId, data.id, branch, changeSetId);
         break;
       }
       case 'CREATE_TOKEN_SET':
-        result = await createTokenSetRest(oauthTokens.accessToken, apiBaseUrl, projectId, data, branch, changeSetId);
+        result = await createTokenSetRest(accessToken, apiBaseUrl, projectId, data, branch, changeSetId);
         break;
       case 'UPDATE_TOKEN_SET': {
         if (data.id) {
-          result = await updateTokenSetRest(oauthTokens.accessToken, apiBaseUrl, projectId, data.id, data, branch, changeSetId);
+          result = await updateTokenSetRest(accessToken, apiBaseUrl, projectId, data.id, data, branch, changeSetId);
         }
         break;
       }
       case 'DELETE_TOKEN_SET':
         if (data.id) {
-          result = await deleteTokenSetRest(oauthTokens.accessToken, apiBaseUrl, projectId, data.id, branch, changeSetId);
+          result = await deleteTokenSetRest(accessToken, apiBaseUrl, projectId, data.id, branch, changeSetId);
         }
         break;
       case 'CREATE_THEME_GROUP':
         try {
-          result = await createThemeGroupRest(oauthTokens.accessToken, apiBaseUrl, projectId, data, branch, changeSetId);
+          result = await createThemeGroupRest(accessToken, apiBaseUrl, projectId, data, branch, changeSetId);
         } catch (err) {
-          // 422 "already exists" is expected when the group was created in a previous session.
-          // Return null so the caller can fall back to fetching the existing group id.
-          const msg = err instanceof Error ? err.message : String(err);
-          if (msg.includes('422')) return null;
+          // A name clash means the group was already created (e.g. in a previous session). Return null so
+          // the caller can fall back to fetching the existing group's id. Every other refusal — a plan's
+          // theme group limit, for one — has to surface rather than read as "already there".
+          if (isNameConflictError(err)) return null;
           throw err;
         }
         break;
       case 'UPDATE_THEME_GROUP': {
         const { id, ...themeGroupData } = data;
         if (id) {
-          result = await updateThemeGroupRest(oauthTokens.accessToken, apiBaseUrl, projectId, id, themeGroupData, branch, changeSetId);
+          result = await updateThemeGroupRest(accessToken, apiBaseUrl, projectId, id, themeGroupData, branch, changeSetId);
         }
         break;
       }
       case 'DELETE_THEME_GROUP':
         if (data.id) {
-          result = await deleteThemeGroupRest(oauthTokens.accessToken, apiBaseUrl, projectId, data.id, branch, changeSetId);
+          result = await deleteThemeGroupRest(accessToken, apiBaseUrl, projectId, data.id, branch, changeSetId);
         }
         break;
+      case 'DELETE_THEME_GROUP_IF_EMPTY': {
+        // Studio deletes a group's options along with it, so only remove a group that has none left.
+        if (!data.id) break;
+        const options = await listThemeOptionsRest(accessToken, apiBaseUrl, projectId, data.id, changeSetId);
+        if (options.length === 0) {
+          result = await deleteThemeGroupRest(accessToken, apiBaseUrl, projectId, data.id, branch, changeSetId);
+        }
+        break;
+      }
       case 'CREATE_THEME':
-        result = await createThemeOptionRest(oauthTokens.accessToken, apiBaseUrl, projectId, data, branch, changeSetId);
+        result = await createThemeOptionRest(accessToken, apiBaseUrl, projectId, data, branch, changeSetId);
         break;
       case 'UPDATE_THEME': {
         const { id, ...themeOptionData } = data;
         if (id) {
-          result = await updateThemeOptionRest(oauthTokens.accessToken, apiBaseUrl, projectId, id, themeOptionData, branch, changeSetId);
+          result = await updateThemeOptionRest(accessToken, apiBaseUrl, projectId, id, themeOptionData, branch, changeSetId);
         }
         break;
       }
       case 'DELETE_THEME':
         if (data.id) {
-          result = await deleteThemeOptionRest(oauthTokens.accessToken, apiBaseUrl, projectId, data.id, branch, changeSetId);
+          result = await deleteThemeOptionRest(accessToken, apiBaseUrl, projectId, data.id, branch, changeSetId);
         }
         break;
       default:
         console.warn('Unknown REST action', action);
     }
-    if (result) {
+    // Removing an empty group is housekeeping after another change; it gets no message of its own.
+    if (result && notifyOnSuccess && action !== 'DELETE_THEME_GROUP_IF_EMPTY') {
       const actionLabel = ACTION_LABELS[action] || 'Synced change';
       notifyToUI(`${actionLabel} to Tokens Studio`);
     }
@@ -183,6 +216,7 @@ export const pushToTokensStudioOAuth = async ({
     return result;
   } catch (error) {
     console.error('Failed to push to Tokens Studio OAuth via REST:', error);
+    if (rethrowErrors) throw error;
     notifyToUI(`Failed to sync: ${error instanceof Error ? error.message : 'Unknown error'}`, { error: true });
     return null;
   }
@@ -231,59 +265,60 @@ export function useTokensStudioOAuth() {
   const usedTokenSet = useSelector(usedTokenSetSelector);
   const dispatch = useDispatch<Dispatch>();
   const { confirm } = useConfirm();
-  const { t } = useTranslation(['sync', 'branch', 'general']);
+  const { t } = useTranslation(['sync', 'branch', 'general', 'storage']);
   const { hasChanges } = useChangedState();
   const editProhibited = useSelector(editProhibitedSelector);
   const localApiState = useSelector(localApiStateSelector);
 
   const pullTokensFromTokensStudioOAuth = useCallback(
     async (context: TokensStudioOAuthCredentials): Promise<RemoteResponseData | null> => {
-      const { oauthTokens } = useAuthStore.getState();
-
-      if (oauthTokens?.accessToken) {
-        const studioUrl = TOKENS_STUDIO_APP_URL;
-        const apiBaseUrl = OAuthService.getApiBaseUrl(studioUrl);
-        const projectData = await fetchProjectDataRest(oauthTokens.accessToken, apiBaseUrl, context.id, context.branch || 'main');
-        if (projectData) {
-          // OAuth mode intentionally allows editing — write-back is handled via REST actions.
-          dispatch.tokenState.setServerResolverContext({
-            projectId: context.id,
-            changeSetId: projectData.changeSetId,
-            apiBaseUrl,
-          });
-          if (projectData.hasExceededPaginationLimit) {
-            notifyToUI('Maximum limit of 10,000 tokens reached. Some tokens may be missing.', { error: true });
-          }
-          const sortedTokens = applyTokenSetOrder(
-            projectData.tokens as any,
-            projectData.tokenSetOrder,
-          );
-          const { themes } = store.getState().tokenState;
-          const alignedThemes = projectData.themes.map((remoteTheme) => {
-            const localTheme = themes.find((t) => t.id === remoteTheme.id);
-            return localTheme ? alignObjectKeys(remoteTheme, localTheme) : remoteTheme;
-          });
-
-          return {
-            status: 'success',
-            tokens: sortedTokens,
-            themes: alignedThemes,
-            metadata: {
-              tokenSetOrder: projectData.tokenSetOrder,
-              tokenSetsData: projectData.tokenSets as any,
-              themeGroupsData: projectData.themeGroups as any,
-              changeSetId: projectData.changeSetId,
-            },
-          };
-        }
+      const studioUrl = TOKENS_STUDIO_APP_URL;
+      const apiBaseUrl = OAuthService.getApiBaseUrl(studioUrl);
+      let projectData: ProjectData;
+      try {
+        projectData = await withStudioAuth((accessToken) => fetchProjectDataRest(accessToken, apiBaseUrl, context.id, context.branch || 'main'));
+      } catch (error) {
+        console.error('Failed to pull from Tokens Studio:', error);
+        const {
+          type, header, message, code,
+        } = describeStudioSyncError(error);
         return {
           status: 'failure',
-          errorMessage: 'Failed to fetch project data from REST API',
+          errorMessage: message,
+          errorType: type,
+          errorHeader: header,
+          errorCode: code,
         };
       }
+      // OAuth mode intentionally allows editing — write-back is handled via REST actions.
+      dispatch.tokenState.setServerResolverContext({
+        projectId: context.id,
+        changeSetId: projectData.changeSetId,
+        apiBaseUrl,
+      });
+      if (projectData.hasExceededPaginationLimit) {
+        notifyToUI('Maximum limit of 10,000 tokens reached. Some tokens may be missing.', { error: true });
+      }
+      const sortedTokens = applyTokenSetOrder(
+        projectData.tokens as any,
+        projectData.tokenSetOrder,
+      );
+      const { themes } = store.getState().tokenState;
+      const alignedThemes = projectData.themes.map((remoteTheme) => {
+        const localTheme = themes.find((t) => t.id === remoteTheme.id);
+        return localTheme ? alignObjectKeys(remoteTheme, localTheme) : remoteTheme;
+      });
+
       return {
-        status: 'failure',
-        errorMessage: 'OAuth token missing',
+        status: 'success',
+        tokens: sortedTokens,
+        themes: alignedThemes,
+        metadata: {
+          tokenSetOrder: projectData.tokenSetOrder,
+          tokenSetsData: projectData.tokenSets as any,
+          themeGroupsData: projectData.themeGroups as any,
+          changeSetId: projectData.changeSetId,
+        },
       };
     },
     [],
@@ -291,15 +326,15 @@ export function useTokensStudioOAuth() {
 
   const fetchBranchesForTokensStudio = useCallback(
     async (context: TokensStudioOAuthCredentials): Promise<string[] | null> => {
-      const { oauthTokens } = useAuthStore.getState();
-
-      if (oauthTokens?.accessToken) {
-        const studioUrl = TOKENS_STUDIO_APP_URL;
-        const apiBaseUrl = OAuthService.getApiBaseUrl(studioUrl);
-        const branches = await fetchBranchesListRest(oauthTokens.accessToken, apiBaseUrl, context.id);
-        return branches;
+      const studioUrl = TOKENS_STUDIO_APP_URL;
+      const apiBaseUrl = OAuthService.getApiBaseUrl(studioUrl);
+      try {
+        const branches = await withStudioAuth((accessToken) => fetchBranches(accessToken, apiBaseUrl, context.id));
+        return branches.map((b) => b.name);
+      } catch (error) {
+        console.error('Error fetching branches from REST API:', error);
+        return null;
       }
-      return null;
     },
     [],
   );
@@ -381,10 +416,18 @@ export function useTokensStudioOAuth() {
     [confirm, dispatch, activeTheme, tokens, themes, usedTokenSet, pullTokensFromTokensStudioOAuth, t],
   );
 
+  // Starts or switches sync to a project. `orgId` is the org that owns the project (defaults to the active org).
   const loadProjectTokens = useCallback(
-    async (projectId: string, branch?: string) => {
-      const { oauthTokens, activeOrganization } = useAuthStore.getState();
+    async (projectId: string, branch?: string, orgId?: string) => {
+      const { oauthTokens, activeOrganization, organizations } = useAuthStore.getState();
       if (!oauthTokens || !activeOrganization) return;
+
+      const org = orgId ? organizations.find((o) => o.id === orgId) : activeOrganization;
+      if (!canSyncWithStudio(org)) {
+        const message = t('planCantSync', { ns: 'storage' });
+        notifyToUI(message, { error: true });
+        throw new Error(message);
+      }
 
       if (hasChanges && !editProhibited && localApiState?.provider !== StorageProviderType.LOCAL) {
         const confirmResult = await confirm({
@@ -404,73 +447,71 @@ export function useTokensStudioOAuth() {
       const apiBaseUrl = OAuthService.getApiBaseUrl(studioUrl);
 
       try {
-        const projectData = await fetchProjectDataRest(
-          oauthTokens.accessToken,
+        const projectData = await withStudioAuth((accessToken) => fetchProjectDataRest(
+          accessToken,
           apiBaseUrl,
           projectId,
           branch || 'main',
-        );
+        ));
 
-        if (projectData) {
-          if (projectData.hasExceededPaginationLimit) {
-            notifyToUI('Maximum limit of 10,000 tokens reached. Some tokens may be missing.', { error: true });
-          }
-          const { tokens: newTokens, themes: newThemes, tokenSetOrder } = projectData;
-
-          const { themes } = store.getState().tokenState;
-          const alignedNewThemes = newThemes.map((remoteTheme) => {
-            const localTheme = themes.find((t) => t.id === remoteTheme.id);
-            return localTheme ? alignObjectKeys(remoteTheme, localTheme) : remoteTheme;
-          });
-
-          dispatch.tokenState.setTokenData({
-            values: (newTokens || {}) as any,
-            themes: alignedNewThemes,
-            activeTheme: {},
-            hasChangedRemote: false,
-          });
-
-          dispatch.tokenState.setRemoteData({
-            tokens: (newTokens || {}) as any,
-            themes: alignedNewThemes,
-            metadata: { tokenSetOrder },
-          });
-
-          const stringifiedRemoteTokens = JSON.stringify(compact([newTokens, alignedNewThemes, TokenFormat.format]), null, 2);
-          dispatch.tokenState.setLastSyncedState(stringifiedRemoteTokens);
-          dispatch.tokenState.setServerResolverContext({
-            projectId,
-            changeSetId: projectData.changeSetId,
-            apiBaseUrl,
-          });
-
-          dispatch.uiState.setLastError(null);
-
-          const hasTokens = newTokens && Object.keys(newTokens).length > 0;
-          const message = hasTokens ? 'Successfully loaded project tokens' : 'Successfully loaded tokens, but there are no tokens in the selected project';
-          notifyToUI(message, { error: false });
-        } else {
-          dispatch.uiState.setLastError({ type: 'other', message: 'Could not load project data.' });
-          notifyToUI('Could not load project data.', { error: true });
-          throw new Error('Could not load project data.');
+        if (projectData.hasExceededPaginationLimit) {
+          notifyToUI('Maximum limit of 10,000 tokens reached. Some tokens may be missing.', { error: true });
         }
+        const { tokens: newTokens, themes: newThemes, tokenSetOrder } = projectData;
+
+        const { themes } = store.getState().tokenState;
+        const alignedNewThemes = newThemes.map((remoteTheme) => {
+          const localTheme = themes.find((t) => t.id === remoteTheme.id);
+          return localTheme ? alignObjectKeys(remoteTheme, localTheme) : remoteTheme;
+        });
+
+        dispatch.tokenState.setTokenData({
+          values: (newTokens || {}) as any,
+          themes: alignedNewThemes,
+          activeTheme: {},
+          hasChangedRemote: false,
+        });
+
+        dispatch.tokenState.setRemoteData({
+          tokens: (newTokens || {}) as any,
+          themes: alignedNewThemes,
+          // Theme pushes look groups and sets up here; without them every grouped push re-creates its group.
+          metadata: {
+            tokenSetOrder,
+            tokenSetsData: projectData.tokenSets as any,
+            themeGroupsData: projectData.themeGroups as any,
+            changeSetId: projectData.changeSetId,
+          },
+        });
+
+        const stringifiedRemoteTokens = JSON.stringify(compact([newTokens, alignedNewThemes, TokenFormat.format]), null, 2);
+        dispatch.tokenState.setLastSyncedState(stringifiedRemoteTokens);
+        dispatch.tokenState.setServerResolverContext({
+          projectId,
+          changeSetId: projectData.changeSetId,
+          apiBaseUrl,
+        });
+
+        dispatch.uiState.setLastError(null);
+
+        const hasTokens = newTokens && Object.keys(newTokens).length > 0;
+        const message = hasTokens ? 'Successfully loaded project tokens' : 'Successfully loaded tokens, but there are no tokens in the selected project';
+        notifyToUI(message, { error: false });
       } catch (error) {
         console.error('Failed to load project tokens:', error);
-        if ((error as any).code === 'variables_source_of_truth') {
-          const message = 'This feature is not available for projects using variables as source of truth';
-          dispatch.uiState.setLastError({ type: 'other', message });
-          notifyToUI(message, { error: true });
-        } else {
-          const message = error instanceof Error ? error.message : 'Could not load project data.';
-          dispatch.uiState.setLastError({ type: 'other', message });
-          notifyToUI(message, { error: true });
-        }
+        const {
+          type, header, message, code,
+        } = describeStudioSyncError(error);
+        dispatch.uiState.setLastError({
+          type, header, message, code,
+        });
+        notifyToUI(message, { error: true });
         throw error; // Rethrow so caller can catch it and avoid silent failures
       } finally {
         useAuthStore.setState({ isLoading: false });
       }
     },
-    [dispatch],
+    [dispatch, hasChanges, editProhibited, localApiState, confirm, t],
   );
 
   return useMemo(
