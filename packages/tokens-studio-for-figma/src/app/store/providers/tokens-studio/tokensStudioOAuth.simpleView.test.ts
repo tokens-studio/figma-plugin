@@ -116,6 +116,31 @@ describe('Tokens Studio pushes and Simple view refusals', () => {
     expect(tokenState.remoteData.metadata?.themeGroupsData).toEqual(simpleProject.themeGroups);
   });
 
+  it('follows a renamed collection: one active mode, its sets and the open set', async () => {
+    store.dispatch.tokenState.setTokenData({
+      values: { 'Old/Light': [], 'Old/Dark': [] } as any,
+      themes: [
+        {
+          id: 'o-light', name: 'Light', group: 'Old', selectedTokenSets: { 'Old/Light': 'enabled' },
+        },
+        {
+          id: 'o-dark', name: 'Dark', group: 'Old', selectedTokenSets: { 'Old/Light': 'enabled', 'Old/Dark': 'enabled' },
+        },
+      ] as any,
+      activeTheme: { Old: 'o-dark' },
+      usedTokenSet: { 'Old/Light': 'enabled', 'Old/Dark': 'enabled' } as any,
+    });
+    store.dispatch.tokenState.setTokenSetMetadata({ 'Old/Light': { id: 's-light' }, 'Old/Dark': { id: 's-dark' } });
+    store.dispatch.tokenState.setActiveTokenSet('Old/Dark');
+
+    await reloadStudioProject();
+
+    const { tokenState } = store.getState();
+    expect(tokenState.activeTheme).toEqual({ 'Color-mode': 'o-dark' });
+    expect(tokenState.usedTokenSet).toEqual({ 'Color-mode/Light': 'enabled', 'Color-mode/Dark': 'enabled' });
+    expect(tokenState.activeTokenSet).toBe('Color-mode/Dark');
+  });
+
   it('ignores a pull that comes back after the user switched project', async () => {
     jest.mocked(fetchProjectDataRest).mockImplementationOnce(async () => {
       store.dispatch.uiState.setApiData({ ...api, id: 'p2' });

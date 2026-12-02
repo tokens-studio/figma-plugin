@@ -27,6 +27,7 @@ import { applyTokenSetOrder } from '@/utils/tokenset';
 import { TOKENS_STUDIO_APP_URL } from '@/constants/TokensStudio';
 import { TokenFormat } from '@/plugin/TokenFormatStoreClass';
 import { canSyncWithStudio } from '@/utils/tokensStudio/organizationAccess';
+import { followRenamedSet, followUsedTokenSets, rekeyActiveTheme } from '@/utils/tokensStudio/simpleViewReload';
 import { convertTokenValueForStudio } from '../../models/effects/tokenState/utils/sanitizeForStudio';
 import {
   createTokenRest,
@@ -316,7 +317,9 @@ export function reloadStudioProject(): Promise<void> {
     const liveApi = store.getState().uiState.api as TokensStudioOAuthCredentials | null;
     if (liveApi?.id !== api.id || liveApi?.branch !== api.branch) return;
 
-    const { themes: localThemes, activeTheme, usedTokenSet } = store.getState().tokenState;
+    const {
+      themes: localThemes, activeTheme: oldActiveTheme, usedTokenSet, activeTokenSet, tokenSetMetadata,
+    } = store.getState().tokenState;
     const themes = projectData.themes.map((remoteTheme) => {
       const localTheme = localThemes.find((theme) => theme.id === remoteTheme.id);
       return localTheme ? alignObjectKeys(remoteTheme, localTheme) : remoteTheme;
@@ -329,14 +332,30 @@ export function reloadStudioProject(): Promise<void> {
       changeSetId: projectData.changeSetId,
     };
 
+    // A renamed collection or mode keeps its ids: the active modes and enabled sets follow it.
+    const activeTheme = rekeyActiveTheme(oldActiveTheme, themes);
+    const setsBefore = (tokenSetMetadata ?? {}) as Record<string, { id?: string }>;
+    const setsAfter = (projectData.tokenSets ?? {}) as Record<string, { id?: string }>;
+
     store.dispatch.tokenState.setStudioSimpleView(projectData.simpleView);
     store.dispatch.tokenState.setTokenData({
       values,
       themes,
-      activeTheme: { ...activeTheme },
-      usedTokenSet,
+      activeTheme,
+      usedTokenSet: followUsedTokenSets({
+        usedTokenSet,
+        activeBefore: oldActiveTheme,
+        activeAfter: activeTheme,
+        themesBefore: localThemes,
+        themesAfter: themes,
+        setsBefore,
+        setsAfter,
+      }),
       hasChangedRemote: true,
     });
+    // Keep the open set open when Studio renamed it with its mode or collection.
+    const openSet = followRenamedSet(activeTokenSet, setsBefore, setsAfter);
+    if (openSet !== activeTokenSet && openSet in values) store.dispatch.tokenState.setActiveTokenSet(openSet);
     store.dispatch.tokenState.setRemoteData({ tokens: values, themes, metadata });
     store.dispatch.tokenState.setTokenSetMetadata(projectData.tokenSets ?? {});
     store.dispatch.tokenState.updateDocument({ shouldUpdateNodes: false, updateRemote: false });
