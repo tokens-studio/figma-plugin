@@ -25,6 +25,11 @@ import { TokenFormatOptions } from '@/plugin/TokenFormatStoreClass';
 import { ExportTokenSet } from './ExportTokenSet';
 import type { VariableCollectionInfo } from './VariableCollectionSelection';
 import { OAuthTokens } from './oauth';
+import type {
+  ExportRecord, FigmaWriteReceipt, FigmaWriteUndoResult,
+} from './FigmaWriteReceipt';
+import type { TokenChangesSinceSeen, TokenFingerprints } from './TokenChangeLog';
+import type { FileScan } from './FileScan';
 
 export enum AsyncMessageTypes {
   // the below messages are going from UI to plugin
@@ -69,6 +74,15 @@ export enum AsyncMessageTypes {
   SET_OAUTH_TOKENS = 'async/set-oauth-tokens',
   GET_OAUTH_TOKENS = 'async/get-oauth-tokens',
   SET_ACTIVE_ORGANIZATION_ID = 'async/set-active-organization-id',
+  TAKE_FIGMA_SNAPSHOT = 'async/take-figma-snapshot',
+  GET_FIGMA_WRITE_RECEIPT = 'async/get-figma-write-receipt',
+  UNDO_FIGMA_WRITE = 'async/undo-figma-write',
+  GET_EXPORT_RECORD = 'async/get-export-record',
+  SET_EXPORT_RECORD = 'async/set-export-record',
+  RECORD_TOKEN_CHANGES = 'async/record-token-changes',
+  GET_TOKEN_CHANGES = 'async/get-token-changes',
+  MARK_TOKEN_CHANGES_SEEN = 'async/mark-token-changes-seen',
+  SCAN_FILE = 'async/scan-file',
   // the below messages are going from plugin to UI
   STARTUP = 'async/startup',
   GET_THEME_INFO = 'async/get-theme-info',
@@ -431,8 +445,48 @@ export type SetSelectedExportThemesMessageResult = AsyncMessage<AsyncMessageType
 export type PreviewRequestStartupAsyncMessage = AsyncMessage<AsyncMessageTypes.PREVIEW_REQUEST_STARTUP>;
 export type PreviewRequestStartupAsyncMessageResult = AsyncMessage<AsyncMessageTypes.PREVIEW_REQUEST_STARTUP>;
 
+export type TakeFigmaSnapshotMessage = AsyncMessage<AsyncMessageTypes.TAKE_FIGMA_SNAPSHOT>;
+export type TakeFigmaSnapshotMessageResult = AsyncMessage<AsyncMessageTypes.TAKE_FIGMA_SNAPSHOT, { snapshotId: string }>;
+
+export type GetFigmaWriteReceiptMessage = AsyncMessage<AsyncMessageTypes.GET_FIGMA_WRITE_RECEIPT, { snapshotId: string }>;
+export type GetFigmaWriteReceiptMessageResult = AsyncMessage<AsyncMessageTypes.GET_FIGMA_WRITE_RECEIPT, { receipt: FigmaWriteReceipt | null }>;
+
+export type UndoFigmaWriteMessage = AsyncMessage<AsyncMessageTypes.UNDO_FIGMA_WRITE, {
+  snapshotId: string;
+  // The export record from before the write, put back with the file.
+  previousRecord: ExportRecord | null;
+}>;
+export type UndoFigmaWriteMessageResult = AsyncMessage<AsyncMessageTypes.UNDO_FIGMA_WRITE, { result: FigmaWriteUndoResult | null }>;
+
+export type GetExportRecordMessage = AsyncMessage<AsyncMessageTypes.GET_EXPORT_RECORD>;
+export type GetExportRecordMessageResult = AsyncMessage<AsyncMessageTypes.GET_EXPORT_RECORD, { record: ExportRecord | null }>;
+
+export type SetExportRecordMessage = AsyncMessage<AsyncMessageTypes.SET_EXPORT_RECORD, { record: ExportRecord }>;
+export type SetExportRecordMessageResult = AsyncMessage<AsyncMessageTypes.SET_EXPORT_RECORD>;
+
+export type RecordTokenChangesMessage = AsyncMessage<AsyncMessageTypes.RECORD_TOKEN_CHANGES, { fingerprints: TokenFingerprints }>;
+export type RecordTokenChangesMessageResult = AsyncMessage<AsyncMessageTypes.RECORD_TOKEN_CHANGES>;
+
+export type GetTokenChangesMessage = AsyncMessage<AsyncMessageTypes.GET_TOKEN_CHANGES>;
+export type GetTokenChangesMessageResult = AsyncMessage<AsyncMessageTypes.GET_TOKEN_CHANGES, { changes: TokenChangesSinceSeen }>;
+
+export type MarkTokenChangesSeenMessage = AsyncMessage<AsyncMessageTypes.MARK_TOKEN_CHANGES_SEEN>;
+export type MarkTokenChangesSeenMessageResult = AsyncMessage<AsyncMessageTypes.MARK_TOKEN_CHANGES_SEEN>;
+
+export type ScanFileMessage = AsyncMessage<AsyncMessageTypes.SCAN_FILE>;
+export type ScanFileMessageResult = AsyncMessage<AsyncMessageTypes.SCAN_FILE, { scan: FileScan }>;
+
 export type AsyncMessages =
-  CreateStylesAsyncMessage
+  | TakeFigmaSnapshotMessage
+  | GetFigmaWriteReceiptMessage
+  | UndoFigmaWriteMessage
+  | GetExportRecordMessage
+  | SetExportRecordMessage
+  | RecordTokenChangesMessage
+  | GetTokenChangesMessage
+  | MarkTokenChangesSeenMessage
+  | ScanFileMessage
+  | CreateStylesAsyncMessage
   | RenameStylesAsyncMessage
   | RemoveStylesAsyncMessage
   | CredentialsAsyncMessage
@@ -490,7 +544,16 @@ export type AsyncMessages =
   | SetActiveOrganizationIdMessage;
 
 export type AsyncMessageResults =
-  CreateStylesAsyncMessageResult
+  | TakeFigmaSnapshotMessageResult
+  | GetFigmaWriteReceiptMessageResult
+  | UndoFigmaWriteMessageResult
+  | GetExportRecordMessageResult
+  | SetExportRecordMessageResult
+  | RecordTokenChangesMessageResult
+  | GetTokenChangesMessageResult
+  | MarkTokenChangesSeenMessageResult
+  | ScanFileMessageResult
+  | CreateStylesAsyncMessageResult
   | RenameStylesAsyncMessageResult
   | RemoveStylesAsyncMessageResult
   | CredentialsAsyncMessageResult

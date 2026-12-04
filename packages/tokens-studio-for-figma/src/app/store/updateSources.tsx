@@ -1,4 +1,5 @@
 import { startTransaction } from '@sentry/react';
+import { fingerprintTokens } from '@/utils/tokenFingerprint';
 import { mergeTokenGroups, mergeServerResolvedTokens } from '@/utils/tokenHelpers';
 
 import { Dispatch } from '@/app/store';
@@ -203,6 +204,13 @@ export default async function updateTokensOnSources({
     compressedTokens,
     compressedThemes,
   }).then((result) => {
+    // Who changed which tokens in this file, for "since you were here" (piece 5 of the upsell).
+    if (tokenValues) {
+      AsyncMessageChannel.ReactInstance.message({
+        type: AsyncMessageTypes.RECORD_TOKEN_CHANGES,
+        fingerprints: fingerprintTokens(tokenValues),
+      }).catch((e) => console.error('Could not record token changes', e));
+    }
     if (transaction) {
       transaction.setMeasurement('nodes', result.nodes, '');
       transaction.finish();
