@@ -21,6 +21,8 @@ import { ExportTokenSet } from '@/types/ExportTokenSet';
 import { TokenSetStatus } from '@/constants/TokenSetStatus';
 import { Dispatch } from '@/app/store';
 import { TokenTypes } from '@/constants/TokenTypes';
+import { useFigmaWriteReceipt } from '@/app/hooks/useFigmaWriteReceipt';
+import { ExportChangesList } from '../FigmaSync/ExportChangesList';
 
 export default function ManageStylesAndVariables({ showModal, setShowModal }: { showModal: boolean, setShowModal: (show: boolean) => void }) {
   const { t } = useTranslation(['manageStylesAndVariables']);
@@ -58,6 +60,7 @@ export default function ManageStylesAndVariables({ showModal, setShowModal }: { 
     removeVariablesFromToken,
   } = useTokens();
   const { confirm } = useConfirm<string[]>();
+  const { runExport } = useFigmaWriteReceipt();
   const allTokens = useSelector(tokensSelector);
 
   // Save selected themes when they change and update redux state
@@ -132,14 +135,19 @@ export default function ManageStylesAndVariables({ showModal, setShowModal }: { 
 
     setShowModal(false);
     if (activeTab === 'useSets') {
-      await createVariablesFromSets(selectedSets);
-      await createStylesFromSelectedTokenSets(selectedSets);
+      const exportSource = { source: 'sets' as const, sources: selectedSets.filter((s) => s.status !== TokenSetStatus.DISABLED).map((s) => s.set) };
+      await runExport(exportSource, async () => {
+        await createVariablesFromSets(selectedSets);
+        await createStylesFromSelectedTokenSets(selectedSets);
+      });
     } else if (activeTab === 'useThemes') {
-      await createVariablesFromThemes(selectedThemes);
-      await createStylesFromSelectedThemes(selectedThemes);
+      await runExport({ source: 'themes', sources: selectedThemes }, async () => {
+        await createVariablesFromThemes(selectedThemes);
+        await createStylesFromSelectedThemes(selectedThemes);
+      });
     }
   }, [
-    setShowModal, activeTab, selectedThemes, selectedSets,
+    setShowModal, activeTab, selectedThemes, selectedSets, runExport,
     createVariablesFromSets, createStylesFromSelectedTokenSets,
     createVariablesFromThemes, createStylesFromSelectedThemes,
     gradientTokensWithStaleVariable, confirm, removeVariablesFromToken, t,
@@ -188,6 +196,7 @@ export default function ManageStylesAndVariables({ showModal, setShowModal }: { 
   )}
         stickyFooter
       >
+        <ExportChangesList />
         <Tabs defaultValue={activeTab}>
           <Tabs.List>
             {/* eslint-disable-next-line react/jsx-no-bind */}

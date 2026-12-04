@@ -1,3 +1,4 @@
+import { CHUNKED_KEYS } from './chunkedKeys';
 // Metadata suffix for storing information about chunked data
 const METADATA_SUFFIX = '_meta';
 
@@ -25,7 +26,7 @@ export async function readSharedPluginData(
   node: BaseNode = figma.root,
 ): Promise<string | null> {
   // For any properties other than values and themes, use regular read, no chunking
-  if (!['values', 'themes'].includes(key)) {
+  if (!CHUNKED_KEYS.includes(key)) {
     const value = node?.getSharedPluginData(namespace, key);
     return value || null;
   }

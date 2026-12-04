@@ -1,3 +1,4 @@
+import { CHUNKED_KEYS } from './chunkedKeys';
 import { getUTF16StringSize } from '@/utils/getUTF16StringSize';
 import { splitIntoChunks } from '@/utils/splitIntoChunks';
 
@@ -60,7 +61,7 @@ export async function writeSharedPluginData(
     return;
   }
 
-  if (!['values', 'themes'].includes(key)) {
+  if (!CHUNKED_KEYS.includes(key)) {
     node?.setSharedPluginData(namespace, key, value);
     return;
   }
