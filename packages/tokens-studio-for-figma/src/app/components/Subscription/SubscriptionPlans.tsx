@@ -1,339 +1,346 @@
-import React, { useState } from 'react';
-import bannerImage from '@/app/assets/subscription-banner.png';
-
+import React from 'react';
+import { Xmark } from 'iconoir-react';
 import { styled } from '@/stitches.config';
-import Box from '../Box';
+import { useAuthStore } from '@/app/store/useAuthStore';
+import { TOKENS_STUDIO_APP_URL } from '@/constants/TokensStudio';
+import { track } from '@/utils/analytics';
+import { PlanCard } from './PlanCard';
+import { PlanDetailsModal } from './PlanDetailsModal';
+import {
+  BillingCycle, PLAN_ORDER, PLANS, PlanConfig, PlanTier, getPlanOffers, getPlanTier,
+} from './plans';
 
-// ─── Styled primitives ───────────────────────────────────────────────
+const PRICING_URL = 'https://tokens.studio/pricing';
+const CONTACT_URL = 'https://tokens.studio/contact';
+// Studio's sign-up page. A trial needs an account, so signed-out trial buttons go here too.
+export const REGISTER_URL = `https://${TOKENS_STUDIO_APP_URL}/register`;
+
+// ─── Styled ──────────────────────────────────────────────────────────
 
 const ContentBox = styled('div', {
-  padding: '0 $3 $4',
   display: 'flex',
   flexDirection: 'column',
-  gap: '$3',
-  overflowY: 'auto',
-  flex: 1,
+  gap: '$4',
 });
 
-// Promo Banner — image-only, full bleed
-const PromoBanner = styled('div', {
-  borderRadius: '12px',
-  overflow: 'hidden',
-  flexShrink: 0,
+const SectionTitle = styled('div', {
+  fontSize: '13px',
+  fontWeight: '$sansSemibold',
+  lineHeight: 1.4,
+  color: '$fgDefault',
+});
+
+const SectionHeader = styled('div', {
   display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: '$3',
 });
 
-const BannerImg = styled('img', {
-  width: '100%',
-  display: 'block',
-  objectFit: 'cover',
-});
-
-// ─── Billing segmented control ────────────────────────────────────────
-
-const SegmentedControl = styled('div', {
+const Segmented = styled('div', {
   display: 'inline-flex',
-  border: '1px solid $borderMuted',
-  borderRadius: '$medium',
-  overflow: 'hidden',
-  background: '$bgDefault',
-  flexShrink: 0,
+  alignItems: 'center',
+  borderRadius: '5px',
+  backgroundColor: '$bgSubtle',
 });
 
-const SegmentButton = styled('button', {
-  padding: '$2 $4',
-  fontSize: '$xsmall',
-  fontWeight: '$sansBold',
-  cursor: 'pointer',
-  border: 'none',
-  background: 'transparent',
+const Segment = styled('button', {
+  all: 'unset',
+  display: 'inline-flex',
+  alignItems: 'center',
+  height: 24,
+  padding: '0 $3',
+  boxSizing: 'border-box',
+  borderRadius: '5px',
+  border: '1px solid transparent',
+  fontSize: '11px',
+  fontWeight: '$sansMedium',
+  letterSpacing: '-0.22px',
   color: '$fgMuted',
-  transition: 'all 0.15s ease',
+  cursor: 'pointer',
   whiteSpace: 'nowrap',
   '&:hover': { color: '$fgDefault' },
+  '&:focus-visible': { boxShadow: '0 0 0 2px $colors$accentDefault' },
   variants: {
     active: {
       true: {
-        background: '$bgSubtle',
         color: '$fgDefault',
+        backgroundColor: '$bgDefault',
+        borderColor: '$borderMuted',
       },
     },
   },
 });
-
-// ─── Plan cards ──────────────────────────────────────────────────────
 
 const PlansGrid = styled('div', {
   display: 'grid',
-  gridTemplateColumns: '1fr 1fr',
-  gap: '$3',
+  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+  gap: '$4',
 });
 
-const PlanCard = styled('div', {
-  border: '1px solid $borderSubtle',
-  borderRadius: '12px',
-  padding: '$4',
+// Upsell banner in the plan colour, with two soft circles like the Figma banners.
+const Banner = styled('div', {
+  position: 'relative',
+  overflow: 'hidden',
+  flexShrink: 0,
   display: 'flex',
   flexDirection: 'column',
   gap: '$3',
-  background: '$bgSubtle',
-});
-
-const PlanName = styled('div', {
-  fontSize: '$small',
-  fontWeight: '$sansBold',
-  color: '$fgDefault',
-  paddingBottom: '$2',
-  marginBottom: '$1',
-  borderBottom: '2px solid transparent',
-});
-
-const PlanDescription = styled('div', {
-  fontSize: '$xsmall',
-  color: '$fgMuted',
-  lineHeight: 1.5,
-  flex: 1,
-});
-
-const WhatsIncludedLink = styled('a', {
-  fontSize: '$xsmall',
-  color: '#5ba4f5',
-  textDecoration: 'none',
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 2,
-  '&:hover': { textDecoration: 'underline' },
-});
-
-const PriceLine = styled('div', {
-  display: 'flex',
-  alignItems: 'baseline',
-  gap: '$2',
-  fontSize: '$xsmall',
-  color: '$fgMuted',
-  flexWrap: 'wrap',
-});
-
-const PriceAmount = styled('span', {
-  fontSize: '$medium',
-  fontWeight: '$sansBold',
-  color: '$fgDefault',
-});
-
-const CTAButton = styled('button', {
-  width: '100%',
-  padding: '$3',
-  borderRadius: '$medium',
-  fontSize: '$xsmall',
-  fontWeight: '$sansBold',
-  cursor: 'pointer',
-  border: 'none',
-  transition: 'opacity 0.15s',
-  '&:hover': { opacity: 0.88 },
-  variants: {
-    variant: {
-      outline: {
-        background: 'transparent',
-        border: '1px solid $borderMuted',
-        color: '$fgDefault',
-      },
-      pink: {
-        background: 'linear-gradient(90deg, #E8409D, #F070B8)',
-        color: '#ffffff',
-      },
-      orange: {
-        background: 'linear-gradient(90deg, #E8632A 0%, #F5A623 100%)',
-        color: '#ffffff',
-      },
-      purple: {
-        background: '#7B5FF5',
-        color: '#ffffff',
-      },
-    },
+  padding: '20px 48px 20px 20px',
+  borderRadius: '8px',
+  '&::before, &::after': {
+    content: '""',
+    position: 'absolute',
+    borderRadius: '50%',
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+    pointerEvents: 'none',
   },
+  '&::before': {
+    width: 180, height: 180, right: -40, top: 10,
+  },
+  '&::after': {
+    width: 110, height: 110, right: 90, top: -70,
+  },
+});
+
+const BannerTitle = styled('div', {
+  position: 'relative',
+  fontSize: '20px',
+  fontWeight: 800,
+  lineHeight: 0.95,
+  letterSpacing: '-0.6px',
+  textTransform: 'uppercase',
+});
+
+const BannerText = styled('div', {
+  position: 'relative',
+  maxWidth: 340,
+  fontSize: '11px',
+  fontWeight: '$sansMedium',
+  lineHeight: 1.46,
+  letterSpacing: '-0.11px',
+});
+
+const BannerLink = styled('button', {
+  all: 'unset',
+  color: 'inherit',
+  textDecoration: 'underline',
+  cursor: 'pointer',
+  '&:focus-visible': { outline: '2px solid currentColor', outlineOffset: 1 },
+});
+
+const BannerClose = styled('button', {
+  all: 'unset',
+  position: 'absolute',
+  top: 10,
+  right: 10,
+  width: 24,
+  height: 24,
+  borderRadius: '$small',
+  cursor: 'pointer',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  color: 'inherit',
+  '&:hover, &:focus-visible': { backgroundColor: 'rgba(0, 0, 0, 0.08)' },
 });
 
 const FooterNote = styled('div', {
-  fontSize: '$xxsmall',
-  color: '$fgMuted',
-  textAlign: 'center',
-  lineHeight: 1.5,
-  padding: '0 $2',
+  padding: '$2 0',
+  fontSize: '11px',
+  fontWeight: '$sansMedium',
+  lineHeight: 1.46,
+  letterSpacing: '-0.11px',
+  color: '$fgDefault',
 });
 
 const FooterLink = styled('a', {
-  color: '#5ba4f5',
+  color: '#40A8FF',
   textDecoration: 'none',
   '&:hover': { textDecoration: 'underline' },
 });
 
-// ─── Plan Data ───────────────────────────────────────────────────────
+// ─── Banner per current plan ─────────────────────────────────────────
 
-type BillingCycle = 'yearly' | 'monthly';
+type BannerConfig = {
+  title: string;
+  text: string;
+  background: string;
+  color: string;
+  // The plan the banner's "Learn more" opens, or an external page.
+  detailsTier?: PlanTier;
+  href?: string;
+};
 
-interface PlanConfig {
-  name: string;
-  underlineColor: string;
-  description: string;
-  yearlyPrice: string | null;
-  monthlyPrice: string | null;
-  yearlyNote: string;
-  monthlyNote: string;
-  ctaLabel: string;
-  ctaVariant: 'outline' | 'pink' | 'orange' | 'purple';
-  ctaHref: string;
-}
-
-const PLANS: PlanConfig[] = [
-  {
-    name: 'Starter',
-    underlineColor: '#7DDE3B',
-    description:
-      'Create a free Starter account to unlock exports, import Figma variables, and manage unlimited tokens and sets with ease.',
-    yearlyPrice: null,
-    monthlyPrice: null,
-    yearlyNote: 'No billing details required',
-    monthlyNote: 'No billing details required',
-    ctaLabel: 'Create an Account',
-    ctaVariant: 'outline',
-    ctaHref: 'https://tokens.studio/trial',
+const BANNERS: Record<PlanTier | 'none', BannerConfig> = {
+  none: {
+    title: 'Unlock endless possibilities',
+    text: 'Create a free account to try the Studio platform with one project and one editor, and unlimited viewers.',
+    background: PLANS.free.color,
+    color: PLANS.free.onColor,
+    detailsTier: 'free',
   },
-  {
-    name: 'Starter Plus',
-    underlineColor: '#E8409D',
-    description:
-      'Designed for advanced users who want full control – unlock all plugin features and build smarter, faster, and at scale.',
-    yearlyPrice: '€39',
-    monthlyPrice: '€49',
-    yearlyNote: 'per month, billed annually',
-    monthlyNote: 'per month',
-    ctaLabel: 'Try for Free 14 days',
-    ctaVariant: 'pink',
-    ctaHref: 'https://tokens.studio/trial',
+  free: {
+    title: 'Get more with Team',
+    text: 'Unlock all paid plugin features like Multi-file Sync, Branching, Documentation and Token Flow, plus 5 projects in Studio.',
+    background: PLANS.team.color,
+    color: PLANS.team.onColor,
+    detailsTier: 'team',
   },
-  {
-    name: 'Essential',
-    underlineColor: '#E8632A',
-    description:
-      'Get full access to the Studio platform – sync, manage, and deliver tokens at scale. Built for professional solo builders.',
-    yearlyPrice: '€169',
-    monthlyPrice: '€199',
-    yearlyNote: 'No billing details required',
-    monthlyNote: 'per month',
-    ctaLabel: 'Try for Free 14 days',
-    ctaVariant: 'orange',
-    ctaHref: 'https://tokens.studio/trial',
+  team: {
+    title: 'Ready for organization-level power?',
+    text: 'Get 5 included editors, unlimited projects and branches, and onboarding with priority support.',
+    background: PLANS.organization.color,
+    color: PLANS.organization.onColor,
+    detailsTier: 'organization',
   },
-  {
-    name: 'Organization',
-    underlineColor: '#7B5FF5',
-    description:
-      'Scale your design system with the full Studio platform – manage teams, projects, and collaboration at any level.',
-    yearlyPrice: '€499',
-    monthlyPrice: '€599',
-    yearlyNote: 'No billing details required',
-    monthlyNote: 'per month',
-    ctaLabel: 'Try for Free 14 days',
-    ctaVariant: 'purple',
-    ctaHref: 'https://tokens.studio/trial',
+  organization: {
+    title: 'Need a design system coach?',
+    text: 'Our experts help teams improve workflows, governance, and adoption at scale.',
+    background: '#FFC93C',
+    color: '#2F2302',
+    href: CONTACT_URL,
   },
-];
+};
 
 // ─── Component ───────────────────────────────────────────────────────
 
 export default function SubscriptionPlans() {
-  const [billing, setBilling] = useState<BillingCycle>('yearly');
+  const { isAuthenticated, activeOrganization } = useAuthStore();
+  const [billing, setBilling] = React.useState<BillingCycle>('yearly');
+  const [detailsPlan, setDetailsPlan] = React.useState<PlanConfig | null>(null);
+  const [dismissedBanners, setDismissedBanners] = React.useState<string[]>([]);
 
-  const handleSetYearly = React.useCallback(() => {
-    setBilling('yearly');
-  }, []);
+  const currentTier = isAuthenticated ? getPlanTier(activeOrganization) : null;
+  const signedOut = !isAuthenticated;
+  const bannerKey = signedOut ? 'none' : currentTier;
+  const banner = bannerKey ? BANNERS[bannerKey] : null;
 
-  const handleSetMonthly = React.useCallback(() => {
-    setBilling('monthly');
-  }, []);
+  const subscriptionUrl = activeOrganization
+    ? `https://${TOKENS_STUDIO_APP_URL}/organizations/${activeOrganization.id}/subscription`
+    : null;
 
-  const handleCTAClick = React.useCallback((href: string) => {
-    window.open(href, '_blank');
-  }, []);
+  const ctaFor = React.useCallback((plan: PlanConfig): { label: string; variant: 'plan' | 'outline' } | null => {
+    if (plan.tier === currentTier) return { label: 'Manage Plan', variant: 'outline' };
+    if (signedOut && plan.tier === 'free') return { label: 'Create an Account', variant: 'outline' };
+    if (currentTier && PLAN_ORDER.indexOf(plan.tier) < PLAN_ORDER.indexOf(currentTier)) {
+      return { label: `Switch to ${plan.name}`, variant: 'outline' };
+    }
+    if (plan.tier === 'free') return null;
+    return { label: 'Try for Free 14 days', variant: 'plan' };
+  }, [currentTier, signedOut]);
+
+  // A signed-in org on a plan the plugin doesn't sell (e.g. Variables) has no Free button to show.
+  const offers = React.useMemo(
+    () => getPlanOffers(currentTier).filter(({ plan }) => ctaFor(plan)),
+    [currentTier, ctaFor],
+  );
+
+  const handleCta = React.useCallback((plan: PlanConfig) => {
+    track('Subscription Plan CTA Clicked', {
+      plan: plan.tier, currentPlan: currentTier ?? 'none', action: ctaFor(plan)?.label,
+    });
+    setDetailsPlan(null);
+    window.open(subscriptionUrl ?? REGISTER_URL, '_blank');
+  }, [ctaFor, currentTier, subscriptionUrl]);
+
+  const handleShowDetails = React.useCallback((plan: PlanConfig) => {
+    track('Subscription Plan Details Opened', { plan: plan.tier, currentPlan: currentTier ?? 'none' });
+    setDetailsPlan(plan);
+  }, [currentTier]);
+
+  const handleCloseDetails = React.useCallback(() => setDetailsPlan(null), []);
+  const handleSetYearly = React.useCallback(() => setBilling('yearly'), []);
+  const handleSetMonthly = React.useCallback(() => setBilling('monthly'), []);
+
+  const handleBannerLearnMore = React.useCallback(() => {
+    if (!banner) return;
+    if (banner.detailsTier) handleShowDetails(PLANS[banner.detailsTier]);
+    else if (banner.href) window.open(banner.href, '_blank');
+  }, [banner, handleShowDetails]);
+
+  const handleDismissBanner = React.useCallback(() => {
+    if (bannerKey) setDismissedBanners((keys) => [...keys, bannerKey]);
+  }, [bannerKey]);
+
+  const currentPlan = currentTier ? PLANS[currentTier] : null;
+  const detailsCta = detailsPlan ? ctaFor(detailsPlan) : null;
 
   return (
     <ContentBox>
-      {/* Banner */}
-      <PromoBanner>
-        <BannerImg src={bannerImage} alt="Unlock Endless Possibilities" />
-      </PromoBanner>
+      {currentPlan && (
+        <>
+          <SectionTitle>Current Plan</SectionTitle>
+          <PlanCard
+            current
+            plan={currentPlan}
+            billing={billing}
+            ctaLabel="Manage Plan"
+            ctaVariant="outline"
+            onCta={handleCta}
+            onShowDetails={handleShowDetails}
+          />
+        </>
+      )}
 
-      {/* Plans & Upgrades heading + segmented billing toggle */}
-      <Box css={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Box css={{ fontSize: '$small', fontWeight: '$sansBold', color: '$fgDefault' }}>
-          Plans &amp; Upgrades
-        </Box>
-        <SegmentedControl>
-          <SegmentButton
-            type="button"
-            active={billing === 'yearly'}
-            onClick={handleSetYearly}
-          >
+      {banner && bannerKey && !dismissedBanners.includes(bannerKey) && (
+        <Banner data-testid={`subscription-banner-${bannerKey}`} css={{ backgroundColor: banner.background, color: banner.color }}>
+          <BannerTitle>{banner.title}</BannerTitle>
+          <BannerText>
+            {banner.text}
+            {' '}
+            <BannerLink type="button" onClick={handleBannerLearnMore}>Learn more</BannerLink>
+          </BannerText>
+          <BannerClose type="button" aria-label="Dismiss" onClick={handleDismissBanner}>
+            <Xmark width={20} height={20} />
+          </BannerClose>
+        </Banner>
+      )}
+
+      <SectionHeader>
+        <SectionTitle>Plans &amp; Upgrades</SectionTitle>
+        <Segmented role="group" aria-label="Billing period">
+          <Segment type="button" active={billing === 'yearly'} aria-pressed={billing === 'yearly'} onClick={handleSetYearly}>
             Yearly (20% off)
-          </SegmentButton>
-          <SegmentButton
-            type="button"
-            active={billing === 'monthly'}
-            onClick={handleSetMonthly}
-          >
+          </Segment>
+          <Segment type="button" active={billing === 'monthly'} aria-pressed={billing === 'monthly'} onClick={handleSetMonthly}>
             Monthly
-          </SegmentButton>
-        </SegmentedControl>
-      </Box>
+          </Segment>
+        </Segmented>
+      </SectionHeader>
 
-      {/* Plan cards */}
       <PlansGrid>
-        {PLANS.map((plan) => {
-          const price = billing === 'yearly' ? plan.yearlyPrice : plan.monthlyPrice;
-          const note = billing === 'yearly' ? plan.yearlyNote : plan.monthlyNote;
+        {offers.map(({ plan }) => {
+          const cta = ctaFor(plan);
           return (
-            <PlanCard key={plan.name}>
-              <PlanName css={{ borderBottomColor: plan.underlineColor }}>
-                {plan.name}
-              </PlanName>
-              <PlanDescription>{plan.description}</PlanDescription>
-              <WhatsIncludedLink href={plan.ctaHref} target="_blank" rel="noreferrer">
-                What&apos;s included &rsaquo;
-              </WhatsIncludedLink>
-              <PriceLine>
-                {price ? (
-                  <>
-                    <PriceAmount>{price}</PriceAmount>
-                    <span>{note}</span>
-                  </>
-                ) : (
-                  <>
-                    <PriceAmount>Free</PriceAmount>
-                    <span>{note}</span>
-                  </>
-                )}
-              </PriceLine>
-              <CTAButton
-                type="button"
-                variant={plan.ctaVariant}
-                // eslint-disable-next-line react/jsx-no-bind
-                onClick={() => handleCTAClick(plan.ctaHref)}
-              >
-                {plan.ctaLabel}
-              </CTAButton>
-            </PlanCard>
+            <PlanCard
+              key={plan.tier}
+              plan={plan}
+              billing={billing}
+              ctaLabel={cta?.label ?? ''}
+              ctaVariant={cta?.variant ?? 'outline'}
+              onCta={handleCta}
+              onShowDetails={handleShowDetails}
+            />
           );
         })}
       </PlansGrid>
 
-      {/* Footer */}
       <FooterNote>
         More info about pricing and plan details you can find on
         {' '}
-        <FooterLink href="https://www.tokens.studio/pricing" target="_blank" rel="noreferrer">
-          www.tokens.studio/pricing
+        <FooterLink href={PRICING_URL} target="_blank" rel="noreferrer">
+          tokens.studio/pricing
         </FooterLink>
       </FooterNote>
+
+      <PlanDetailsModal
+        plan={detailsPlan}
+        ctaLabel={detailsCta?.label}
+        ctaVariant={detailsCta?.variant}
+        onCta={handleCta}
+        onClose={handleCloseDetails}
+      />
     </ContentBox>
   );
 }
