@@ -5,7 +5,7 @@ import type { StudioSimpleCollection, StudioSimpleMode, StudioSimpleView } from 
 import * as change from '@/utils/tokensStudio/simpleViewChanges';
 import { studioText } from '@/utils/tokensStudio/studioText';
 import { pushToTokensStudioOAuth } from './tokensStudioOAuth';
-import { setPlaceholder } from './studioPlaceholders';
+import { newLocalTokenSet } from './studioPlaceholders';
 import {
   enqueueStudioWrite, localId, newPlaceholder, studioId, type StudioSlice,
 } from './studioWrites';
@@ -101,6 +101,7 @@ export function addSimpleCollection(name: string) {
   const collectionId = newPlaceholder('collection');
   const modeId = newPlaceholder('mode');
   const setName = `${name}/Default`;
+  const localSet = newLocalTokenSet(setName);
   let setId: string | undefined;
   return runSimpleWrite({
     steps: () => [{ action: 'SIMPLE_CREATE_COLLECTION', data: { name } }],
@@ -114,13 +115,13 @@ export function addSimpleCollection(name: string) {
       }],
     }),
     sets: [setName],
-    creates: [collectionId, modeId, setPlaceholder(setName)],
+    creates: [collectionId, modeId, localSet],
     confirm: ([result]) => {
       setId = result?.meta?.token_set_id;
       return {
         ...(result?.data?.id ? { [collectionId]: result.data.id } : {}),
         ...(result?.meta?.theme_option_id ? { [modeId]: result.meta.theme_option_id } : {}),
-        ...(setId ? { [setPlaceholder(setName)]: setId } : {}),
+        ...(setId ? { [localSet]: setId } : {}),
       };
     },
     record: () => recordSetId(setName, setId),
@@ -150,6 +151,7 @@ export function deleteSimpleCollection(collection: StudioSimpleCollection) {
 export function addSimpleMode(collection: StudioSimpleCollection, name: string) {
   const modeId = newPlaceholder('mode');
   const setName = `${collection.name}/${name}`;
+  const localSet = newLocalTokenSet(setName);
   let setId: string | undefined;
   return runSimpleWrite({
     steps: () => [{ action: 'SIMPLE_CREATE_MODE', data: { collectionId: studioId(collection.id), name } }],
@@ -157,12 +159,12 @@ export function addSimpleMode(collection: StudioSimpleCollection, name: string) 
       id: localId(modeId), name, ...(setId ? { tokenSetId: setId } : {}), tokenSetName: setName,
     }),
     sets: [setName],
-    creates: [modeId, setPlaceholder(setName)],
+    creates: [modeId, localSet],
     confirm: ([result]) => {
       setId = result?.meta?.token_set_id;
       return {
         ...(result?.data?.id ? { [modeId]: result.data.id } : {}),
-        ...(setId ? { [setPlaceholder(setName)]: setId } : {}),
+        ...(setId ? { [localSet]: setId } : {}),
       };
     },
     record: () => recordSetId(setName, setId),
