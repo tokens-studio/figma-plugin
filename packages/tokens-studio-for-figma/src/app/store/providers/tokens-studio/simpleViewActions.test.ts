@@ -320,6 +320,19 @@ describe('Simple view theme management is optimistic', () => {
     expect(notifyToUI).toHaveBeenCalledWith('Couldn\'t add mode "Sepia": Name is taken', { error: true });
   });
 
+  it('saves the Figma document again once a refused mode\'s set is taken back out', async () => {
+    const write = addSimpleMode(collection, 'Sepia');
+    await until(() => replies.length === 1);
+    const updateDocument = jest.spyOn(store.dispatch.tokenState, 'updateDocument');
+    try {
+      refuse('Name is taken');
+      await write;
+      expect(updateDocument).toHaveBeenCalledWith({ updateRemote: false, shouldUpdateNodes: false });
+    } finally {
+      updateDocument.mockRestore();
+    }
+  });
+
   it('reorders modes before Studio answers, and puts the order and default back when it refuses', async () => {
     const viewBefore = view();
 

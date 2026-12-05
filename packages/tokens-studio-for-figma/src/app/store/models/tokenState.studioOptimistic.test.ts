@@ -132,6 +132,27 @@ describe('Tokens Studio writes are optimistic', () => {
     });
   });
 
+  describe('a refused write', () => {
+    const savedWithoutPush = { updateRemote: false, shouldUpdateNodes: false };
+
+    it.each([
+      ['a token', () => store.dispatch.tokenState.createToken(color('primary')), 1],
+      ['a token set', () => store.dispatch.tokenState.addTokenSet('motion'), 1],
+      ['a set order', () => store.dispatch.tokenState.setTokenSetOrder(['brand', 'global']), 2],
+    ])('saves the Figma document again once %s is taken back out', async (_, change, requestCount) => {
+      change();
+      await waiting(requestCount);
+      const updateDocument = jest.spyOn(store.dispatch.tokenState, 'updateDocument');
+      try {
+        while (replies.length) refuse();
+        await whenStudioWritesIdle();
+        expect(updateDocument).toHaveBeenCalledWith(savedWithoutPush);
+      } finally {
+        updateDocument.mockRestore();
+      }
+    });
+  });
+
   describe('switching project while a write is on its way', () => {
     it('records nothing Studio assigned in the project the plugin shows now', async () => {
       store.dispatch.tokenState.createToken(color('primary'));
