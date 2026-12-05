@@ -78,6 +78,8 @@ type Tracked = { slice: StudioSlice<any>; base: any; pending: StudioWrite[] };
 
 // Placeholder → Studio id; null once the write creating it was refused, undefined while it is on its way.
 const placeholders = new Map<string, string | null | undefined>();
+// Studio id → the placeholder it replaced. Kept once the writes are through, for `stableId`.
+const replaced = new Map<string, string>();
 const tracked = new Map<string, Tracked>();
 const trackedBy = new Map<StudioWrite, Tracked>();
 
@@ -117,6 +119,15 @@ export function resolvePlaceholder(key: string): string | undefined {
 /** The id to send to Studio: a placeholder's Studio id, or the id itself. */
 export function studioId(id: string): string {
   return resolvePlaceholder(id) ?? id;
+}
+
+/**
+ * An id that stays the same when Studio assigns one: the placeholder for something created in the plugin, before and
+ * after Studio answered, and the id itself for anything else. For telling apart what the plugin shows, such as an
+ * open form or a list key, which must not change while the user works on it.
+ */
+export function stableId(id: string): string {
+  return replaced.get(id) ?? id;
 }
 
 /** The id the plugin shows for something: its Studio id once Studio assigned one, else its placeholder. */
@@ -220,7 +231,12 @@ async function run(write: StudioWrite): Promise<boolean> {
   const current = write.stillCurrent?.() ?? true;
   try {
     const ids = write.confirm?.(result);
-    if (ids) Object.entries(ids).forEach(([key, id]) => placeholders.set(key, id));
+    if (ids) {
+      Object.entries(ids).forEach(([key, id]) => {
+        placeholders.set(key, id);
+        replaced.set(id, key);
+      });
+    }
     if (current) write.record?.(result);
   } catch (error) {
     console.error('Failed to record what Tokens Studio saved:', error);

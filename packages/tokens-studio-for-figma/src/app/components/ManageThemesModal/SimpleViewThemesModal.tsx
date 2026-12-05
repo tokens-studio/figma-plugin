@@ -24,12 +24,14 @@ import {
   reorderSimpleModes,
   setSimpleDefaultMode,
 } from '@/app/store/providers/tokens-studio/simpleViewActions';
+import { stableId } from '@/app/store/providers/tokens-studio/studioWrites';
 
 type Editing =
   | { kind: 'newCollection' }
   | { kind: 'renameCollection'; collectionId: string }
   | { kind: 'newMode'; collectionId: string }
   | { kind: 'renameMode'; modeId: string };
+// Ids in `Editing` are stable ids (see studioWrites): a form stays open when Studio confirms what it is about.
 
 type NameFormProps = {
   initialValue?: string;
@@ -106,7 +108,7 @@ function ModeRow({
   }, [collection, index]);
   const handleMoveUp = useCallback(() => move(-1), [move]);
   const handleMoveDown = useCallback(() => move(1), [move]);
-  const handleRename = useCallback(() => setEditing({ kind: 'renameMode', modeId: mode.id }), [mode.id, setEditing]);
+  const handleRename = useCallback(() => setEditing({ kind: 'renameMode', modeId: stableId(mode.id) }), [mode.id, setEditing]);
   const handleSetDefault = useCallback(() => setSimpleDefaultMode(collection, mode), [collection, mode]);
   const handleDelete = useCallback(async () => {
     if (await confirm({ text: t('simpleView.confirmDeleteMode', { name: mode.name }), confirmAction: t('delete'), variant: 'danger' })) {
@@ -124,7 +126,7 @@ function ModeRow({
   }, [mode, setEditing]);
   const handleCancel = useCallback(() => setEditing(null), [setEditing]);
 
-  if (editing?.kind === 'renameMode' && editing.modeId === mode.id) {
+  if (editing?.kind === 'renameMode' && editing.modeId === stableId(mode.id)) {
     return (
       <Box css={{ paddingLeft: '$4' }}>
         <NameForm initialValue={mode.name} label={t('simpleView.modeName')} submitLabel={t('simpleView.save')} testId="simple-rename-mode" onSubmit={handleRenameSubmit} onCancel={handleCancel} />
@@ -214,8 +216,8 @@ function CollectionSection({
 }: CollectionSectionProps) {
   const { t } = useTranslation(['tokens']);
   const { confirm } = useConfirm();
-  const handleRename = useCallback(() => setEditing({ kind: 'renameCollection', collectionId: collection.id }), [collection.id, setEditing]);
-  const handleAddMode = useCallback(() => setEditing({ kind: 'newMode', collectionId: collection.id }), [collection.id, setEditing]);
+  const handleRename = useCallback(() => setEditing({ kind: 'renameCollection', collectionId: stableId(collection.id) }), [collection.id, setEditing]);
+  const handleAddMode = useCallback(() => setEditing({ kind: 'newMode', collectionId: stableId(collection.id) }), [collection.id, setEditing]);
   const handleDelete = useCallback(async () => {
     if (await confirm({
       text: t('simpleView.confirmDeleteCollection', { name: collection.name, count: collection.modes.length }),
@@ -235,8 +237,8 @@ function CollectionSection({
     addSimpleMode(collection, name);
   }, [collection, setEditing]);
 
-  const isRenaming = editing?.kind === 'renameCollection' && editing.collectionId === collection.id;
-  const isAddingMode = editing?.kind === 'newMode' && editing.collectionId === collection.id;
+  const isRenaming = editing?.kind === 'renameCollection' && editing.collectionId === stableId(collection.id);
+  const isAddingMode = editing?.kind === 'newMode' && editing.collectionId === stableId(collection.id);
 
   return (
     <Box data-testid={`simple-collection-${collection.name}`} css={{ '&:not(:first-of-type)': { marginTop: '$5' } }}>
@@ -272,7 +274,7 @@ function CollectionSection({
         </Stack>
       )}
       {collection.modes.map((mode, index) => (
-        <ModeRow key={mode.id} collection={collection} mode={mode} index={index} disabled={disabled} editing={editing} setEditing={setEditing} />
+        <ModeRow key={stableId(mode.id)} collection={collection} mode={mode} index={index} disabled={disabled} editing={editing} setEditing={setEditing} />
       ))}
       {isAddingMode && (
         <Box css={{ paddingLeft: '$4' }}>
@@ -343,7 +345,7 @@ export function SimpleViewThemesModal({ simpleView }: { simpleView: StudioSimple
         )}
         {simpleView.collections.map((collection) => (
           <CollectionSection
-            key={collection.id}
+            key={stableId(collection.id)}
             collection={collection}
             disabled={disabled}
             editing={editing}
