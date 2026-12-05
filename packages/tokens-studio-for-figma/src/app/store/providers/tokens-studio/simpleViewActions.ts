@@ -132,11 +132,17 @@ export function reorderSimpleModes(collection: StudioSimpleCollection, orderedMo
     { action: 'SIMPLE_REORDER_MODES', data: { collectionId: collection.id, orderedIds: orderedModeIds } },
   ];
   const first = orderedModeIds[0];
-  if (first && first !== collection.modes[0]?.id && first !== collection.defaultModeId) {
-    steps.push({ action: 'SIMPLE_SET_DEFAULT_MODE', data: { collectionId: collection.id, modeId: first } });
+  const newDefault = first && first !== collection.modes[0]?.id && first !== collection.defaultModeId
+    ? collection.modes.find((mode) => mode.id === first)
+    : undefined;
+  if (newDefault) {
+    steps.push({ action: 'SIMPLE_SET_DEFAULT_MODE', data: { collectionId: collection.id, modeId: newDefault.id } });
   }
   return runSimpleWrite(steps, {
-    success: `Reordered the modes of "${collection.name}"`,
+    // Setting the default rewrites every mode's set in Studio, so the message says it happened.
+    success: newDefault
+      ? `Reordered the modes of "${collection.name}". "${newDefault.name}" is now its default mode.`
+      : `Reordered the modes of "${collection.name}"`,
     failure: `Couldn't reorder the modes of "${collection.name}"`,
   });
 }
