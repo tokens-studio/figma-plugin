@@ -7,8 +7,7 @@ import removeIdPropertyFromTokens from '@/utils/removeIdPropertyFromTokens';
 import { TokenFormat } from '@/plugin/TokenFormatStoreClass';
 import { TokenStore } from '@/types/tokens';
 import { checkStorageSize } from '@/utils/checkStorageSize';
-import { autoSelectFirstThemesPerGroup } from '@/utils/autoSelectThemes';
-import { setActiveTheme } from './setActiveTheme';
+import { selectFirstThemes } from './selectFirstThemes';
 
 export function setTokenData(state: TokenState, payload: SetTokenDataPayload): TokenState {
   if (payload.values.length === 0) {
@@ -66,8 +65,5 @@ export function setTokenData(state: TokenState, payload: SetTokenDataPayload): T
     serverResolvedTokens: null,
   };
 
-  // With no remembered theme left, the first theme of each group is selected, and its sets with it.
-  const selectedActiveTheme = autoSelectFirstThemesPerGroup(nextState.themes, nextState.activeTheme);
-  if (selectedActiveTheme === nextState.activeTheme) return nextState;
-  return setActiveTheme(nextState, { newActiveTheme: selectedActiveTheme });
+  return selectFirstThemes(nextState);
 }

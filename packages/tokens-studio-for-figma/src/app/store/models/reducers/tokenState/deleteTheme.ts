@@ -1,7 +1,6 @@
 import type { TokenState } from '../../tokenState';
 import { buildChildrenMap, collectDescendants } from '@/utils/themeHierarchy';
-import { autoSelectFirstThemesPerGroup } from '@/utils/autoSelectThemes';
-import { setActiveTheme } from './setActiveTheme';
+import { selectFirstThemes } from './selectFirstThemes';
 
 /**
  * Deletes a theme and all its child (extended) themes recursively
@@ -31,8 +30,5 @@ export function deleteTheme(state: TokenState, themeId: string): TokenState {
     activeTheme: newActiveTheme,
   };
 
-  // Deleting the last active theme selects the first theme left in each group.
-  const selectedActiveTheme = autoSelectFirstThemesPerGroup(nextState.themes, newActiveTheme);
-  if (selectedActiveTheme === newActiveTheme) return nextState;
-  return setActiveTheme(nextState, { newActiveTheme: selectedActiveTheme });
+  return selectFirstThemes(nextState);
 }
