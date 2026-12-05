@@ -52,7 +52,9 @@ import {
 } from '@/utils/tokensStudio/simpleView';
 import { reloadStudioProject } from '../providers/tokens-studio/tokensStudioOAuth';
 import { renameSimpleMode } from '../providers/tokens-studio/simpleViewActions';
-import { StorageTypeCredential, TokensStudioOAuthStorageType } from '@/types/StorageType';
+import {
+  StorageType, StorageTypeCredential, StorageTypeCredentials, TokensStudioOAuthStorageType,
+} from '@/types/StorageType';
 import { updateAliasesInState } from '../utils/updateAliasesInState';
 import { CreateSingleTokenData, EditSingleTokenData } from '../useManageTokens';
 import { checkStorageSize } from '@/utils/checkStorageSize';
@@ -187,6 +189,11 @@ function findImportedTheme(themes: ThemeObjectsList, theme: ThemeObject): ThemeO
     }
     return t.id === theme.id || (t.name === theme.name && t.group === theme.group);
   });
+}
+
+function keepsStudioSimpleView(view: StudioSimpleView | null, api: StorageTypeCredentials | undefined) {
+  if (!view) return true;
+  return api?.provider === StorageProviderType.TOKENS_STUDIO_OAUTH && api.id === view.projectId;
 }
 
 export const tokenState = createModel<RootModel>()({
@@ -918,6 +925,16 @@ export const tokenState = createModel<RootModel>()({
       ...state,
       studioSimpleView: payload,
     }),
+    // A Simple view read belongs to one Tokens Studio project. Reducers read it raw (see setThemesFromVariables), so
+    // it goes as soon as the file syncs with another provider, with local tokens or with another project.
+    'uiState/setApiData': (state, payload: StorageTypeCredentials): TokenState => (
+      keepsStudioSimpleView(state.studioSimpleView, payload) ? state : { ...state, studioSimpleView: null }
+    ),
+    'uiState/setStorage': (state, payload: StorageType): TokenState => (
+      payload?.provider === StorageProviderType.TOKENS_STUDIO_OAUTH || !state.studioSimpleView
+        ? state
+        : { ...state, studioSimpleView: null }
+    ),
     setStudioSimpleWritePending: (state, payload: boolean): TokenState => ({
       ...state,
       studioSimpleWritePending: payload,
