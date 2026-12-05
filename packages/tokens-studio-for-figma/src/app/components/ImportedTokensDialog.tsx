@@ -6,7 +6,7 @@ import Modal from './Modal';
 import { Dispatch } from '../store';
 import useManageTokens from '../store/useManageTokens';
 import {
-  activeTokenSetSelector, importedTokensSelector, importedThemesSelector, themesListSelector, renamedCollectionsSelector, storageTypeSelector, tokensSelector,
+  activeTokenSetSelector, importedTokensSelector, importedThemesSelector, themesListSelector, renamedCollectionsSelector, storageTypeSelector, tokensSelector, isStudioSimpleViewSelector,
 } from '@/selectors';
 import Stack from './Stack';
 import AddIcon from '@/icons/add.svg';
@@ -106,6 +106,7 @@ export default function ImportedTokensDialog() {
   const importedTokens = useSelector(importedTokensSelector);
   const importedThemes = useSelector(importedThemesSelector);
   const renamedCollections = useSelector(renamedCollectionsSelector);
+  const isSimpleView = useSelector(isStudioSimpleViewSelector);
   const storageType = useSelector(storageTypeSelector);
   const [newThemes, setNewThemes] = React.useState(importedThemes.newThemes);
   const [updatedThemes, setUpdatedThemes] = React.useState(importedThemes.updatedThemes);
@@ -179,7 +180,21 @@ export default function ImportedTokensDialog() {
       shouldUpdateDocument: false,
     }));
 
-    if (newThemes.length > 0 || updatedThemes.length > 0) {
+    if (isSimpleView) {
+      // Simple view: the modes are Tokens Studio's. They only take the variable references.
+      if (updatedThemes.length > 0) {
+        dispatch.tokenState.replaceThemes(themes.map((theme) => {
+          const imported = updatedThemes.find(({ id }) => id === theme.id);
+          return imported ? {
+            ...theme,
+            $figmaVariableReferences: imported.$figmaVariableReferences,
+            $figmaCollectionId: imported.$figmaCollectionId,
+            $figmaModeId: imported.$figmaModeId,
+          } : theme;
+        }));
+        dispatch.tokenState.updateDocument({ updateRemote: false, shouldUpdateNodes: false });
+      }
+    } else if (newThemes.length > 0 || updatedThemes.length > 0) {
       dispatch.tokenState.setThemes([
         ...themes.filter((theme) => !updatedThemes.some((updatedTheme) => updatedTheme.group === theme.group)),
         ...newThemes,
@@ -235,7 +250,7 @@ export default function ImportedTokensDialog() {
     setNewTokens([]);
     setNewThemes([]);
     setUpdatedThemes([]);
-  }, [activeTokenSet, importMultipleTokens, newTokens, updatedTokens, themes, newThemes, updatedThemes, renamedCollections, dispatch]);
+  }, [activeTokenSet, importMultipleTokens, newTokens, updatedTokens, themes, newThemes, updatedThemes, renamedCollections, isSimpleView, dispatch]);
 
   const handleCreateSingleClick = React.useCallback((token: any) => {
     // Create new tokens according to styles

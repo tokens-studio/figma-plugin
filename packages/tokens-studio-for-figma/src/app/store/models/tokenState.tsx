@@ -45,7 +45,16 @@ import { wrapTransaction } from '@/profiling/transaction';
 import addIdPropertyToTokens from '@/utils/addIdPropertyToTokens';
 import { TokenFormat, TokenFormatOptions, setFormat } from '@/plugin/TokenFormatStoreClass';
 import { pushToTokensStudioOAuth } from '../providers/tokens-studio';
-import { StorageTypeCredential, TokensStudioOAuthStorageType } from '@/types/StorageType';
+import type { StudioSimpleView } from '@/types/StudioSimpleView';
+import { getStudioSimpleView } from '@/selectors/studioSimpleViewSelector';
+import {
+  findModeById, findModeBySetName, isDefaultModeSet, simpleViewRuleMessage,
+} from '@/utils/tokensStudio/simpleView';
+import { reloadStudioProject } from '../providers/tokens-studio/tokensStudioOAuth';
+import { renameSimpleMode } from '../providers/tokens-studio/simpleViewActions';
+import {
+  StorageType, StorageTypeCredential, StorageTypeCredentials, TokensStudioOAuthStorageType,
+} from '@/types/StorageType';
 import { updateAliasesInState } from '../utils/updateAliasesInState';
 import { CreateSingleTokenData, EditSingleTokenData } from '../useManageTokens';
 import { checkStorageSize } from '@/utils/checkStorageSize';
@@ -99,6 +108,13 @@ export interface TokenState {
    * null = server hasn't responded yet or is unavailable → use local resolver only.
    */
   serverResolvedTokens: Record<string, string> | null;
+  /**
+   * Whether the connected Tokens Studio project is in Simple view, with its collections and modes, as the
+   * last pull read it. Read it through `studioSimpleViewSelector`, which also checks the provider and project.
+   */
+  studioSimpleView: StudioSimpleView | null;
+  /** True while a Simple view write and the pull after it run: its actions wait, so they act on fresh data. */
+  studioSimpleWritePending: boolean;
 }
 
 // Figma has no font weight variable type, so a numeric font weight comes back from the import as a number
@@ -164,6 +180,22 @@ function sortedFigmaExtensions($extensions: SingleToken['$extensions']): [string
     .map(([key, value]) => [key, sortDeep(value)]);
 }
 
+// The theme an imported variable mode updates: the one linked to the same collection and mode, or else the one with
+// its id or its name and group.
+function findImportedTheme(themes: ThemeObjectsList, theme: ThemeObject): ThemeObject | undefined {
+  return themes.find((t) => {
+    if (t.$figmaCollectionId && theme.$figmaCollectionId) {
+      return t.$figmaCollectionId === theme.$figmaCollectionId && t.$figmaModeId === theme.$figmaModeId;
+    }
+    return t.id === theme.id || (t.name === theme.name && t.group === theme.group);
+  });
+}
+
+function keepsStudioSimpleView(view: StudioSimpleView | null, api: StorageTypeCredentials | undefined) {
+  if (!view) return true;
+  return api?.provider === StorageProviderType.TOKENS_STUDIO_OAUTH && api.id === view.projectId;
+}
+
 export const tokenState = createModel<RootModel>()({
   state: {
     tokens: {
@@ -209,6 +241,8 @@ export const tokenState = createModel<RootModel>()({
     renamedCollections: null,
     serverResolverContext: null,
     serverResolvedTokens: null,
+    studioSimpleView: null,
+    studioSimpleWritePending: false,
   } as unknown as TokenState,
   reducers: {
     setTokensSize: (state, size: number) => ({
@@ -298,9 +332,11 @@ export const tokenState = createModel<RootModel>()({
       lastSyncedState: data,
     }),
     setTokenSetOrder: (state, data: string[]) => {
-      const newTokens = {};
-      data.forEach((set) => {
-        Object.assign(newTokens, { [set]: state.tokens[set] });
+      // The tree sends the order debounced, so it can be older than the sets: a set that is gone stays gone, and one
+      // added since keeps its tokens.
+      const newTokens: TokenStore['values'] = {};
+      [...data, ...Object.keys(state.tokens)].forEach((set) => {
+        if (set in state.tokens && !(set in newTokens)) newTokens[set] = state.tokens[set];
       });
       return {
         ...state,
@@ -318,6 +354,14 @@ export const tokenState = createModel<RootModel>()({
     setRenamedCollections: (state, renamedCollections: [string, string][] | null) => ({
       ...state,
       renamedCollections,
+    }),
+    // Takes tokens out of the import dialog: their sets can't be written to.
+    removeImportedTokensOfSets: (state, sets: string[]): TokenState => ({
+      ...state,
+      importedTokens: {
+        newTokens: state.importedTokens.newTokens.filter((token) => !token.parent || !sets.includes(token.parent)),
+        updatedTokens: state.importedTokens.updatedTokens.filter((token) => !token.parent || !sets.includes(token.parent)),
+      },
     }),
     resetImportedTokens: (state) => {
       // Strip the ephemeral fromVariableImport flag from all sets so a future style import
@@ -806,14 +850,18 @@ export const tokenState = createModel<RootModel>()({
       const updatedThemes: ThemeObjectsList = [];
 
       themes.forEach((theme) => {
-        const existingTheme = state.themes.find((t) => {
-          if (t.$figmaCollectionId && theme.$figmaCollectionId) {
-            return t.$figmaCollectionId === theme.$figmaCollectionId && t.$figmaModeId === theme.$figmaModeId;
-          }
-          return t.id === theme.id || (t.name === theme.name && t.group === theme.group);
-        });
+        const existingTheme = findImportedTheme(state.themes, theme);
 
-        if (existingTheme) {
+        if (existingTheme && findModeById(state.studioSimpleView, existingTheme.id)) {
+          // Simple view: Studio keeps the mode's name, sets and styles. An import only adds variable references.
+          const importedMode = {
+            ...existingTheme,
+            $figmaVariableReferences: { ...existingTheme.$figmaVariableReferences, ...theme.$figmaVariableReferences },
+            $figmaCollectionId: theme.$figmaCollectionId,
+            $figmaModeId: theme.$figmaModeId,
+          };
+          if (!isEqual(importedMode, existingTheme)) updatedThemes.push(importedMode);
+        } else if (existingTheme) {
           // Check if anything has changed that requires an update
           const needsUpdate = !isEqual(existingTheme.selectedTokenSets, theme.selectedTokenSets)
             || !isEqual(existingTheme.name, theme.name)
@@ -843,6 +891,25 @@ export const tokenState = createModel<RootModel>()({
         },
       };
     },
+    // Tokens Studio knows its themes by their id: an import that changes one keeps its id and its style references,
+    // where the imported theme has a local id (such as `scheme-night`) and none.
+    keepStudioThemeIdentity: (state): TokenState => {
+      const { newThemes = [], updatedThemes = [] } = state.importedThemes ?? {};
+      return {
+        ...state,
+        importedThemes: {
+          newThemes,
+          updatedThemes: updatedThemes.map((theme) => {
+            const existingTheme = findImportedTheme(state.themes, theme);
+            return existingTheme ? {
+              ...theme,
+              id: existingTheme.id,
+              $figmaStyleReferences: existingTheme.$figmaStyleReferences ?? theme.$figmaStyleReferences,
+            } : theme;
+          }),
+        },
+      };
+    },
     setCompressedData: (state, payload: { compressedTokens: string; compressedThemes: string }) => ({
       ...state,
       compressedTokens: payload.compressedTokens,
@@ -853,6 +920,24 @@ export const tokenState = createModel<RootModel>()({
       serverResolverContext: payload,
       // Clear cached server results whenever the context changes (e.g. branch switch)
       serverResolvedTokens: null,
+    }),
+    setStudioSimpleView: (state, payload: StudioSimpleView | null): TokenState => ({
+      ...state,
+      studioSimpleView: payload,
+    }),
+    // A Simple view read belongs to one Tokens Studio project. Reducers read it raw (see setThemesFromVariables), so
+    // it goes as soon as the file syncs with another provider, with local tokens or with another project.
+    'uiState/setApiData': (state, payload: StorageTypeCredentials): TokenState => (
+      keepsStudioSimpleView(state.studioSimpleView, payload) ? state : { ...state, studioSimpleView: null }
+    ),
+    'uiState/setStorage': (state, payload: StorageType): TokenState => (
+      payload?.provider === StorageProviderType.TOKENS_STUDIO_OAUTH || !state.studioSimpleView
+        ? state
+        : { ...state, studioSimpleView: null }
+    ),
+    setStudioSimpleWritePending: (state, payload: boolean): TokenState => ({
+      ...state,
+      studioSimpleWritePending: payload,
     }),
     setServerResolvedTokens: (state, payload: Record<string, string> | null): TokenState => {
       if (isEqual(state.serverResolvedTokens, payload)) {
@@ -912,6 +997,8 @@ export const tokenState = createModel<RootModel>()({
             data: {
               id: payload.id,
             },
+            // Simple view: deleting a token from the default mode deletes the other modes' values in Studio too.
+            ...(isDefaultModeSet(getStudioSimpleView(rootState), payload.parent) ? { successCallback: () => { reloadStudioProject(); } } : {}),
           });
         }
       }
@@ -924,6 +1011,13 @@ export const tokenState = createModel<RootModel>()({
     },
     addTokenSet(name: string, rootState) {
       dispatch.tokenState.updateDocument({ shouldUpdateNodes: false });
+
+      // Simple view: Studio makes sets only with a collection or a mode. Undo the local set.
+      if (getStudioSimpleView(rootState)) {
+        notifyToUI(simpleViewRuleMessage('token_set_create'), { error: true });
+        reloadStudioProject();
+        return;
+      }
 
       if (rootState.uiState.api?.provider === StorageProviderType.TOKENS_STUDIO_OAUTH) {
         pushToTokensStudioOAuth({
@@ -955,6 +1049,22 @@ export const tokenState = createModel<RootModel>()({
     renameTokenSet(data: { oldName: string; newName: string }, rootState) {
       dispatch.tokenState.updateDocument({ shouldUpdateNodes: false });
 
+      // Simple view: a set is named `<Collection>/<Mode>`, so renaming its last part renames the mode, and
+      // Studio renames the set with it. Any other rename is refused and undone.
+      const simpleView = getStudioSimpleView(rootState);
+      if (simpleView) {
+        const match = findModeBySetName(simpleView, data.oldName);
+        const folder = data.oldName.split('/').slice(0, -1).join('/');
+        const newModeName = data.newName.startsWith(`${folder}/`) ? data.newName.slice(folder.length + 1) : '';
+        if (match && folder && newModeName && !newModeName.includes('/')) {
+          renameSimpleMode(match.mode, newModeName);
+        } else {
+          notifyToUI(simpleViewRuleMessage('token_set_rename'), { error: true });
+          reloadStudioProject();
+        }
+        return;
+      }
+
       if (rootState.uiState.api?.provider === StorageProviderType.TOKENS_STUDIO_OAUTH) {
         const tokenSetId = (rootState.tokenState.tokenSetMetadata[data.oldName] as any)?.id;
         if (tokenSetId) {
@@ -972,6 +1082,13 @@ export const tokenState = createModel<RootModel>()({
     deleteTokenSet(name: string, rootState) {
       dispatch.tokenState.updateDocument({ shouldUpdateNodes: false });
 
+      // Simple view: a set goes only with its mode or collection. Undo the local delete.
+      if (getStudioSimpleView(rootState)) {
+        notifyToUI(simpleViewRuleMessage('token_set_delete'), { error: true });
+        reloadStudioProject();
+        return;
+      }
+
       if (rootState.uiState.api?.provider === StorageProviderType.TOKENS_STUDIO_OAUTH) {
         const tokenSetId = (rootState.tokenState.tokenSetMetadata[name] as any)?.id;
         if (tokenSetId) {
@@ -987,6 +1104,9 @@ export const tokenState = createModel<RootModel>()({
     },
     setTokenSetOrder(data: string[], rootState) {
       dispatch.tokenState.updateDocument({ shouldUpdateNodes: false });
+
+      // Simple view: sets follow the order of their collections, which Studio keeps. Nothing to send.
+      if (getStudioSimpleView(rootState)) return;
 
       if (rootState.uiState.api?.provider === StorageProviderType.TOKENS_STUDIO_OAUTH) {
         data.forEach((name, index) => {
