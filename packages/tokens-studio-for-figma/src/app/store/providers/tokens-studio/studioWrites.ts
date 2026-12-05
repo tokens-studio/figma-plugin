@@ -276,11 +276,23 @@ async function drain() {
  * it, false when it was refused and taken back out. A write that pulls the project resolves after the pull.
  */
 export function enqueueStudioWrite<R>(write: StudioWrite<R>): Promise<boolean> {
-  pendingWrites += 1;
   generation += 1;
   write.creates?.forEach((key) => placeholders.set(key, undefined));
-  track(write);
-  write.apply?.();
+  try {
+    track(write);
+    write.apply?.();
+  } catch (error) {
+    // A bug in showing the write: take back what was shown and send nothing.
+    console.error(`${write.failure}:`, error);
+    try {
+      refused(write, error);
+    } catch (revertError) {
+      console.error('Failed to take back a write to Tokens Studio:', revertError);
+    }
+    if (!isBusy()) drain();
+    return Promise.resolve(false);
+  }
+  pendingWrites += 1;
 
   const settled = queue.then(() => run(write)).catch((error) => {
     // A bug in a write's own steps must not hold up the writes after it.
