@@ -178,6 +178,17 @@ function sortedFigmaExtensions($extensions: SingleToken['$extensions']): [string
     .map(([key, value]) => [key, sortDeep(value)]);
 }
 
+// The theme an imported variable mode updates: the one linked to the same collection and mode, or else the one with
+// its id or its name and group.
+function findImportedTheme(themes: ThemeObjectsList, theme: ThemeObject): ThemeObject | undefined {
+  return themes.find((t) => {
+    if (t.$figmaCollectionId && theme.$figmaCollectionId) {
+      return t.$figmaCollectionId === theme.$figmaCollectionId && t.$figmaModeId === theme.$figmaModeId;
+    }
+    return t.id === theme.id || (t.name === theme.name && t.group === theme.group);
+  });
+}
+
 export const tokenState = createModel<RootModel>()({
   state: {
     tokens: {
@@ -832,12 +843,7 @@ export const tokenState = createModel<RootModel>()({
       const updatedThemes: ThemeObjectsList = [];
 
       themes.forEach((theme) => {
-        const existingTheme = state.themes.find((t) => {
-          if (t.$figmaCollectionId && theme.$figmaCollectionId) {
-            return t.$figmaCollectionId === theme.$figmaCollectionId && t.$figmaModeId === theme.$figmaModeId;
-          }
-          return t.id === theme.id || (t.name === theme.name && t.group === theme.group);
-        });
+        const existingTheme = findImportedTheme(state.themes, theme);
 
         if (existingTheme && findModeById(state.studioSimpleView, existingTheme.id)) {
           // Simple view: Studio keeps the mode's name, sets and styles. An import only adds variable references.
@@ -875,6 +881,25 @@ export const tokenState = createModel<RootModel>()({
         importedThemes: {
           newThemes,
           updatedThemes,
+        },
+      };
+    },
+    // Tokens Studio knows its themes by their id: an import that changes one keeps its id and its style references,
+    // where the imported theme has a local id (such as `scheme-night`) and none.
+    keepStudioThemeIdentity: (state): TokenState => {
+      const { newThemes = [], updatedThemes = [] } = state.importedThemes ?? {};
+      return {
+        ...state,
+        importedThemes: {
+          newThemes,
+          updatedThemes: updatedThemes.map((theme) => {
+            const existingTheme = findImportedTheme(state.themes, theme);
+            return existingTheme ? {
+              ...theme,
+              id: existingTheme.id,
+              $figmaStyleReferences: existingTheme.$figmaStyleReferences ?? theme.$figmaStyleReferences,
+            } : theme;
+          }),
         },
       };
     },
