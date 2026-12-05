@@ -15,6 +15,9 @@ import type { SingleToken } from '@/types/tokens';
 
 type Dispatch = RematchDispatch<RootModel>;
 
+/** Saves the plugin's state, with a refused change taken back out, to the Figma document. Sends nothing to Studio. */
+const saveDocument = (dispatch: Dispatch) => dispatch.tokenState.updateDocument({ updateRemote: false, shouldUpdateNodes: false });
+
 export function studioContext(rootState: RootState) {
   const { api } = rootState.uiState;
   return api?.provider === StorageProviderType.TOKENS_STUDIO_OAUTH ? api as any : null;
@@ -75,7 +78,10 @@ export function createStudioToken(dispatch: Dispatch, rootState: RootState, pare
     record: (result: any) => {
       if (result?.data?.id) dispatch.tokenState.setStudioTokenId({ parent, name, id: result.data.id });
     },
-    revert: () => dispatch.tokenState.removeStudioToken({ parent, name }),
+    revert: () => {
+      dispatch.tokenState.removeStudioToken({ parent, name });
+      saveDocument(dispatch);
+    },
     stillCurrent: stillOn(context),
   });
 }
@@ -142,7 +148,10 @@ export function createStudioTokenSet(dispatch: Dispatch, rootState: RootState, n
     record: (result: any) => {
       if (result?.data?.id) dispatch.tokenState.setStudioTokenSetId({ name, id: result.data.id });
     },
-    revert: () => dispatch.tokenState.removeStudioTokenSet(name),
+    revert: () => {
+      dispatch.tokenState.removeStudioTokenSet(name);
+      saveDocument(dispatch);
+    },
     stillCurrent: stillOn(context),
   });
 }
@@ -206,6 +215,8 @@ export function reorderStudioTokenSets(dispatch: Dispatch, rootState: RootState,
     record: () => {
       dispatch.tokenState.setStudioTokenSetOrder(order);
     },
+    // The rebuild without this write has already put the sets back in order.
+    revert: () => saveDocument(dispatch),
     stillCurrent: stillOn(context),
   });
 }
