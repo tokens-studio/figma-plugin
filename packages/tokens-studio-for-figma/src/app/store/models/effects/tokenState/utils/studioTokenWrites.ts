@@ -71,11 +71,9 @@ export function createStudioToken(dispatch: Dispatch, rootState: RootState, pare
       data: { ...tokenData(token), token_set_id: setId(rootState, parent) },
       rethrowErrors: true,
     }),
-    confirm: (result: any) => {
-      const id = result?.data?.id;
-      if (!id) return undefined;
-      dispatch.tokenState.setStudioTokenId({ parent, name, id });
-      return { [placeholder]: id };
+    confirm: (result: any) => (result?.data?.id ? { [placeholder]: result.data.id } : undefined),
+    record: (result: any) => {
+      if (result?.data?.id) dispatch.tokenState.setStudioTokenId({ parent, name, id: result.data.id });
     },
     revert: () => dispatch.tokenState.removeStudioToken({ parent, name }),
     stillCurrent: stillOn(context),
@@ -98,7 +96,7 @@ export function editStudioToken(dispatch: Dispatch, rootState: RootState, parent
       });
     },
     // Records the id under the token's current name, which differs from the one it was created with after a rename.
-    confirm: (result: any) => {
+    record: (result: any) => {
       const id = result?.data?.id;
       if (id) dispatch.tokenState.setStudioTokenId({ parent, name, id });
     },
@@ -140,11 +138,9 @@ export function createStudioTokenSet(dispatch: Dispatch, rootState: RootState, n
     send: () => pushToTokensStudioOAuth({
       context, action: 'CREATE_TOKEN_SET', data: { name }, rethrowErrors: true,
     }),
-    confirm: (result: any) => {
-      const id = result?.data?.id;
-      if (!id) return undefined;
-      dispatch.tokenState.setStudioTokenSetId({ name, id });
-      return { [placeholder]: id };
+    confirm: (result: any) => (result?.data?.id ? { [placeholder]: result.data.id } : undefined),
+    record: (result: any) => {
+      if (result?.data?.id) dispatch.tokenState.setStudioTokenSetId({ name, id: result.data.id });
     },
     revert: () => dispatch.tokenState.removeStudioTokenSet(name),
     stillCurrent: stillOn(context),
@@ -207,7 +203,7 @@ export function reorderStudioTokenSets(dispatch: Dispatch, rootState: RootState,
       }
       return {};
     },
-    confirm: () => {
+    record: () => {
       dispatch.tokenState.setStudioTokenSetOrder(order);
     },
     stillCurrent: stillOn(context),
