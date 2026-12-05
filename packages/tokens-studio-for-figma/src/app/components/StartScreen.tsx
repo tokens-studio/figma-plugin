@@ -12,7 +12,7 @@ import Text from './Text';
 import Callout from './Callout';
 import { Dispatch } from '../store';
 import {
-  apiProvidersSelector, storageTypeSelector, lastErrorSelector, themeOptionsSelector, activeThemeSelector, apiSelector,
+  apiProvidersSelector, storageTypeSelector, lastErrorSelector, apiSelector,
 } from '@/selectors';
 import Stack from './Stack';
 import { styled } from '@/stitches.config';
@@ -22,7 +22,6 @@ import Box from './Box';
 import { transformProviderName } from '@/utils/transformProviderName';
 import { track } from '@/utils/analytics';
 import Footer from './Footer';
-import { autoSelectFirstThemesPerGroup } from '@/utils/autoSelectThemes';
 import useRemoteTokens from '../store/remoteTokens';
 import { SIGN_IN_REQUIRED, VARIABLES_SOURCE_OF_TRUTH } from '../store/providers/tokens-studio/studioAuth';
 
@@ -51,8 +50,6 @@ function StartScreen() {
   const storageType = useSelector(storageTypeSelector);
   const apiProviders = useSelector(apiProvidersSelector);
   const lastError = useSelector(lastErrorSelector);
-  const availableThemes = useSelector(themeOptionsSelector);
-  const activeTheme = useSelector(activeThemeSelector);
   const api = useSelector(apiSelector);
 
   // Local loading state for provider selection
@@ -117,19 +114,8 @@ function StartScreen() {
       setIsLoadingProvider(true);
 
       try {
+        // The pulled tokens arrive with the first theme of each group selected (see setTokenData).
         await restoreProviderWithAutoPull(selectedProvider);
-
-        // Auto-select first themes if no themes are currently selected
-        if (availableThemes.length > 0) {
-          const newActiveTheme = autoSelectFirstThemesPerGroup(availableThemes, activeTheme);
-          if (Object.keys(newActiveTheme).length > 0 && Object.keys(activeTheme).length === 0) {
-            dispatch.tokenState.setActiveTheme({
-              newActiveTheme,
-              shouldUpdateNodes: true,
-            });
-            track('Auto-selected themes', { themes: newActiveTheme });
-          }
-        }
         // Loading will be cleared when we navigate away to TOKENS tab
       } catch (error) {
         console.error('Error loading provider:', error);
@@ -141,7 +127,7 @@ function StartScreen() {
         });
       }
     }
-  }, [apiProviders, availableThemes, activeTheme, dispatch, restoreProviderWithAutoPull]);
+  }, [apiProviders, dispatch, restoreProviderWithAutoPull]);
 
   const matchingProvider = React.useMemo(
     () => (storageType && 'internalId' in storageType
