@@ -153,6 +153,28 @@ describe('Tokens Studio writes are optimistic', () => {
     });
   });
 
+  describe('signed out', () => {
+    it('takes a new token back out and says why, and says why an edit wasn\'t saved', async () => {
+      const before = tokens();
+      useAuthStore.setState({ oauthTokens: null } as any);
+
+      store.dispatch.tokenState.createToken(color('primary'));
+      store.dispatch.tokenState.editToken(color('existing', '#eee'));
+      await whenStudioWritesIdle();
+
+      expect(sent).toEqual([]);
+      expect(tokens().global.map((token) => token.name)).toEqual(before.global.map((token) => token.name));
+      expect(notifyToUI).toHaveBeenCalledWith(
+        'Couldn\'t create token "primary": Sign in to Tokens Studio again to keep syncing this file.',
+        { error: true },
+      );
+      expect(notifyToUI).toHaveBeenCalledWith(
+        'Failed to sync: Sign in to Tokens Studio again to keep syncing this file.',
+        { error: true },
+      );
+    });
+  });
+
   describe('switching project while a write is on its way', () => {
     it('records nothing Studio assigned in the project the plugin shows now', async () => {
       store.dispatch.tokenState.createToken(color('primary'));

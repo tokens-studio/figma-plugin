@@ -333,6 +333,20 @@ describe('Simple view theme management is optimistic', () => {
     }
   });
 
+  it('takes a mode added while signed out back out, and says why', async () => {
+    const viewBefore = view();
+    useAuthStore.setState({ oauthTokens: null } as any);
+
+    expect(await addSimpleMode(collection, 'Sepia')).toBe(false);
+
+    expect(sent).toEqual([]);
+    expect(view()).toEqual(viewBefore);
+    expect(notifyToUI).toHaveBeenCalledWith(
+      'Couldn\'t add mode "Sepia": Sign in to Tokens Studio again to keep syncing this file.',
+      { error: true },
+    );
+  });
+
   it('reorders modes before Studio answers, and puts the order and default back when it refuses', async () => {
     const viewBefore = view();
 
