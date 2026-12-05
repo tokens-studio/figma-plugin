@@ -52,6 +52,9 @@ import {
   isNameConflictError,
 } from '../../../../utils/tokensStudio/restApi';
 import { describeSimpleViewRefusal } from '../../../../utils/tokensStudio/simpleView';
+import {
+  forgetStudioSlices, hasPendingStudioWrites, requestStudioPull, setStudioPull, studioWriteGeneration,
+} from './studioWrites';
 
 type TokensStudioOAuthCredentials = Extract<StorageTypeCredentials, { provider: StorageProviderType.TOKENS_STUDIO_OAUTH }>;
 
@@ -298,13 +301,22 @@ let reloadQueued: Promise<void> | null = null;
  * already has every change the plugin made, since OAuth sync writes each one immediately. Used after a
  * Simple view refusal and after Simple view writes that change sets on the server (a new mode, a renamed
  * collection). Keeps the active themes that still exist.
+ *
+ * While writes are on their way, the pull waits until they are through: the plugin already shows them, and a
+ * copy pulled before Studio has them would take them out again.
  */
 export function reloadStudioProject(): Promise<void> {
+  if (hasPendingStudioWrites()) return requestStudioPull();
+  // eslint-disable-next-line @typescript-eslint/no-use-before-define
+  return pullStudioProject();
+}
+
+function pullStudioProject(): Promise<void> {
   if (reloadInFlight) {
     if (!reloadQueued) {
       reloadQueued = reloadInFlight.then(() => {
         reloadQueued = null;
-        return reloadStudioProject();
+        return pullStudioProject();
       });
     }
     return reloadQueued;
@@ -313,10 +325,17 @@ export function reloadStudioProject(): Promise<void> {
     const api = store.getState().uiState.api as TokensStudioOAuthCredentials | null;
     if (!useAuthStore.getState().oauthTokens?.accessToken || api?.provider !== StorageProviderType.TOKENS_STUDIO_OAUTH || !api.id) return;
     const apiBaseUrl = OAuthService.getApiBaseUrl(TOKENS_STUDIO_APP_URL);
+    const writesBefore = studioWriteGeneration();
     const projectData = await withStudioAuth((accessToken) => fetchProjectDataRest(accessToken, apiBaseUrl, api.id, api.branch || 'main'));
     // The user can switch project or branch during the fetch; this data is for the old one then.
     const liveApi = store.getState().uiState.api as TokensStudioOAuthCredentials | null;
     if (liveApi?.id !== api.id || liveApi?.branch !== api.branch) return;
+    // A write made during the fetch may be missing from this copy: pull again once it is through.
+    if (studioWriteGeneration() !== writesBefore) {
+      requestStudioPull();
+      return;
+    }
+    forgetStudioSlices();
 
     const {
       themes: localThemes, activeTheme: oldActiveTheme, usedTokenSet, activeTokenSet, tokenSetMetadata,
@@ -371,6 +390,8 @@ export function reloadStudioProject(): Promise<void> {
     });
   return reloadInFlight;
 }
+
+setStudioPull(pullStudioProject);
 
 export function useTokensStudioOAuth() {
   const tokens = useSelector(tokensSelector);
@@ -492,6 +513,7 @@ export function useTokensStudioOAuth() {
               description: t('pullConfirmDescription', { provider: 'Tokens Studio OAuth' }),
             });
             if (confirmResult) {
+              forgetStudioSlices();
               const sortedValues = applyTokenSetOrder(data.tokens, data.metadata?.tokenSetOrder);
               dispatch.tokenState.setTokenData({
                 values: sortedValues,
@@ -574,6 +596,7 @@ export function useTokensStudioOAuth() {
           notifyToUI('Maximum limit of 10,000 tokens reached. Some tokens may be missing.', { error: true });
         }
         const { tokens: newTokens, themes: newThemes, tokenSetOrder } = projectData;
+        forgetStudioSlices();
         dispatch.tokenState.setStudioSimpleView(projectData.simpleView);
 
         const { themes } = store.getState().tokenState;
