@@ -26,6 +26,8 @@ type SimpleWrite = {
   /** Token sets to show at once, for a new collection or mode. */
   sets?: string[];
   confirm?: (results: any[]) => Record<string, string>;
+  /** Records what Studio assigned in the plugin's state, while it still shows the project. */
+  record?: (results: any[]) => void;
   creates?: string[];
 };
 
@@ -36,7 +38,7 @@ const simpleViewSlice: StudioSlice<StudioSimpleView | null> = {
 };
 
 function runSimpleWrite({
-  steps, change: changeView, success, failure, sets = [], confirm, creates,
+  steps, change: changeView, success, failure, sets = [], confirm, record, creates,
 }: SimpleWrite): Promise<boolean> {
   const state = store.getState();
   // Only for a project in Simple view: every other project keeps the plugin's usual flows. A dialog opened while
@@ -76,6 +78,7 @@ function runSimpleWrite({
       notifyToUI(typeof success === 'function' ? success(results) : success);
       return ids;
     },
+    record,
     stillCurrent: () => {
       const api = store.getState().uiState.api as any;
       return api?.id === context?.id && api?.branch === context?.branch;
@@ -110,13 +113,13 @@ export function addSimpleCollection(name: string) {
     creates: [collectionId, modeId, setPlaceholder(setName)],
     confirm: ([result]) => {
       setId = result?.meta?.token_set_id;
-      recordSetId(setName, setId);
       return {
         ...(result?.data?.id ? { [collectionId]: result.data.id } : {}),
         ...(result?.meta?.theme_option_id ? { [modeId]: result.meta.theme_option_id } : {}),
         ...(setId ? { [setPlaceholder(setName)]: setId } : {}),
       };
     },
+    record: () => recordSetId(setName, setId),
     success: studioText('simpleView.toasts.addedCollection', { name }),
     failure: studioText('simpleView.toasts.addCollectionFailed', { name }),
   });
@@ -153,12 +156,12 @@ export function addSimpleMode(collection: StudioSimpleCollection, name: string) 
     creates: [modeId, setPlaceholder(setName)],
     confirm: ([result]) => {
       setId = result?.meta?.token_set_id;
-      recordSetId(setName, setId);
       return {
         ...(result?.data?.id ? { [modeId]: result.data.id } : {}),
         ...(setId ? { [setPlaceholder(setName)]: setId } : {}),
       };
     },
+    record: () => recordSetId(setName, setId),
     success: studioText('simpleView.toasts.addedMode', { name, collection: collection.name }),
     failure: studioText('simpleView.toasts.addModeFailed', { name }),
   });
