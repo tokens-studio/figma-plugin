@@ -3,6 +3,7 @@ import type { RootModel } from '@/types/RootModel';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 import { notifyThemePushFailures, pushThemeToTokensStudioOAuth, type ThemePushFailure } from './utils/pushThemeToTokensStudioOAuth';
 import { store } from '@/app/store';
+import { importedTokensToCreateInStudio } from './utils/importedTokensToCreateInStudio';
 import { ThemeObjectsList } from '@/types';
 import { getStudioSimpleView } from '@/selectors/studioSimpleViewSelector';
 import { notifyToUI } from '@/plugin/notifiers';
@@ -11,6 +12,10 @@ import { reloadStudioProject } from '../../../providers/tokens-studio/tokensStud
 
 export function setThemesFromVariables(dispatch: RematchDispatch<RootModel>) {
   return (_payload: ThemeObjectsList, _rootState: any): void => {
+    if (store.getState()?.uiState?.api?.provider === StorageProviderType.TOKENS_STUDIO_OAUTH) {
+      dispatch.tokenState.keepStudioThemeIdentity();
+    }
+
     dispatch.tokenState.updateDocument({
       updateRemote: true,
       shouldUpdateNodes: false,
@@ -26,9 +31,9 @@ export function setThemesFromVariables(dispatch: RematchDispatch<RootModel>) {
 
       // If new tokens are also being imported at the same time, setTokensFromVariables will push
       // themes after token sets are created (so selected_token_sets can include server IDs).
-      // Skip here to avoid pushing themes before token set IDs are available.
-      const hasNewTokens = (currentState.tokenState.importedTokens?.newTokens || []).some((t) => t.parent != null);
-      if (hasNewTokens) return;
+      // Skip here to avoid pushing themes before token set IDs are available. Both read the same tokens,
+      // so each theme is pushed by exactly one of them.
+      if (importedTokensToCreateInStudio(currentState.tokenState).length > 0) return;
 
       const { importedThemes } = currentState.tokenState;
       // newThemes have locally-generated name-based IDs (e.g. "core-primitives") assigned by
