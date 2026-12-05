@@ -7,3 +7,13 @@ export function refusedSetsMessage(setNames: string[]): string {
   return 'This project uses Simple view in Tokens Studio, where sets follow collections and modes. '
     + `Nothing was imported into ${listed}${more}: add the collection and its modes in Manage themes first, then import again.`;
 }
+
+export type MissingDefaultMode = { collection: string; mode: string };
+
+// The message for a collection an import sent nothing to: its other modes have tokens its default mode lacks,
+// and Studio keeps every token in its collection's default mode.
+export function missingDefaultModeMessage(missing: MissingDefaultMode[]): string {
+  const listed = missing.map(({ collection, mode }) => `"${collection}" (default mode "${mode}")`).join(', ');
+  return 'This project uses Simple view in Tokens Studio, where every token exists in its collection\'s default mode. '
+    + `Nothing was imported into ${listed}: import the default mode too, or add the tokens there first, then import again.`;
+}
