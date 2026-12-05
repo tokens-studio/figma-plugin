@@ -32,15 +32,17 @@ describe('autoSelectFirstThemesPerGroup', () => {
     });
   });
 
-  it('should return existing active themes without changes when themes already exist', () => {
+  it('should return existing active themes without changes when every group has one', () => {
     const existingActiveTheme: ActiveTheme = {
       mode: 'dark',
       size: 'mobile',
+      brand: 'brand-a',
+      internal_themes_no_group: 'no-group-2',
     };
 
     const result = autoSelectFirstThemesPerGroup(mockThemes, existingActiveTheme);
 
-    expect(result).toEqual(existingActiveTheme);
+    expect(result).toBe(existingActiveTheme);
   });
 
   it('should handle themes with only ungrouped themes', () => {
@@ -69,16 +71,24 @@ describe('autoSelectFirstThemesPerGroup', () => {
     });
   });
 
-  it('should preserve existing theme selection even with partial coverage', () => {
-    const partialActiveTheme: ActiveTheme = {
+  it('keeps the existing selection and selects the first theme of each group without one', () => {
+    const result = autoSelectFirstThemesPerGroup(mockThemes, { mode: 'dark' });
+
+    expect(result).toEqual({
       mode: 'dark',
-      // missing size and brand selections
-    };
+      size: 'desktop',
+      brand: 'brand-a',
+      internal_themes_no_group: 'no-group-1',
+    });
+  });
 
-    const result = autoSelectFirstThemesPerGroup(mockThemes, partialActiveTheme);
+  it('skips a theme related to a theme in the existing selection', () => {
+    const result = autoSelectFirstThemesPerGroup([
+      theme('light', 'mode'),
+      theme('light-brand', 'mode/brand', 'light'),
+    ], { mode: 'light' });
 
-    // Should return the existing selection unchanged
-    expect(result).toEqual(partialActiveTheme);
+    expect(result).toEqual({ mode: 'light' });
   });
 
   it('skips a theme that extends, or is extended by, a theme already selected', () => {

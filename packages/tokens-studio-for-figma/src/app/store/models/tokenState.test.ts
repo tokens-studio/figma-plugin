@@ -1774,16 +1774,33 @@ describe('editToken', () => {
       store.dispatch.tokenState.setTokenData({
         values,
         themes,
-        activeTheme: { mode: 'dark' },
-        usedTokenSet: { 'mode/dark': TokenSetStatus.ENABLED },
+        activeTheme: { mode: 'dark', size: 'small' },
+        usedTokenSet: { 'mode/dark': TokenSetStatus.ENABLED, 'size/small': TokenSetStatus.SOURCE },
       });
 
       const { activeTheme, usedTokenSet } = store.getState().tokenState;
-      expect(activeTheme).toEqual({ mode: 'dark' });
+      expect(activeTheme).toEqual({ mode: 'dark', size: 'small' });
       expect(usedTokenSet).toEqual({
         'mode/light': TokenSetStatus.DISABLED,
         'mode/dark': TokenSetStatus.ENABLED,
-        'size/small': TokenSetStatus.DISABLED,
+        'size/small': TokenSetStatus.SOURCE,
+      });
+    });
+
+    it('selects the first theme of a group that has none, next to the stored choice and its sets', () => {
+      store.dispatch.tokenState.setTokenData({
+        values,
+        themes,
+        activeTheme: { mode: 'dark' },
+        usedTokenSet: { 'mode/light': TokenSetStatus.SOURCE, 'mode/dark': TokenSetStatus.ENABLED },
+      });
+
+      const { activeTheme, usedTokenSet } = store.getState().tokenState;
+      expect(activeTheme).toEqual({ mode: 'dark', size: 'small' });
+      expect(usedTokenSet).toEqual({
+        'mode/light': TokenSetStatus.SOURCE,
+        'mode/dark': TokenSetStatus.ENABLED,
+        'size/small': TokenSetStatus.ENABLED,
       });
     });
 
