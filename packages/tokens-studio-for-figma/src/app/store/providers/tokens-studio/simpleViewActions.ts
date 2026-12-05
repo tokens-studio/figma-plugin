@@ -119,15 +119,16 @@ export function setSimpleDefaultMode(collection: StudioSimpleCollection, mode: S
 }
 
 /**
- * The first mode is the default mode. Until Studio makes "move to first" set the default itself, a new first
- * mode is also set as the default explicitly.
+ * A mode moved to the top becomes the default. Until Studio makes "move to first" set the default itself, a new
+ * first mode is also set as the default explicitly. A reorder that keeps the first mode first keeps the default,
+ * even when the default isn't the first mode: setting it rewrites every mode's set in Studio.
  */
 export function reorderSimpleModes(collection: StudioSimpleCollection, orderedModeIds: string[]) {
   const steps: Array<{ action: string; data: Record<string, unknown> }> = [
     { action: 'SIMPLE_REORDER_MODES', data: { collectionId: collection.id, orderedIds: orderedModeIds } },
   ];
   const first = orderedModeIds[0];
-  if (first && first !== collection.defaultModeId) {
+  if (first && first !== collection.modes[0]?.id && first !== collection.defaultModeId) {
     steps.push({ action: 'SIMPLE_SET_DEFAULT_MODE', data: { collectionId: collection.id, modeId: first } });
   }
   return runSimpleWrite(steps, {
