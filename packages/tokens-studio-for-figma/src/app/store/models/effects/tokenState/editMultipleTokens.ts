@@ -6,8 +6,7 @@ import type { RootState } from '@/app/store';
 import type { EditSingleTokenData } from '@/app/store/useManageTokens';
 import type { StorageTypeCredential, TokensStudioOAuthStorageType } from '@/types/StorageType';
 import { notifyToUI } from '@/plugin/notifiers';
-
-const tokensLabel = (count: number) => (count === 1 ? 'token' : 'tokens');
+import { studioText } from '@/utils/tokensStudio/studioText';
 
 // Fires when the user clicks "Import all" or "Update all" in ImportedTokensDialog (via importMultipleTokens).
 // For Tokens Studio OAuth projects this saves the changed values to Studio, one token at a time like the editToken
@@ -59,9 +58,9 @@ export function editMultipleTokens(_dispatch: RematchDispatch<RootModel>) {
 
     // One message for the whole import rather than one per token. Success goes first: an error message stays
     // until the user dismisses it and hides what follows.
-    if (saved) notifyToUI(`Saved ${saved} ${tokensLabel(saved)} to Tokens Studio`);
+    if (saved) notifyToUI(studioText('studioSync.savedTokens', { count: saved }));
     if (errors.length) {
-      notifyToUI(`Could not save ${errors.length} ${tokensLabel(errors.length)} to Tokens Studio: ${errors[0]}`, { error: true });
+      notifyToUI(studioText('studioSync.saveTokensFailed', { count: errors.length, reason: errors[0] }), { error: true });
     }
   };
 }

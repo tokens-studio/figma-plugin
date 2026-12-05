@@ -1,5 +1,6 @@
 import type { StudioSimpleCollection, StudioSimpleView } from '@/types/StudioSimpleView';
 import { RestApiError } from './restApi';
+import { studioText } from './studioText';
 
 /**
  * Studio's `themes_simple_view_active` from a project response (`GET /api/v1/projects/:id`, or one row of
@@ -98,25 +99,16 @@ export const SIMPLE_VIEW_REFUSAL_CODES = [
   'simple_view_required',
 ] as const;
 
-const IN_SIMPLE_VIEW = 'This project uses Simple view in Tokens Studio';
-
-// One sentence per rule of Studio's `project_in_simple_mode` refusal (its `meta.rule`), in the plugin's words.
-const RULE_MESSAGES: Record<string, string> = {
-  token_set_create: `${IN_SIMPLE_VIEW}, where sets follow collections and modes. Add a collection or a mode instead.`,
-  token_set_rename: `${IN_SIMPLE_VIEW}, where a set is named after its collection and mode. Rename the collection or the mode instead.`,
-  token_set_reorder: `${IN_SIMPLE_VIEW}, where sets follow the order of their collections, so the new order wasn't saved.`,
-  token_set_delete: `${IN_SIMPLE_VIEW}, where a set belongs to its mode. Delete the mode or the collection in Manage themes instead.`,
-  theme_option_selection: `${IN_SIMPLE_VIEW}, which picks each mode's sets itself. Choose a default mode or copy values between modes instead.`,
-  theme_option_create: `${IN_SIMPLE_VIEW}, where a new mode comes with its own set. Add the mode in Manage themes.`,
-  theme_group_create: `${IN_SIMPLE_VIEW}. Add the collection in Manage themes.`,
-  theme_delete: `${IN_SIMPLE_VIEW}. Delete the mode or the collection in Manage themes.`,
-  token_move: `${IN_SIMPLE_VIEW}, where a token stays in its collection. Create it in the other collection and delete it here instead.`,
-  value_without_token: `${IN_SIMPLE_VIEW}, where every token exists in its collection's default mode. Create the token in the default mode first; the other modes then show its value until you set their own.`,
-};
+// The rules of Studio's `project_in_simple_mode` refusal (its `meta.rule`) that the plugin words itself.
+const RULES = [
+  'token_set_create', 'token_set_rename', 'token_set_reorder', 'token_set_delete', 'theme_option_selection',
+  'theme_option_create', 'theme_group_create', 'theme_delete', 'token_move', 'value_without_token',
+] as const;
+type SimpleViewRule = typeof RULES[number];
 
 /** The plugin's sentence for a Simple view rule (Studio's `meta.rule`), for refusing before Studio is asked. */
-export function simpleViewRuleMessage(rule: keyof typeof RULE_MESSAGES | string): string {
-  return RULE_MESSAGES[rule] ?? `${IN_SIMPLE_VIEW}, which doesn't allow this change.`;
+export function simpleViewRuleMessage(rule: SimpleViewRule | string): string {
+  return studioText((RULES as readonly string[]).includes(rule) ? `simpleView.rules.${rule}` : 'simpleView.rules.other');
 }
 
 export type SimpleViewRefusal = {
@@ -139,18 +131,18 @@ export function describeSimpleViewRefusal(error: unknown): SimpleViewRefusal | n
     }
     case 'simple_view_requires_create_set':
       return {
-        message: `${IN_SIMPLE_VIEW} now, where a mode comes with its own set. The project was reloaded: add the mode again in Manage themes.`,
+        message: studioText('simpleView.refusals.requiresCreateSet'),
         reload: true,
       };
     case 'simple_view_mode_starts_empty':
       return {
-        message: 'A new mode starts empty and shows the default mode\'s values. Use "Copy values from" to copy another mode.',
+        message: studioText('simpleView.refusals.modeStartsEmpty'),
         reload: false,
       };
     case 'project_not_in_simple_view':
     case 'simple_view_required':
       return {
-        message: 'This project no longer uses Simple view in Tokens Studio. The project was reloaded: try again.',
+        message: studioText('simpleView.refusals.notInSimpleView'),
         reload: true,
       };
     default:
