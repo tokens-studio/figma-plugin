@@ -132,6 +132,28 @@ describe('Tokens Studio writes are optimistic', () => {
     });
   });
 
+  describe('switching project while a write is on its way', () => {
+    it('records nothing Studio assigned in the project the plugin shows now', async () => {
+      store.dispatch.tokenState.createToken(color('primary'));
+      store.dispatch.tokenState.addTokenSet('motion');
+      await waiting(1);
+
+      store.dispatch.uiState.setApiData({
+        provider: StorageProviderType.TOKENS_STUDIO_OAUTH, id: 'p2', orgId: 'o1', branch: 'main', changeSetId: 'cs2', name: 'Other',
+      } as any);
+      store.dispatch.tokenState.setTokens({ global: [{ name: 'primary', value: '#123', type: TokenTypes.COLOR }], motion: [] } as any);
+      store.dispatch.tokenState.setTokenSetMetadata({});
+
+      ok({ data: { id: 't-primary' } });
+      await waiting(1);
+      ok({ data: { id: 's-motion' } });
+      await whenStudioWritesIdle();
+
+      expect(tokens().global[0].$extensions?.id).toBeUndefined();
+      expect(store.getState().tokenState.tokenSetMetadata).toEqual({});
+    });
+  });
+
   describe('duplicating a token', () => {
     it('takes the copy back out when Studio refuses it', async () => {
       const before = tokens();
