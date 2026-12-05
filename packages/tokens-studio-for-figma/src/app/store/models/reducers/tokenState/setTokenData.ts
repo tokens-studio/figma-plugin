@@ -7,6 +7,8 @@ import removeIdPropertyFromTokens from '@/utils/removeIdPropertyFromTokens';
 import { TokenFormat } from '@/plugin/TokenFormatStoreClass';
 import { TokenStore } from '@/types/tokens';
 import { checkStorageSize } from '@/utils/checkStorageSize';
+import { autoSelectFirstThemesPerGroup } from '@/utils/autoSelectThemes';
+import { setActiveTheme } from './setActiveTheme';
 
 export function setTokenData(state: TokenState, payload: SetTokenDataPayload): TokenState {
   if (payload.values.length === 0) {
@@ -40,7 +42,7 @@ export function setTokenData(state: TokenState, payload: SetTokenDataPayload): T
 
   // @README (1) for the sake of normalization we will set the DISABLED status for all available token sets
   // this way we can always be certain the status is available. This behavior is also reflected in the createTokenSet logic
-  return {
+  const nextState: TokenState = {
     ...state,
     lastSyncedState,
     tokens: values,
@@ -63,4 +65,9 @@ export function setTokenData(state: TokenState, payload: SetTokenDataPayload): T
     themesSize,
     serverResolvedTokens: null,
   };
+
+  // With no remembered theme left, the first theme of each group is selected, and its sets with it.
+  const selectedActiveTheme = autoSelectFirstThemesPerGroup(nextState.themes, nextState.activeTheme);
+  if (selectedActiveTheme === nextState.activeTheme) return nextState;
+  return setActiveTheme(nextState, { newActiveTheme: selectedActiveTheme });
 }

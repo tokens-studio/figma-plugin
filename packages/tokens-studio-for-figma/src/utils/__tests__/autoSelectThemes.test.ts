@@ -1,14 +1,19 @@
-import { autoSelectFirstThemesPerGroup, ThemeOption, ActiveTheme } from '../autoSelectThemes';
+import { autoSelectFirstThemesPerGroup, ActiveTheme } from '../autoSelectThemes';
+import type { ThemeObject } from '@/types';
+
+const theme = (id: string, group?: string, parent?: string): ThemeObject => ({
+  id, name: id, group, selectedTokenSets: {}, ...(parent ? { $figmaParentThemeId: parent } : {}),
+});
 
 describe('autoSelectFirstThemesPerGroup', () => {
-  const mockThemes: ThemeOption[] = [
-    { value: 'light', label: 'Light', group: 'mode' },
-    { value: 'dark', label: 'Dark', group: 'mode' },
-    { value: 'desktop', label: 'Desktop', group: 'size' },
-    { value: 'mobile', label: 'Mobile', group: 'size' },
-    { value: 'brand-a', label: 'Brand A', group: 'brand' },
-    { value: 'no-group-1', label: 'No Group 1' }, // no group property
-    { value: 'no-group-2', label: 'No Group 2' }, // no group property
+  const mockThemes: ThemeObject[] = [
+    theme('light', 'mode'),
+    theme('dark', 'mode'),
+    theme('desktop', 'size'),
+    theme('mobile', 'size'),
+    theme('brand-a', 'brand'),
+    theme('no-group-1'), // no group property
+    theme('no-group-2'), // no group property
   ];
 
   it('should return empty object when no themes are provided', () => {
@@ -39,9 +44,9 @@ describe('autoSelectFirstThemesPerGroup', () => {
   });
 
   it('should handle themes with only ungrouped themes', () => {
-    const ungroupedThemes: ThemeOption[] = [
-      { value: 'theme1', label: 'Theme 1' },
-      { value: 'theme2', label: 'Theme 2' },
+    const ungroupedThemes: ThemeObject[] = [
+      theme('theme1'),
+      theme('theme2'),
     ];
 
     const result = autoSelectFirstThemesPerGroup(ungroupedThemes, {});
@@ -52,9 +57,9 @@ describe('autoSelectFirstThemesPerGroup', () => {
   });
 
   it('should handle themes with only one group', () => {
-    const singleGroupThemes: ThemeOption[] = [
-      { value: 'light', label: 'Light', group: 'mode' },
-      { value: 'dark', label: 'Dark', group: 'mode' },
+    const singleGroupThemes: ThemeObject[] = [
+      theme('light', 'mode'),
+      theme('dark', 'mode'),
     ];
 
     const result = autoSelectFirstThemesPerGroup(singleGroupThemes, {});
@@ -74,5 +79,15 @@ describe('autoSelectFirstThemesPerGroup', () => {
 
     // Should return the existing selection unchanged
     expect(result).toEqual(partialActiveTheme);
+  });
+
+  it('skips a theme that extends, or is extended by, a theme already selected', () => {
+    const result = autoSelectFirstThemesPerGroup([
+      theme('light', 'mode'),
+      theme('light-brand', 'mode/brand', 'light'),
+      theme('desktop', 'size'),
+    ], {});
+
+    expect(result).toEqual({ mode: 'light', size: 'desktop' });
   });
 });

@@ -116,6 +116,17 @@ describe('Tokens Studio pushes and Simple view refusals', () => {
     expect(tokenState.remoteData.metadata?.themeGroupsData).toEqual(simpleProject.themeGroups);
   });
 
+  it('selects the first mode when the project\'s themes arrive after the plugin opened with no stored choice', async () => {
+    store.dispatch.tokenState.setEmptyTokens();
+    store.dispatch.tokenState.setActiveTheme({ newActiveTheme: {}, shouldUpdateNodes: false });
+
+    await reloadStudioProject();
+
+    const { tokenState } = store.getState();
+    expect(tokenState.activeTheme).toEqual({ 'Color-mode': 'o-light' });
+    expect(tokenState.usedTokenSet).toEqual({ 'Color-mode/Light': 'enabled', 'Color-mode/Dark': 'disabled' });
+  });
+
   it('follows a renamed collection: one active mode, its sets and the open set', async () => {
     store.dispatch.tokenState.setTokenData({
       values: { 'Old/Light': [], 'Old/Dark': [] } as any,
