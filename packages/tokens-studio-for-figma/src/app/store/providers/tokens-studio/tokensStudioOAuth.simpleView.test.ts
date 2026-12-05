@@ -176,6 +176,14 @@ describe('Tokens Studio pushes and Simple view refusals', () => {
     expect(Object.keys(store.getState().tokenState.tokens)).toContain('Color-mode/Sepia');
   });
 
+  it('tells the user when the pull after a change fails', async () => {
+    jest.mocked(fetchProjectDataRest).mockRejectedValueOnce(new Error('Network down'));
+
+    await reloadStudioProject();
+
+    expect(notifyToUI).toHaveBeenCalledWith(expect.stringMatching(/^Couldn't reload the project from Tokens Studio/), { error: true });
+  });
+
   it('pulls once when nothing else asks for a reload meanwhile', async () => {
     await reloadStudioProject();
 
