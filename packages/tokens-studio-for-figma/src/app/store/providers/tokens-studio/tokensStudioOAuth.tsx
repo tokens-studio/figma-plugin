@@ -89,10 +89,9 @@ const ACTION_LABELS: Record<string, string> = {
 export const pushToTokensStudioOAuth = async ({
   context, action, data, successCallback, rethrowErrors, notifyOnSuccess = true,
 }: PushToTokensStudioOAuth) => {
-  const { oauthTokens } = useAuthStore.getState();
-  if (!oauthTokens?.accessToken) return null;
   let accessToken: string;
   try {
+    // Throws when signed out, so the write is reported like any other that wasn't saved.
     accessToken = await getStudioAccessToken();
   } catch (error) {
     console.error('Failed to refresh Tokens Studio sign-in before push:', error);
