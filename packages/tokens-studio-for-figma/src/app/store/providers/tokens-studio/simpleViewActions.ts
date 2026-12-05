@@ -56,8 +56,12 @@ async function runSimpleWrite(
   { success, failure }: { success: string | ((results: any[]) => string); failure: string },
 ): Promise<boolean> {
   const state = store.getState();
-  // Only for a project in Simple view: every other project keeps the plugin's usual flows.
-  if (!getStudioSimpleView(state)) return false;
+  // Only for a project in Simple view: every other project keeps the plugin's usual flows. A dialog opened while
+  // the project was in Simple view can still submit after a pull found it Advanced: say why nothing happened.
+  if (!getStudioSimpleView(state)) {
+    notifyToUI('This project no longer uses Simple view in Tokens Studio, so nothing was changed. Make the change again from Manage themes.', { error: true });
+    return false;
+  }
   const context = state.uiState.api as any;
   pendingWrites += 1;
   store.dispatch.tokenState.setStudioSimpleWritePending(true);
