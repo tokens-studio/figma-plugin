@@ -2,6 +2,8 @@ import { notifyToUI } from '@/plugin/notifiers';
 import { RestApiError } from '@/utils/tokensStudio/restApi';
 import { describeSimpleViewRefusal } from '@/utils/tokensStudio/simpleView';
 import { studioText } from '@/utils/tokensStudio/studioText';
+import { RefreshError } from '@/app/services/RefreshError';
+import { describeStudioSyncError, StudioSignInRequiredError } from './studioSyncErrors';
 
 /**
  * Writes to Tokens Studio. Each one shows in the plugin at once and is sent in the background, one at a time
@@ -65,6 +67,7 @@ export class DependencyFailedError extends Error {
 /** Why Studio refused a write, in the words the user sees. */
 export function describeStudioWriteError(error: unknown): string {
   if (error instanceof DependencyFailedError) return error.message;
+  if (error instanceof StudioSignInRequiredError || error instanceof RefreshError) return describeStudioSyncError(error).message;
   const refusal = describeSimpleViewRefusal(error);
   if (refusal) return refusal.message;
   if (error instanceof RestApiError && error.detail) return error.detail;
