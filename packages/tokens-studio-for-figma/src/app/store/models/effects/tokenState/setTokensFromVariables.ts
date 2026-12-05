@@ -5,11 +5,11 @@ import { pushToTokensStudioOAuth, reloadStudioProject } from '../../../providers
 import { notifyThemePushFailures, pushThemeToTokensStudioOAuth, type ThemePushFailure } from './utils/pushThemeToTokensStudioOAuth';
 import {
   resolveSanitizedKey,
-  sanitizeNewTokensForStudio,
   sanitizeThemeForStudio,
   sanitizeTokenSetName,
 } from './utils/sanitizeForStudio';
 import { store } from '@/app/store';
+import { importedTokensToCreateInStudio } from './utils/importedTokensToCreateInStudio';
 import type { SetTokensFromVariablesPayload } from '@/types/payloads';
 import { getStudioSimpleView } from '@/selectors/studioSimpleViewSelector';
 import { notifyToUI } from '@/plugin/notifiers';
@@ -27,13 +27,8 @@ export function setTokensFromVariables(dispatch: RematchDispatch<RootModel>) {
     const isSimpleView = !!getStudioSimpleView(currentState);
     const refusedSets: string[] = [];
     const hasChangeSetId = !!(context as any)?.changeSetId;
-    const { importedTokens, tokens: localTokens = {} } = currentState.tokenState;
-    // Changed tokens of a renamed collection are listed as updates, but their set is new in Studio too.
-    const updatedTokensInNewSets = (importedTokens?.updatedTokens || []).filter((token) => token.parent && !localTokens[token.parent]);
-    // Sanitize at the studio boundary: strip characters that would corrupt the
-    // ledger's reference or token-set parsing. Plugin-only flows still receive
-    // the raw names because this effect only runs for TOKENS_STUDIO_OAUTH.
-    const newTokens = sanitizeNewTokensForStudio([...(importedTokens?.newTokens || []), ...updatedTokensInNewSets]);
+    // Plugin-only flows keep the raw names: this effect only runs for TOKENS_STUDIO_OAUTH.
+    const newTokens = importedTokensToCreateInStudio(currentState.tokenState);
 
     // Only create token sets and tokens if changeSetId is present — the REST API requires it.
     // changeSetId is populated after pulling from the REST API for a specific branch.
@@ -118,12 +113,11 @@ export function setTokensFromVariables(dispatch: RematchDispatch<RootModel>) {
     // before setThemesFromVariables (dispatched next in Initiator.tsx) has populated it.
     await Promise.resolve();
 
-    // Push themes after token sets are created (so selected_token_sets are ready).
-    // setThemesFromVariables skips this when new tokens are present to avoid
-    // sending theme options before token sets exist on the server.
+    // Push themes after token sets are created (so selected_token_sets are ready). Without new tokens there are no
+    // sets to wait for, and setThemesFromVariables pushes them instead: pushing here too would send each theme twice.
     const stateAfterSets = store.getState();
     const { importedThemes } = stateAfterSets.tokenState;
-    if (hasChangeSetId && importedThemes) {
+    if (hasChangeSetId && newTokens.length > 0 && importedThemes) {
       // Simple view: Studio keeps the modes and their sets; only existing modes take the variable references.
       const newThemesToPush = isSimpleView
         ? []
