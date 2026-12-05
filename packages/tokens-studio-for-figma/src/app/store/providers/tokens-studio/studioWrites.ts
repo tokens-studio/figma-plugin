@@ -95,6 +95,11 @@ export function newPlaceholder(kind: string): string {
   return `local-${kind}-${placeholderCount}`;
 }
 
+/** True for a placeholder the queue knows: one a write still on its way created, or one created since it was last idle. */
+export function isPlaceholder(key: string): boolean {
+  return placeholders.has(key);
+}
+
 /**
  * The Studio id for a placeholder, for a write about to be sent. Undefined for anything that is not a
  * placeholder; throws when the write that was to create it was refused.

@@ -7,7 +7,10 @@ import { pushToTokensStudioOAuth } from '@/app/store/providers/tokens-studio/tok
 import {
   DependencyFailedError, enqueueStudioWrite, requestStudioPull, resolvePlaceholder,
 } from '@/app/store/providers/tokens-studio/studioWrites';
-import { setPlaceholder, tokenPlaceholder } from '@/app/store/providers/tokens-studio/studioPlaceholders';
+import {
+  findLocalToken, findLocalTokenSet, forgetLocalToken, forgetLocalTokenSet, localTokenAt, localTokenSetName,
+  newLocalToken, newLocalTokenSet, renameLocalToken, renameLocalTokenSet,
+} from '@/app/store/providers/tokens-studio/studioPlaceholders';
 import type { SingleToken } from '@/types/tokens';
 
 // Token and token set writes to Tokens Studio. The reducer has already changed the plugin's state; these send
@@ -32,21 +35,22 @@ const stillOn = (context: any) => () => {
 };
 
 /**
- * The Studio id of a set, for a write about to be sent. A set created since the write's state was read, by the
- * plugin or with a Simple view mode or collection, has a placeholder that resolves once Studio assigned the id.
+ * The Studio id of a set, for a write about to be sent. `local` is the set's placeholder when the write was made:
+ * a set created since the write's state was read, by the plugin or with a Simple view mode or collection, has an
+ * id only once Studio answered. Throws DependencyFailedError when Studio refused to create the set.
  */
-function setId(rootState: RootState, set: string): string | undefined {
-  return (rootState.tokenState.tokenSetMetadata[set] as any)?.id ?? resolvePlaceholder(setPlaceholder(set));
+function setId(rootState: RootState, set: string, local = findLocalTokenSet(set)): string | undefined {
+  return (rootState.tokenState.tokenSetMetadata[set] as any)?.id ?? (local ? resolvePlaceholder(local) : undefined);
 }
 
-function tokenId(token: SingleToken, set: string, ...names: string[]): string | undefined {
-  const id = (token.$extensions as any)?.id;
-  if (id) return id;
-  for (const name of names) {
-    const resolved = resolvePlaceholder(tokenPlaceholder(set, name));
-    if (resolved) return resolved;
+/** Runs `read`; undefined when it needs something Studio refused to create, so there is nothing to write. */
+function unlessRefused<T>(read: () => T): { value: T } | undefined {
+  try {
+    return { value: read() };
+  } catch (error) {
+    if (error instanceof DependencyFailedError) return undefined;
+    throw error;
   }
-  return undefined;
 }
 
 function tokenData(token: SingleToken) {
@@ -64,22 +68,31 @@ export function createStudioToken(dispatch: Dispatch, rootState: RootState, pare
   const context = studioContext(rootState);
   const token = rootState.tokenState.tokens[parent]?.find((t) => t.name === name);
   if (!context || !token) return Promise.resolve(false);
-  const placeholder = tokenPlaceholder(parent, name);
+  const localSet = findLocalTokenSet(parent);
+  const placeholder = newLocalToken(parent, name);
   return enqueueStudioWrite({
     failure: `Couldn't create token "${name}"`,
     creates: [placeholder],
-    send: () => pushToTokensStudioOAuth({
-      context,
-      action: 'CREATE_TOKEN',
-      data: { ...tokenData(token), token_set_id: setId(rootState, parent) },
-      rethrowErrors: true,
-    }),
+    send: async () => {
+      // Studio refused the new set the token is in. That was reported, and the set went with its tokens.
+      const tokenSet = unlessRefused(() => setId(rootState, parent, localSet));
+      if (!tokenSet) return null;
+      return pushToTokensStudioOAuth({
+        context,
+        action: 'CREATE_TOKEN',
+        data: { ...tokenData(token), token_set_id: tokenSet.value },
+        rethrowErrors: true,
+      });
+    },
     confirm: (result: any) => (result?.data?.id ? { [placeholder]: result.data.id } : undefined),
+    // The token may have been renamed, or moved with its set, since.
     record: (result: any) => {
-      if (result?.data?.id) dispatch.tokenState.setStudioTokenId({ parent, name, id: result.data.id });
+      const at = localTokenAt(placeholder);
+      if (at && result?.data?.id) dispatch.tokenState.setStudioTokenId({ ...at, id: result.data.id });
     },
     revert: () => {
-      dispatch.tokenState.removeStudioToken({ parent, name });
+      const at = localTokenAt(placeholder);
+      if (at) dispatch.tokenState.removeStudioToken(at);
       saveDocument(dispatch);
     },
     stillCurrent: stillOn(context),
@@ -91,20 +104,28 @@ export function editStudioToken(dispatch: Dispatch, rootState: RootState, parent
   const context = studioContext(rootState);
   const token = rootState.tokenState.tokens[parent]?.find((t) => t.name === name);
   if (!context || !token) return Promise.resolve(false);
+  const local = findLocalToken(parent, oldName ?? name);
+  if (local && oldName && oldName !== name) renameLocalToken(parent, oldName, name);
+  const localSet = findLocalTokenSet(parent);
   return enqueueStudioWrite({
     failure: `Couldn't update token "${name}"`,
-    send: () => {
-      const id = tokenId(token, parent, oldName ?? name, name);
+    send: async () => {
+      // Studio refused to create the token or its set. That was reported, and the token was taken back out.
+      const ids = unlessRefused(() => ({
+        id: (token.$extensions as any)?.id ?? (local ? resolvePlaceholder(local) : undefined),
+        tokenSetId: setId(rootState, parent, localSet),
+      }));
+      if (!ids) return null;
       return pushToTokensStudioOAuth({
         context,
-        action: id ? 'EDIT_TOKEN' : 'CREATE_TOKEN',
-        data: { ...tokenData(token), id, token_set_id: setId(rootState, parent) },
+        action: ids.value.id ? 'EDIT_TOKEN' : 'CREATE_TOKEN',
+        data: { ...tokenData(token), id: ids.value.id, token_set_id: ids.value.tokenSetId },
       });
     },
-    // Records the id under the token's current name, which differs from the one it was created with after a rename.
     record: (result: any) => {
       const id = result?.data?.id;
-      if (id) dispatch.tokenState.setStudioTokenId({ parent, name, id });
+      const at = local ? localTokenAt(local) : { parent, name };
+      if (id && at) dispatch.tokenState.setStudioTokenId({ ...at, id });
     },
     stillCurrent: stillOn(context),
   });
@@ -113,17 +134,13 @@ export function editStudioToken(dispatch: Dispatch, rootState: RootState, parent
 export function deleteStudioToken(rootState: RootState, parent: string, name: string, id: string | undefined, successCallback?: () => void) {
   const context = studioContext(rootState);
   if (!context) return Promise.resolve(false);
+  const local = findLocalToken(parent, name);
+  if (local) forgetLocalToken(local);
   return enqueueStudioWrite({
     failure: `Couldn't delete token "${name}"`,
     send: async () => {
-      let studioTokenId = id;
-      try {
-        studioTokenId ??= resolvePlaceholder(tokenPlaceholder(parent, name));
-      } catch (error) {
-        // Studio never got the token: there is nothing to delete.
-        if (error instanceof DependencyFailedError) return {};
-        throw error;
-      }
+      // Studio never got the token: there is nothing to delete.
+      const studioTokenId = unlessRefused(() => id ?? (local ? resolvePlaceholder(local) : undefined))?.value;
       if (!studioTokenId) return {};
       return pushToTokensStudioOAuth({
         context, action: 'DELETE_TOKEN', data: { id: studioTokenId }, successCallback,
@@ -137,7 +154,7 @@ export function deleteStudioToken(rootState: RootState, parent: string, name: st
 export function createStudioTokenSet(dispatch: Dispatch, rootState: RootState, name: string) {
   const context = studioContext(rootState);
   if (!context) return Promise.resolve(false);
-  const placeholder = setPlaceholder(name);
+  const placeholder = newLocalTokenSet(name);
   return enqueueStudioWrite({
     failure: `Couldn't create token set "${name}"`,
     creates: [placeholder],
@@ -145,11 +162,14 @@ export function createStudioTokenSet(dispatch: Dispatch, rootState: RootState, n
       context, action: 'CREATE_TOKEN_SET', data: { name }, rethrowErrors: true,
     }),
     confirm: (result: any) => (result?.data?.id ? { [placeholder]: result.data.id } : undefined),
+    // The set may have been renamed since.
     record: (result: any) => {
-      if (result?.data?.id) dispatch.tokenState.setStudioTokenSetId({ name, id: result.data.id });
+      const current = localTokenSetName(placeholder);
+      if (current && result?.data?.id) dispatch.tokenState.setStudioTokenSetId({ name: current, id: result.data.id });
     },
     revert: () => {
-      dispatch.tokenState.removeStudioTokenSet(name);
+      const current = localTokenSetName(placeholder);
+      if (current) dispatch.tokenState.removeStudioTokenSet(current);
       saveDocument(dispatch);
     },
     stillCurrent: stillOn(context),
@@ -160,17 +180,14 @@ export function createStudioTokenSet(dispatch: Dispatch, rootState: RootState, n
 export function updateStudioTokenSet(rootState: RootState, name: string, action: 'UPDATE_TOKEN_SET' | 'DELETE_TOKEN_SET', data: Record<string, unknown> = {}) {
   const context = studioContext(rootState);
   if (!context) return Promise.resolve(false);
+  const local = findLocalTokenSet(name);
+  if (local && action === 'DELETE_TOKEN_SET') forgetLocalTokenSet(local);
+  if (action === 'UPDATE_TOKEN_SET' && typeof data.name === 'string') renameLocalTokenSet(name, data.name);
   return enqueueStudioWrite({
     failure: action === 'DELETE_TOKEN_SET' ? `Couldn't delete token set "${name}"` : `Couldn't update token set "${name}"`,
     send: async () => {
-      let id: string | undefined;
-      try {
-        id = setId(rootState, name);
-      } catch (error) {
-        // Studio never got the set: there is nothing to change.
-        if (error instanceof DependencyFailedError) return {};
-        throw error;
-      }
+      // Studio never got the set: there is nothing to change.
+      const id = unlessRefused(() => setId(rootState, name, local))?.value;
       if (!id) return {};
       return pushToTokensStudioOAuth({ context, action, data: { ...data, id } });
     },
@@ -185,6 +202,7 @@ export function updateStudioTokenSet(rootState: RootState, name: string, action:
 export function reorderStudioTokenSets(dispatch: Dispatch, rootState: RootState, order: string[]) {
   const context = studioContext(rootState);
   if (!context) return Promise.resolve(false);
+  const localSets = new Map(order.map((name) => [name, findLocalTokenSet(name)]));
   return enqueueStudioWrite({
     failure: 'Couldn\'t reorder token sets',
     rebase: {
@@ -195,7 +213,7 @@ export function reorderStudioTokenSets(dispatch: Dispatch, rootState: RootState,
     },
     send: async () => {
       const writes = order.flatMap((name, index) => {
-        const id = setId(rootState, name);
+        const id = setId(rootState, name, localSets.get(name));
         return id ? [pushToTokensStudioOAuth({
           context,
           action: 'UPDATE_TOKEN_SET',
