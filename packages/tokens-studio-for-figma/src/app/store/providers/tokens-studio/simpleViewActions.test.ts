@@ -143,6 +143,7 @@ describe('Simple view theme management', () => {
       ['PATCH', '/api/v1/projects/p1/theme_options/reorder', { theme_group_id: 'g1', ordered_ids: ['o-dark', 'o-light'] }],
       ['PATCH', '/api/v1/projects/p1/theme_groups/g1', { theme_group: { default_theme_option_id: 'o-dark' } }],
     ]);
+    expect(notifyToUI).toHaveBeenCalledWith('Reordered the modes of "Color-mode". "Dark" is now its default mode.');
   });
 
   it('reorders below the default without touching it', async () => {
