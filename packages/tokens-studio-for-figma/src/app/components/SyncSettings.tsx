@@ -68,13 +68,17 @@ const SyncSettings = () => {
   const apiProviders = useSelector(apiProvidersSelector);
   const dispatch = useDispatch<Dispatch>();
 
-  const { isAuthenticated, organizations } = useAuthStore();
+  const { isAuthenticated, organizations, activeOrganizationId } = useAuthStore();
   const storageType = useSelector(storageTypeSelector);
-  const connectedOrgId = isTokensStudioOAuthType(storageType) ? storageType.orgId : undefined;
+  const connectedStudio = isTokensStudioOAuthType(storageType) ? storageType : null;
+  const connectedOrgId = connectedStudio?.orgId;
 
+  // The org activated in Subscription, plus the one this file syncs with when that is another org.
   const studioOrganizations = React.useMemo(() => (
-    isAuthenticated && organizations?.length ? organizations : []
-  ), [isAuthenticated, organizations]);
+    isAuthenticated && organizations?.length
+      ? organizations.filter((org) => org.id === activeOrganizationId || org.id === connectedOrgId)
+      : []
+  ), [isAuthenticated, organizations, activeOrganizationId, connectedOrgId]);
 
   // A Variables-plan org gets a notice instead of a provider row, unless this file is already connected to it:
   // then it keeps its (active) row so the connection stays visible.
@@ -83,15 +87,27 @@ const SyncSettings = () => {
     [connectedOrgId],
   );
 
+  // One card per project, like the entries of any other sync provider.
   const studioProviders = React.useMemo(() => studioOrganizations
     .filter((org) => !isPlanNotice(org))
-    .map((org) => ({
-      provider: StorageProviderType.TOKENS_STUDIO_OAUTH,
-      internalId: `tokens-studio-${org.id}`,
-      name: org.name,
-      orgId: org.id,
-      id: org.projects?.data?.[0]?.id || '',
-    } as StorageTypeCredentials)), [studioOrganizations, isPlanNotice]);
+    .flatMap((org) => {
+      const projectCard = (id: string, name: string) => ({
+        provider: StorageProviderType.TOKENS_STUDIO_OAUTH,
+        internalId: `tokens-studio-${org.id}`,
+        name,
+        orgId: org.id,
+        id,
+      } as StorageTypeCredentials);
+      const projects = org.projects?.data ?? [];
+      const cards = projects.map((project) => projectCard(project.id, project.name));
+      // The file's project stays visible even when the org's project list doesn't include it.
+      if (connectedStudio && connectedStudio.orgId === org.id && connectedStudio.id
+        && !projects.some((project) => project.id === connectedStudio.id)) {
+        cards.push(projectCard(connectedStudio.id, connectedStudio.name || org.name));
+      }
+      // Projects not loaded yet: one row for the org, whose Apply loads them.
+      return cards.length ? cards : [projectCard('', org.name)];
+    }), [studioOrganizations, isPlanNotice, connectedStudio]);
 
   const variablesPlanOrganizations = React.useMemo(
     () => studioOrganizations.filter(isPlanNotice),
@@ -236,7 +252,7 @@ const SyncSettings = () => {
           <Stack direction="column" gap={2} width="full" align="start">
             {studioProviders.map((item) => (
               <StorageItem
-                key={item.internalId}
+                key={`${item.internalId}-${item.id}`}
                 onEdit={handleEditClick(item)}
                 onMigrate={handleEditClick(item, true)}
                 item={item}
