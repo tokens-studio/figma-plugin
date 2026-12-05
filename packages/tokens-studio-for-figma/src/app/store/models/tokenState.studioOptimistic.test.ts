@@ -175,6 +175,78 @@ describe('Tokens Studio writes are optimistic', () => {
     });
   });
 
+  describe('renaming something Studio hasn\'t confirmed yet', () => {
+    const rename = (oldName: string, name: string) => store.dispatch.tokenState.editToken({ ...color(name), oldName });
+
+    it('keeps the Studio id of a token renamed twice, and sends both renames as edits of it', async () => {
+      store.dispatch.tokenState.createToken(color('primary'));
+      rename('primary', 'secondary');
+      rename('secondary', 'tertiary');
+
+      await waiting(1);
+      ok({ data: { id: 't-primary' } });
+      await waiting(1);
+      ok({ data: {} });
+      await waiting(1);
+      ok({ data: {} });
+      await whenStudioWritesIdle();
+
+      expect(requests()).toEqual([
+        'POST /api/v1/projects/p1/tokens',
+        'PATCH /api/v1/projects/p1/tokens/t-primary',
+        'PATCH /api/v1/projects/p1/tokens/t-primary',
+      ]);
+      expect(tokens().global.find((token) => token.name === 'tertiary')?.$extensions?.id).toBe('t-primary');
+    });
+
+    it('takes a refused token out under its new name, and says so once', async () => {
+      const before = tokens();
+      store.dispatch.tokenState.createToken(color('primary'));
+      rename('primary', 'secondary');
+
+      await waiting(1);
+      refuse('Name is taken');
+      await whenStudioWritesIdle();
+
+      expect(tokens()).toEqual(before);
+      expect(requests()).toEqual(['POST /api/v1/projects/p1/tokens']);
+      expect(jest.mocked(notifyToUI).mock.calls.filter(([, options]) => (options as any)?.error)).toEqual([
+        ['Couldn\'t create token "primary": Name is taken', { error: true }],
+      ]);
+    });
+
+    it('keeps the Studio id of a renamed set, and creates a token added to it in that set', async () => {
+      store.dispatch.tokenState.addTokenSet('motion');
+      store.dispatch.tokenState.renameTokenSet({ oldName: 'motion', newName: 'animation' });
+      store.dispatch.tokenState.createToken({ ...color('fast'), parent: 'animation' });
+
+      await waiting(1);
+      ok({ data: { id: 's-motion' } });
+      await waiting(1);
+      expect(requests()[1]).toBe('PATCH /api/v1/projects/p1/token_sets/s-motion');
+      ok();
+      await waiting(1);
+      expect(sent[2].body.token).toMatchObject({ name: 'fast', token_set_id: 's-motion' });
+      ok({ data: { id: 't-fast' } });
+      await whenStudioWritesIdle();
+
+      expect(store.getState().tokenState.tokenSetMetadata.animation).toMatchObject({ id: 's-motion' });
+    });
+
+    it('takes a refused set out under its new name', async () => {
+      const before = tokens();
+      store.dispatch.tokenState.addTokenSet('motion');
+      store.dispatch.tokenState.renameTokenSet({ oldName: 'motion', newName: 'animation' });
+
+      await waiting(1);
+      refuse();
+      await whenStudioWritesIdle();
+
+      expect(tokens()).toEqual(before);
+      expect(requests()).toEqual(['POST /api/v1/projects/p1/token_sets']);
+    });
+  });
+
   describe('duplicating a token', () => {
     it('takes the copy back out when Studio refuses it', async () => {
       const before = tokens();
