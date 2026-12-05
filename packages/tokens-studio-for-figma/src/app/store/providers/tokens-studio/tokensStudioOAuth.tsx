@@ -5,6 +5,7 @@ import compact from 'just-compact';
 import { Dispatch, store } from '@/app/store';
 import useConfirm from '@/app/hooks/useConfirm';
 import { notifyToUI } from '@/plugin/notifiers';
+import { studioText } from '@/utils/tokensStudio/studioText';
 import {
   activeThemeSelector,
   themesListSelector,
@@ -363,7 +364,7 @@ export function reloadStudioProject(): Promise<void> {
     .catch((error) => {
       console.error('Failed to reload the Tokens Studio project:', error);
       // The plugin's copy may no longer match Studio: say so rather than leave it looking current.
-      notifyToUI(`Couldn't reload the project from Tokens Studio: ${describeStudioSyncError(error).message}`, { error: true });
+      notifyToUI(studioText('simpleView.toasts.reloadFailed', { reason: describeStudioSyncError(error).message }), { error: true });
     })
     .finally(() => {
       reloadInFlight = null;
