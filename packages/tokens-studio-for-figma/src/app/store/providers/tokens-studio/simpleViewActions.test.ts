@@ -151,6 +151,13 @@ describe('Simple view theme management', () => {
     expect(writes().map(([method, path]) => `${method} ${path}`)).toEqual(['PATCH /api/v1/projects/p1/theme_options/reorder']);
   });
 
+  it('keeps a default that isn\'t the first mode when the first mode stays first', async () => {
+    const hc = { id: 'o-hc', name: 'HC' } as any;
+    await reorderSimpleModes({ ...collection, defaultModeId: 'o-dark', modes: [light, dark, hc] }, ['o-light', 'o-hc', 'o-dark']);
+
+    expect(writes().map(([method, path]) => `${method} ${path}`)).toEqual(['PATCH /api/v1/projects/p1/theme_options/reorder']);
+  });
+
   it('copies the values of one mode into another', async () => {
     respond = () => ({ status: 200, body: { data: { written_count: 12 } } });
 
