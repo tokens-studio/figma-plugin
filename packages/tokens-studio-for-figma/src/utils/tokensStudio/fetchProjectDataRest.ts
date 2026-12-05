@@ -41,17 +41,12 @@ export type ProjectData = {
   simpleView: StudioSimpleView;
 };
 
-// The project itself, for `themes_simple_view_active`. A failed read keeps the pull going as a project
-// that isn't in Simple view: the plugin then behaves as it always has, and Studio still refuses what
-// Simple view doesn't allow.
+// The project itself, for `themes_simple_view_active`. A failed read fails the pull like any other read: taking
+// it as "not Simple" would show a Simple project's sets and themes as Advanced, with writes Studio then refuses.
 async function fetchThemesSimpleViewActive(apiBaseUrl: string, projectId: string, headers: HeadersInit): Promise<boolean> {
-  try {
-    const res = await fetch(`${apiBaseUrl}/api/v1/projects/${projectId}`, { headers });
-    if (!res.ok) return false;
-    return readThemesSimpleViewActive(await res.json());
-  } catch (e) {
-    return false;
-  }
+  const res = await fetch(`${apiBaseUrl}/api/v1/projects/${projectId}`, { headers });
+  if (!res.ok) throw await studioApiErrorFromResponse(res, 'Failed to fetch project');
+  return readThemesSimpleViewActive(await res.json());
 }
 
 function transformTokenValue(token: any): unknown {
