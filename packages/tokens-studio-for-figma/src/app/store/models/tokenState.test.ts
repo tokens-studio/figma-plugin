@@ -9,6 +9,7 @@ import * as notifiers from '@/plugin/notifiers';
 import updateTokensOnSources from '../updateSources';
 import { INTERNAL_THEMES_NO_GROUP } from '@/constants/InternalTokenGroup';
 import { StorageProviderType } from '@/constants/StorageProviderType';
+import type { ThemeObjectsList } from '@/types';
 
 const mockedUpdateTokensOnSources = updateTokensOnSources as jest.MockedFunction<typeof updateTokensOnSources>;
 
@@ -1733,29 +1734,110 @@ describe('editToken', () => {
     expect(activeTheme).toEqual({ [INTERNAL_THEMES_NO_GROUP]: 'default' });
   });
 
-  it('should be able to set activeTheme as null when there is no matching theme in themeList', () => {
-    store.dispatch.tokenState.setTokenData({
-      values: {
-        global: [
-          {
-            name: 'primary',
-            value: '1',
-          },
-        ],
+  describe('the active theme when themes are loaded', () => {
+    const values: Record<string, AnyTokenList> = {
+      'mode/light': [{ name: 'bg', value: '#fff', type: TokenTypes.COLOR }],
+      'mode/dark': [{ name: 'bg', value: '#000', type: TokenTypes.COLOR }],
+      'size/small': [{ name: 'gap', value: '4', type: TokenTypes.SPACING }],
+    };
+    const themes: ThemeObjectsList = [
+      {
+        id: 'light', name: 'Light', group: 'mode', selectedTokenSets: { 'mode/light': TokenSetStatus.ENABLED },
       },
-      themes: [
-        {
-          id: 'secondary',
-          name: 'root',
-          selectedTokenSets: {
-            global: TokenSetStatus.ENABLED,
-          },
-        },
-      ],
-      activeTheme: { [INTERNAL_THEMES_NO_GROUP]: 'default' },
+      {
+        id: 'dark', name: 'Dark', group: 'mode', selectedTokenSets: { 'mode/dark': TokenSetStatus.ENABLED },
+      },
+      {
+        id: 'small', name: 'Small', group: 'size', selectedTokenSets: { 'size/small': TokenSetStatus.ENABLED },
+      },
+    ];
+
+    it('selects the first theme of each group when the file has no stored choice', () => {
+      store.dispatch.tokenState.setTokenData({ values, themes, activeTheme: {} });
+
+      const { activeTheme, usedTokenSet } = store.getState().tokenState;
+      expect(activeTheme).toEqual({ mode: 'light', size: 'small' });
+      expect(usedTokenSet).toEqual({
+        'mode/light': TokenSetStatus.ENABLED,
+        'mode/dark': TokenSetStatus.DISABLED,
+        'size/small': TokenSetStatus.ENABLED,
+      });
     });
-    const { activeTheme } = store.getState().tokenState;
-    expect(activeTheme).toEqual({});
+
+    it('selects the first theme when no active theme is passed at all', () => {
+      store.dispatch.tokenState.setTokenData({ values, themes });
+
+      expect(store.getState().tokenState.activeTheme).toEqual({ mode: 'light', size: 'small' });
+    });
+
+    it('keeps the stored choice when its theme still exists', () => {
+      store.dispatch.tokenState.setTokenData({
+        values,
+        themes,
+        activeTheme: { mode: 'dark', size: 'small' },
+        usedTokenSet: { 'mode/dark': TokenSetStatus.ENABLED, 'size/small': TokenSetStatus.SOURCE },
+      });
+
+      const { activeTheme, usedTokenSet } = store.getState().tokenState;
+      expect(activeTheme).toEqual({ mode: 'dark', size: 'small' });
+      expect(usedTokenSet).toEqual({
+        'mode/light': TokenSetStatus.DISABLED,
+        'mode/dark': TokenSetStatus.ENABLED,
+        'size/small': TokenSetStatus.SOURCE,
+      });
+    });
+
+    it('selects the first theme of a group that has none, next to the stored choice and its sets', () => {
+      store.dispatch.tokenState.setTokenData({
+        values,
+        themes,
+        activeTheme: { mode: 'dark' },
+        usedTokenSet: { 'mode/light': TokenSetStatus.SOURCE, 'mode/dark': TokenSetStatus.ENABLED },
+      });
+
+      const { activeTheme, usedTokenSet } = store.getState().tokenState;
+      expect(activeTheme).toEqual({ mode: 'dark', size: 'small' });
+      expect(usedTokenSet).toEqual({
+        'mode/light': TokenSetStatus.SOURCE,
+        'mode/dark': TokenSetStatus.ENABLED,
+        'size/small': TokenSetStatus.ENABLED,
+      });
+    });
+
+    it('selects the first theme when the stored choice was deleted', () => {
+      store.dispatch.tokenState.setTokenData({ values, themes, activeTheme: { mode: 'deleted' } });
+
+      expect(store.getState().tokenState.activeTheme).toEqual({ mode: 'light', size: 'small' });
+    });
+
+    it('selects nothing when there are no themes', () => {
+      store.dispatch.tokenState.setTokenData({ values, themes: [], activeTheme: { mode: 'deleted' } });
+
+      expect(store.getState().tokenState.activeTheme).toEqual({});
+    });
+
+    it('does not select a theme together with the theme it extends', () => {
+      store.dispatch.tokenState.setTokenData({
+        values,
+        themes: [
+          themes[0],
+          {
+            id: 'light-brand', name: 'Light', group: 'mode/brand', $figmaParentThemeId: 'light', selectedTokenSets: { 'mode/light': TokenSetStatus.ENABLED },
+          },
+          themes[2],
+        ],
+        activeTheme: {},
+      });
+
+      expect(store.getState().tokenState.activeTheme).toEqual({ mode: 'light', size: 'small' });
+    });
+
+    it('selects the first theme left when the active theme is deleted', () => {
+      store.dispatch.tokenState.setTokenData({ values, themes: themes.slice(0, 2), activeTheme: { mode: 'light' } });
+      store.dispatch.tokenState.deleteTheme('light');
+
+      expect(store.getState().tokenState.activeTheme).toEqual({ mode: 'dark' });
+    });
   });
 
   it('should be able to keep activeTokenSet when there is a matching tokenSet in tokenList', () => {

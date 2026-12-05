@@ -1,5 +1,6 @@
 import type { TokenState } from '../../tokenState';
 import { buildChildrenMap, collectDescendants } from '@/utils/themeHierarchy';
+import { selectFirstThemes } from './selectFirstThemes';
 
 /**
  * Deletes a theme and all its child (extended) themes recursively
@@ -23,9 +24,11 @@ export function deleteTheme(state: TokenState, themeId: string): TokenState {
   });
 
   // Filter out all themes to delete
-  return {
+  const nextState = {
     ...state,
     themes: state.themes.filter((theme) => !themesToDelete.has(theme.id)),
     activeTheme: newActiveTheme,
   };
+
+  return selectFirstThemes(nextState);
 }
