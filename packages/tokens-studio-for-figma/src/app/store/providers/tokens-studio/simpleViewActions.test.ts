@@ -489,6 +489,23 @@ describe('Simple view theme management is optimistic', () => {
     expect(view()!.collections[0].modes.map((mode) => mode.id)).toEqual(['o-light', 'o-sepia', 'o-dark']);
   });
 
+  it('creates a token added to a new mode\'s set before Studio confirmed the mode in that set', async () => {
+    const addMode = addSimpleMode(collection, 'Sepia');
+    store.dispatch.tokenState.createToken({
+      parent: 'Color-mode/Sepia', name: 'bg', value: '#fff', type: 'color', shouldUpdate: true,
+    } as any);
+
+    await until(() => replies.length === 1);
+    ok({ data: { id: 'o-sepia' }, meta: { token_set_id: 's-sepia' } });
+    await until(() => replies.length === 1);
+
+    expect(writes()[1]).toEqual(['POST', '/api/v1/projects/p1/tokens', expect.objectContaining({
+      token: expect.objectContaining({ name: 'bg', token_set_id: 's-sepia' }),
+    })]);
+    ok({ data: { id: 't-bg' } });
+    expect(await addMode).toBe(true);
+  });
+
   it('holds a pull asked for while a write is on its way until Studio has the write', async () => {
     const write = addSimpleMode(collection, 'Sepia');
     const pulled = reloadStudioProject();
