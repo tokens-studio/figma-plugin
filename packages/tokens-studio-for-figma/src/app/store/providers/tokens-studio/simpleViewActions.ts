@@ -5,6 +5,7 @@ import type { StudioSimpleCollection, StudioSimpleMode, StudioSimpleView } from 
 import * as change from '@/utils/tokensStudio/simpleViewChanges';
 import { studioText } from '@/utils/tokensStudio/studioText';
 import { pushToTokensStudioOAuth } from './tokensStudioOAuth';
+import { setPlaceholder } from './studioPlaceholders';
 import {
   enqueueStudioWrite, localId, newPlaceholder, studioId, type StudioSlice,
 } from './studioWrites';
@@ -106,13 +107,14 @@ export function addSimpleCollection(name: string) {
       }],
     }),
     sets: [setName],
-    creates: [collectionId, modeId],
+    creates: [collectionId, modeId, setPlaceholder(setName)],
     confirm: ([result]) => {
       setId = result?.meta?.token_set_id;
       recordSetId(setName, setId);
       return {
         ...(result?.data?.id ? { [collectionId]: result.data.id } : {}),
         ...(result?.meta?.theme_option_id ? { [modeId]: result.meta.theme_option_id } : {}),
+        ...(setId ? { [setPlaceholder(setName)]: setId } : {}),
       };
     },
     success: studioText('simpleView.toasts.addedCollection', { name }),
@@ -148,11 +150,14 @@ export function addSimpleMode(collection: StudioSimpleCollection, name: string) 
       id: localId(modeId), name, ...(setId ? { tokenSetId: setId } : {}), tokenSetName: setName,
     }),
     sets: [setName],
-    creates: [modeId],
+    creates: [modeId, setPlaceholder(setName)],
     confirm: ([result]) => {
       setId = result?.meta?.token_set_id;
       recordSetId(setName, setId);
-      return result?.data?.id ? { [modeId]: result.data.id } : {};
+      return {
+        ...(result?.data?.id ? { [modeId]: result.data.id } : {}),
+        ...(setId ? { [setPlaceholder(setName)]: setId } : {}),
+      };
     },
     success: studioText('simpleView.toasts.addedMode', { name, collection: collection.name }),
     failure: studioText('simpleView.toasts.addModeFailed', { name }),

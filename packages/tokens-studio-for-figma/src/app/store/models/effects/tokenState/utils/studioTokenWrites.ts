@@ -7,17 +7,13 @@ import { pushToTokensStudioOAuth } from '@/app/store/providers/tokens-studio/tok
 import {
   DependencyFailedError, enqueueStudioWrite, requestStudioPull, resolvePlaceholder,
 } from '@/app/store/providers/tokens-studio/studioWrites';
+import { setPlaceholder, tokenPlaceholder } from '@/app/store/providers/tokens-studio/studioPlaceholders';
 import type { SingleToken } from '@/types/tokens';
 
 // Token and token set writes to Tokens Studio. The reducer has already changed the plugin's state; these send
 // the change after the writes before it (see studioWrites) and take a refused create or reorder back out.
 
 type Dispatch = RematchDispatch<RootModel>;
-
-/** Placeholder for a token created in the plugin, until Studio has assigned its id. */
-const tokenPlaceholder = (set: string, name: string) => JSON.stringify(['token', set, name]);
-/** Placeholder for a token set created in the plugin, until Studio has assigned its id. */
-const setPlaceholder = (set: string) => JSON.stringify(['set', set]);
 
 export function studioContext(rootState: RootState) {
   const { api } = rootState.uiState;
@@ -32,6 +28,10 @@ const stillOn = (context: any) => () => {
   return api?.id === context.id && api?.branch === context.branch;
 };
 
+/**
+ * The Studio id of a set, for a write about to be sent. A set created since the write's state was read, by the
+ * plugin or with a Simple view mode or collection, has a placeholder that resolves once Studio assigned the id.
+ */
 function setId(rootState: RootState, set: string): string | undefined {
   return (rootState.tokenState.tokenSetMetadata[set] as any)?.id ?? resolvePlaceholder(setPlaceholder(set));
 }
