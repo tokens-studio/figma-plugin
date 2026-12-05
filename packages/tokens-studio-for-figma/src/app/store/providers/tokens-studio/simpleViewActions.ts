@@ -1,144 +1,189 @@
 import { store } from '@/app/store';
 import { notifyToUI } from '@/plugin/notifiers';
 import { getStudioSimpleView } from '@/selectors/studioSimpleViewSelector';
-import { RestApiError } from '@/utils/tokensStudio/restApi';
-import { describeSimpleViewRefusal } from '@/utils/tokensStudio/simpleView';
+import type { StudioSimpleCollection, StudioSimpleMode, StudioSimpleView } from '@/types/StudioSimpleView';
+import * as change from '@/utils/tokensStudio/simpleViewChanges';
 import { studioText } from '@/utils/tokensStudio/studioText';
-import type { StudioSimpleCollection, StudioSimpleMode } from '@/types/StudioSimpleView';
-import { pushToTokensStudioOAuth, reloadStudioProject } from './tokensStudioOAuth';
+import { pushToTokensStudioOAuth } from './tokensStudioOAuth';
+import {
+  enqueueStudioWrite, localId, newPlaceholder, studioId, type StudioSlice,
+} from './studioWrites';
 
-// Theme management in a Tokens Studio project in Simple view (Studio ADR-182). Studio creates, renames,
-// deletes and orders each collection's and mode's token sets itself, so every write is followed by a pull
-// that brings the plugin's sets, themes and selections in line.
+// Theme management in a Tokens Studio project in Simple view (Studio ADR-182). Each action shows in the plugin at
+// once and goes to Studio in the background (see studioWrites). Studio creates, renames, deletes and orders each
+// collection's and mode's token sets itself, so the project is pulled again once the writes are through.
 
-function failureReason(error: unknown): string {
-  const refusal = describeSimpleViewRefusal(error);
-  if (refusal) return refusal.message;
-  if (error instanceof RestApiError && error.detail) return error.detail;
-  return error instanceof Error ? error.message : 'Unknown error';
-}
+type Step = { action: string; data: Record<string, unknown> };
 
-async function runSteps(
-  steps: Array<{ action: string; data: Record<string, unknown> }>,
-  { success, failure }: { success: string | ((results: any[]) => string); failure: string },
-  context: any,
-): Promise<boolean> {
-  const results: any[] = [];
-  try {
-    for (const step of steps) {
-      // eslint-disable-next-line no-await-in-loop
-      const result = await pushToTokensStudioOAuth({
-        context,
-        action: step.action,
-        data: step.data,
-        rethrowErrors: true,
-        notifyOnSuccess: false,
-      });
-      // Null without an error: no access token or no change set for the branch, already reported.
-      if (!result) return false;
-      results.push(result);
-    }
-  } catch (error) {
-    notifyToUI(studioText('simpleView.toasts.failedWithReason', { failure, reason: failureReason(error) }), { error: true });
-    // A refused write may follow a step that went through, or the plugin's copy may be stale.
-    await reloadStudioProject();
-    return false;
-  }
-  notifyToUI(typeof success === 'function' ? success(results) : success);
-  await reloadStudioProject();
-  return true;
-}
+type SimpleWrite = {
+  /** The requests, built when the write is sent: by then Studio has assigned the ids of what came before. */
+  steps: () => Step[];
+  /** The write's change to the collections and modes. Ids in it may be placeholders: look them up with `localId`. */
+  change: (view: StudioSimpleView | null) => StudioSimpleView | null;
+  success: string | ((results: any[]) => string);
+  failure: string;
+  /** Token sets to show at once, for a new collection or mode. */
+  sets?: string[];
+  confirm?: (results: any[]) => Record<string, string>;
+  creates?: string[];
+};
 
-// Writes still running, with the pull after each. The UI disables Simple view actions until it is 0.
-let pendingWrites = 0;
+const simpleViewSlice: StudioSlice<StudioSimpleView | null> = {
+  key: 'studioSimpleView',
+  read: () => store.getState().tokenState.studioSimpleView,
+  write: (view) => store.dispatch.tokenState.setStudioSimpleView(view),
+};
 
-async function runSimpleWrite(
-  steps: Array<{ action: string; data: Record<string, unknown> }>,
-  { success, failure }: { success: string | ((results: any[]) => string); failure: string },
-): Promise<boolean> {
+function runSimpleWrite({
+  steps, change: changeView, success, failure, sets = [], confirm, creates,
+}: SimpleWrite): Promise<boolean> {
   const state = store.getState();
   // Only for a project in Simple view: every other project keeps the plugin's usual flows. A dialog opened while
   // the project was in Simple view can still submit after a pull found it Advanced: say why nothing happened.
   if (!getStudioSimpleView(state)) {
     notifyToUI(studioText('simpleView.toasts.notSimpleAnymore'), { error: true });
-    return false;
+    return Promise.resolve(false);
   }
   const context = state.uiState.api as any;
-  pendingWrites += 1;
-  store.dispatch.tokenState.setStudioSimpleWritePending(true);
-  try {
-    return await runSteps(steps, { success, failure }, context);
-  } finally {
-    pendingWrites -= 1;
-    if (pendingWrites === 0) store.dispatch.tokenState.setStudioSimpleWritePending(false);
-  }
+  const addedSets = sets.filter((set) => !(set in state.tokenState.tokens));
+
+  return enqueueStudioWrite<any[]>({
+    failure,
+    creates,
+    rebase: { slice: simpleViewSlice, change: changeView },
+    apply: () => addedSets.forEach((set) => store.dispatch.tokenState.addStudioTokenSet(set)),
+    revert: () => addedSets.forEach((set) => store.dispatch.tokenState.removeStudioTokenSet(set)),
+    send: async () => {
+      const results: any[] = [];
+      for (const step of steps()) {
+        // eslint-disable-next-line no-await-in-loop
+        const result = await pushToTokensStudioOAuth({
+          context,
+          action: step.action,
+          data: step.data,
+          rethrowErrors: true,
+          notifyOnSuccess: false,
+        });
+        // Null without an error: no access token or no change set for the branch, already reported.
+        if (!result) return null;
+        results.push(result);
+      }
+      return results;
+    },
+    confirm: (results) => {
+      const ids = confirm?.(results);
+      notifyToUI(typeof success === 'function' ? success(results) : success);
+      return ids;
+    },
+    stillCurrent: () => {
+      const api = store.getState().uiState.api as any;
+      return api?.id === context?.id && api?.branch === context?.branch;
+    },
+    // Studio writes the sets with the collection or mode, and only a pull brings them in.
+    pullWhenIdle: true,
+  });
+}
+
+/** Records the id Studio gave a new mode's own set, so tokens can be written to it before the next pull. */
+function recordSetId(setName: string, setId: unknown) {
+  if (typeof setId === 'string' && setId) store.dispatch.tokenState.setStudioTokenSetId({ name: setName, id: setId });
 }
 
 export function addSimpleCollection(name: string) {
-  return runSimpleWrite(
-    [{ action: 'SIMPLE_CREATE_COLLECTION', data: { name } }],
-    { success: studioText('simpleView.toasts.addedCollection', { name }), failure: studioText('simpleView.toasts.addCollectionFailed', { name }) },
-  );
+  const collectionId = newPlaceholder('collection');
+  const modeId = newPlaceholder('mode');
+  const setName = `${name}/Default`;
+  let setId: string | undefined;
+  return runSimpleWrite({
+    steps: () => [{ action: 'SIMPLE_CREATE_COLLECTION', data: { name } }],
+    // Studio gives a new collection a mode named "Default", with its own set.
+    change: (view) => change.addCollection(view, {
+      id: localId(collectionId),
+      name,
+      defaultModeId: localId(modeId),
+      modes: [{
+        id: localId(modeId), name: 'Default', ...(setId ? { tokenSetId: setId } : {}), tokenSetName: setName,
+      }],
+    }),
+    sets: [setName],
+    creates: [collectionId, modeId],
+    confirm: ([result]) => {
+      setId = result?.meta?.token_set_id;
+      recordSetId(setName, setId);
+      return {
+        ...(result?.data?.id ? { [collectionId]: result.data.id } : {}),
+        ...(result?.meta?.theme_option_id ? { [modeId]: result.meta.theme_option_id } : {}),
+      };
+    },
+    success: studioText('simpleView.toasts.addedCollection', { name }),
+    failure: studioText('simpleView.toasts.addCollectionFailed', { name }),
+  });
 }
 
 export function renameSimpleCollection(collection: StudioSimpleCollection, name: string) {
-  return runSimpleWrite(
-    [{ action: 'UPDATE_THEME_GROUP', data: { id: collection.id, name } }],
-    {
-      success: studioText('simpleView.toasts.renamedCollection', { oldName: collection.name, name }),
-      failure: studioText('simpleView.toasts.renameCollectionFailed', { name: collection.name }),
-    },
-  );
+  return runSimpleWrite({
+    steps: () => [{ action: 'UPDATE_THEME_GROUP', data: { id: studioId(collection.id), name } }],
+    change: (view) => change.renameCollection(view, localId(collection.id), name),
+    success: studioText('simpleView.toasts.renamedCollection', { oldName: collection.name, name }),
+    failure: studioText('simpleView.toasts.renameCollectionFailed', { name: collection.name }),
+  });
 }
 
 export function deleteSimpleCollection(collection: StudioSimpleCollection) {
-  return runSimpleWrite(
-    [{ action: 'DELETE_THEME_GROUP', data: { id: collection.id } }],
-    {
-      success: studioText('simpleView.toasts.deletedCollection', { name: collection.name }),
-      failure: studioText('simpleView.toasts.deleteCollectionFailed', { name: collection.name }),
-    },
-  );
+  return runSimpleWrite({
+    steps: () => [{ action: 'DELETE_THEME_GROUP', data: { id: studioId(collection.id) } }],
+    change: (view) => change.removeCollection(view, localId(collection.id)),
+    success: studioText('simpleView.toasts.deletedCollection', { name: collection.name }),
+    failure: studioText('simpleView.toasts.deleteCollectionFailed', { name: collection.name }),
+  });
 }
 
 export function addSimpleMode(collection: StudioSimpleCollection, name: string) {
-  return runSimpleWrite(
-    [{ action: 'SIMPLE_CREATE_MODE', data: { collectionId: collection.id, name } }],
-    {
-      success: studioText('simpleView.toasts.addedMode', { name, collection: collection.name }),
-      failure: studioText('simpleView.toasts.addModeFailed', { name }),
+  const modeId = newPlaceholder('mode');
+  const setName = `${collection.name}/${name}`;
+  let setId: string | undefined;
+  return runSimpleWrite({
+    steps: () => [{ action: 'SIMPLE_CREATE_MODE', data: { collectionId: studioId(collection.id), name } }],
+    change: (view) => change.addMode(view, localId(collection.id), {
+      id: localId(modeId), name, ...(setId ? { tokenSetId: setId } : {}), tokenSetName: setName,
+    }),
+    sets: [setName],
+    creates: [modeId],
+    confirm: ([result]) => {
+      setId = result?.meta?.token_set_id;
+      recordSetId(setName, setId);
+      return result?.data?.id ? { [modeId]: result.data.id } : {};
     },
-  );
+    success: studioText('simpleView.toasts.addedMode', { name, collection: collection.name }),
+    failure: studioText('simpleView.toasts.addModeFailed', { name }),
+  });
 }
 
 export function renameSimpleMode(mode: StudioSimpleMode, name: string) {
-  return runSimpleWrite(
-    [{ action: 'UPDATE_THEME', data: { id: mode.id, name } }],
-    {
-      success: studioText('simpleView.toasts.renamedMode', { oldName: mode.name, name }),
-      failure: studioText('simpleView.toasts.renameModeFailed', { name: mode.name }),
-    },
-  );
+  return runSimpleWrite({
+    steps: () => [{ action: 'UPDATE_THEME', data: { id: studioId(mode.id), name } }],
+    change: (view) => change.renameMode(view, localId(mode.id), name),
+    success: studioText('simpleView.toasts.renamedMode', { oldName: mode.name, name }),
+    failure: studioText('simpleView.toasts.renameModeFailed', { name: mode.name }),
+  });
 }
 
 export function deleteSimpleMode(mode: StudioSimpleMode) {
-  return runSimpleWrite(
-    [{ action: 'DELETE_THEME', data: { id: mode.id } }],
-    {
-      success: studioText('simpleView.toasts.deletedMode', { name: mode.name }),
-      failure: studioText('simpleView.toasts.deleteModeFailed', { name: mode.name }),
-    },
-  );
+  return runSimpleWrite({
+    steps: () => [{ action: 'DELETE_THEME', data: { id: studioId(mode.id) } }],
+    change: (view) => change.removeMode(view, localId(mode.id)),
+    success: studioText('simpleView.toasts.deletedMode', { name: mode.name }),
+    failure: studioText('simpleView.toasts.deleteModeFailed', { name: mode.name }),
+  });
 }
 
 export function setSimpleDefaultMode(collection: StudioSimpleCollection, mode: StudioSimpleMode) {
-  return runSimpleWrite(
-    [{ action: 'SIMPLE_SET_DEFAULT_MODE', data: { collectionId: collection.id, modeId: mode.id } }],
-    {
-      success: studioText('simpleView.toasts.defaultMode', { name: mode.name, collection: collection.name }),
-      failure: studioText('simpleView.toasts.defaultModeFailed', { name: mode.name }),
-    },
-  );
+  return runSimpleWrite({
+    steps: () => [{ action: 'SIMPLE_SET_DEFAULT_MODE', data: { collectionId: studioId(collection.id), modeId: studioId(mode.id) } }],
+    change: (view) => change.setDefaultMode(view, localId(collection.id), localId(mode.id)),
+    success: studioText('simpleView.toasts.defaultMode', { name: mode.name, collection: collection.name }),
+    failure: studioText('simpleView.toasts.defaultModeFailed', { name: mode.name }),
+  });
 }
 
 /**
@@ -147,17 +192,23 @@ export function setSimpleDefaultMode(collection: StudioSimpleCollection, mode: S
  * even when the default isn't the first mode: setting it rewrites every mode's set in Studio.
  */
 export function reorderSimpleModes(collection: StudioSimpleCollection, orderedModeIds: string[]) {
-  const steps: Array<{ action: string; data: Record<string, unknown> }> = [
-    { action: 'SIMPLE_REORDER_MODES', data: { collectionId: collection.id, orderedIds: orderedModeIds } },
-  ];
   const first = orderedModeIds[0];
   const newDefault = first && first !== collection.modes[0]?.id && first !== collection.defaultModeId
     ? collection.modes.find((mode) => mode.id === first)
     : undefined;
-  if (newDefault) {
-    steps.push({ action: 'SIMPLE_SET_DEFAULT_MODE', data: { collectionId: collection.id, modeId: newDefault.id } });
-  }
-  return runSimpleWrite(steps, {
+  return runSimpleWrite({
+    steps: () => {
+      const collectionId = studioId(collection.id);
+      const steps: Step[] = [
+        { action: 'SIMPLE_REORDER_MODES', data: { collectionId, orderedIds: orderedModeIds.map(studioId) } },
+      ];
+      if (newDefault) steps.push({ action: 'SIMPLE_SET_DEFAULT_MODE', data: { collectionId, modeId: studioId(newDefault.id) } });
+      return steps;
+    },
+    change: (view) => {
+      const ordered = change.orderModes(view, localId(collection.id), orderedModeIds.map(localId));
+      return newDefault ? change.setDefaultMode(ordered, localId(collection.id), localId(newDefault.id)) : ordered;
+    },
     // Setting the default rewrites every mode's set in Studio, so the message says it happened.
     success: newDefault
       ? studioText('simpleView.toasts.reorderedNewDefault', { collection: collection.name, name: newDefault.name })
@@ -167,17 +218,17 @@ export function reorderSimpleModes(collection: StudioSimpleCollection, orderedMo
 }
 
 export function copySimpleModeValues(into: StudioSimpleMode, from: StudioSimpleMode) {
-  return runSimpleWrite(
-    [{ action: 'SIMPLE_COPY_MODE_VALUES', data: { modeId: into.id, fromModeId: from.id } }],
-    {
-      success: (results) => {
-        const count = results[0]?.data?.written_count;
-        const names = { from: from.name, into: into.name };
-        return typeof count === 'number'
-          ? studioText('simpleView.toasts.copiedValues', { count, ...names })
-          : studioText('simpleView.toasts.copiedAllValues', names);
-      },
-      failure: studioText('simpleView.toasts.copyValuesFailed', { from: from.name }),
+  return runSimpleWrite({
+    steps: () => [{ action: 'SIMPLE_COPY_MODE_VALUES', data: { modeId: studioId(into.id), fromModeId: studioId(from.id) } }],
+    // The copied values arrive with the pull after the write.
+    change: (view) => view,
+    success: (results) => {
+      const count = results[0]?.data?.written_count;
+      const names = { from: from.name, into: into.name };
+      return typeof count === 'number'
+        ? studioText('simpleView.toasts.copiedValues', { count, ...names })
+        : studioText('simpleView.toasts.copiedAllValues', names);
     },
-  );
+    failure: studioText('simpleView.toasts.copyValuesFailed', { from: from.name }),
+  });
 }
