@@ -11,7 +11,7 @@ import Text from '../Text';
 import IconPlus from '@/icons/plus.svg';
 import { Dispatch } from '@/app/store';
 import useConfirm from '@/app/hooks/useConfirm';
-import { editProhibitedSelector, studioSimpleWritePendingSelector } from '@/selectors';
+import { editProhibitedSelector } from '@/selectors';
 import type { StudioSimpleCollection, StudioSimpleMode, StudioSimpleView } from '@/types/StudioSimpleView';
 import {
   addSimpleCollection,
@@ -24,12 +24,14 @@ import {
   reorderSimpleModes,
   setSimpleDefaultMode,
 } from '@/app/store/providers/tokens-studio/simpleViewActions';
+import { stableId } from '@/app/store/providers/tokens-studio/studioWrites';
 
 type Editing =
   | { kind: 'newCollection' }
   | { kind: 'renameCollection'; collectionId: string }
   | { kind: 'newMode'; collectionId: string }
   | { kind: 'renameMode'; modeId: string };
+// Ids in `Editing` are stable ids (see studioWrites): a form stays open when Studio confirms what it is about.
 
 type NameFormProps = {
   initialValue?: string;
@@ -45,14 +47,12 @@ function NameForm({
 }: NameFormProps) {
   const { t } = useTranslation(['tokens']);
   const [value, setValue] = useState(initialValue);
-  // Waits for the write before it, so it acts on the collections and modes that write left.
-  const writePending = useSelector(studioSimpleWritePendingSelector);
   const handleChange = useCallback((event: React.ChangeEvent<HTMLInputElement>) => setValue(event.target.value), []);
   const handleSubmit = useCallback((event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const name = value.trim();
-    if (name && !writePending) onSubmit(name);
-  }, [onSubmit, value, writePending]);
+    if (name) onSubmit(name);
+  }, [onSubmit, value]);
   const handleKeyDown = useCallback((event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Escape') {
       // Close the form, not the modal.
@@ -74,7 +74,7 @@ function NameForm({
           data-testid={`${testId}-input`}
         />
         <Button size="small" variant="secondary" onClick={onCancel}>{t('cancel')}</Button>
-        <Button size="small" variant="primary" type="submit" disabled={!value.trim() || writePending} data-testid={`${testId}-submit`}>
+        <Button size="small" variant="primary" type="submit" disabled={!value.trim()} data-testid={`${testId}-submit`}>
           {submitLabel}
         </Button>
       </Stack>
@@ -108,7 +108,7 @@ function ModeRow({
   }, [collection, index]);
   const handleMoveUp = useCallback(() => move(-1), [move]);
   const handleMoveDown = useCallback(() => move(1), [move]);
-  const handleRename = useCallback(() => setEditing({ kind: 'renameMode', modeId: mode.id }), [mode.id, setEditing]);
+  const handleRename = useCallback(() => setEditing({ kind: 'renameMode', modeId: stableId(mode.id) }), [mode.id, setEditing]);
   const handleSetDefault = useCallback(() => setSimpleDefaultMode(collection, mode), [collection, mode]);
   const handleDelete = useCallback(async () => {
     if (await confirm({ text: t('simpleView.confirmDeleteMode', { name: mode.name }), confirmAction: t('delete'), variant: 'danger' })) {
@@ -126,7 +126,7 @@ function ModeRow({
   }, [mode, setEditing]);
   const handleCancel = useCallback(() => setEditing(null), [setEditing]);
 
-  if (editing?.kind === 'renameMode' && editing.modeId === mode.id) {
+  if (editing?.kind === 'renameMode' && editing.modeId === stableId(mode.id)) {
     return (
       <Box css={{ paddingLeft: '$4' }}>
         <NameForm initialValue={mode.name} label={t('simpleView.modeName')} submitLabel={t('simpleView.save')} testId="simple-rename-mode" onSubmit={handleRenameSubmit} onCancel={handleCancel} />
@@ -216,8 +216,8 @@ function CollectionSection({
 }: CollectionSectionProps) {
   const { t } = useTranslation(['tokens']);
   const { confirm } = useConfirm();
-  const handleRename = useCallback(() => setEditing({ kind: 'renameCollection', collectionId: collection.id }), [collection.id, setEditing]);
-  const handleAddMode = useCallback(() => setEditing({ kind: 'newMode', collectionId: collection.id }), [collection.id, setEditing]);
+  const handleRename = useCallback(() => setEditing({ kind: 'renameCollection', collectionId: stableId(collection.id) }), [collection.id, setEditing]);
+  const handleAddMode = useCallback(() => setEditing({ kind: 'newMode', collectionId: stableId(collection.id) }), [collection.id, setEditing]);
   const handleDelete = useCallback(async () => {
     if (await confirm({
       text: t('simpleView.confirmDeleteCollection', { name: collection.name, count: collection.modes.length }),
@@ -237,8 +237,8 @@ function CollectionSection({
     addSimpleMode(collection, name);
   }, [collection, setEditing]);
 
-  const isRenaming = editing?.kind === 'renameCollection' && editing.collectionId === collection.id;
-  const isAddingMode = editing?.kind === 'newMode' && editing.collectionId === collection.id;
+  const isRenaming = editing?.kind === 'renameCollection' && editing.collectionId === stableId(collection.id);
+  const isAddingMode = editing?.kind === 'newMode' && editing.collectionId === stableId(collection.id);
 
   return (
     <Box data-testid={`simple-collection-${collection.name}`} css={{ '&:not(:first-of-type)': { marginTop: '$5' } }}>
@@ -274,7 +274,7 @@ function CollectionSection({
         </Stack>
       )}
       {collection.modes.map((mode, index) => (
-        <ModeRow key={mode.id} collection={collection} mode={mode} index={index} disabled={disabled} editing={editing} setEditing={setEditing} />
+        <ModeRow key={stableId(mode.id)} collection={collection} mode={mode} index={index} disabled={disabled} editing={editing} setEditing={setEditing} />
       ))}
       {isAddingMode && (
         <Box css={{ paddingLeft: '$4' }}>
@@ -293,9 +293,7 @@ export function SimpleViewThemesModal({ simpleView }: { simpleView: StudioSimple
   const dispatch = useDispatch<Dispatch>();
   const { t } = useTranslation(['tokens']);
   const editProhibited = useSelector(editProhibitedSelector);
-  // While a write and the pull after it run, every action waits: it would act on the collections before it.
-  const writePending = useSelector(studioSimpleWritePendingSelector);
-  const disabled = editProhibited || writePending;
+  const disabled = editProhibited;
   const [editing, setEditing] = useState<Editing | null>(null);
 
   const handleClose = useCallback(() => dispatch.uiState.setManageThemesModalOpen(false), [dispatch]);
@@ -347,7 +345,7 @@ export function SimpleViewThemesModal({ simpleView }: { simpleView: StudioSimple
         )}
         {simpleView.collections.map((collection) => (
           <CollectionSection
-            key={collection.id}
+            key={stableId(collection.id)}
             collection={collection}
             disabled={disabled}
             editing={editing}

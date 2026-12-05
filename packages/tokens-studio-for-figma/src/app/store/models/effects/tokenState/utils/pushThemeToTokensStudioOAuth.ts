@@ -25,7 +25,8 @@ export type ThemePushFailure = {
 };
 
 // `skipped` means nothing reached Tokens Studio and nothing was refused, so a caller must not report a save.
-export type ThemePushResult = { ok: true; skipped?: true } | { ok: false; failure: ThemePushFailure };
+// `id` is the id Studio gave a new theme.
+export type ThemePushResult = { ok: true; skipped?: true; id?: string } | { ok: false; failure: ThemePushFailure };
 
 /**
  * Fetch existing theme groups from the REST API to resolve group name → ID.
@@ -99,7 +100,8 @@ export async function pushThemeToTokensStudioOAuth(
   rootState: any,
   dispatch: any,
   // A caller pushing several themes collects the outcomes and reports them in one message instead.
-  { notifyOnFailure = true, notifyOnSuccess = true }: { notifyOnFailure?: boolean; notifyOnSuccess?: boolean } = {},
+  // `localThemeId` is the id the reducer gave a new theme, which a rename before Studio answers leaves in place.
+  { notifyOnFailure = true, notifyOnSuccess = true, localThemeId }: { notifyOnFailure?: boolean; notifyOnSuccess?: boolean; localThemeId?: string } = {},
 ): Promise<ThemePushResult> {
   if (rootState?.uiState?.api?.provider !== StorageProviderType.TOKENS_STUDIO_OAUTH) return { ok: true, skipped: true };
 
@@ -115,13 +117,16 @@ export async function pushThemeToTokensStudioOAuth(
   // Themes that came from Tokens Studio. A rollback must never take one of these out.
   const remoteThemeIds = new Set<string>((liveState.tokenState?.remoteData?.themes || []).map((t: any) => t.id));
 
-  // The theme this push created locally. The reducer appends new themes, so take the last match, and skip any
-  // theme Tokens Studio already has: a same-named theme earlier in the list is someone else's, not this one.
-  const findLocalTheme = () => [...store.getState().tokenState.themes].reverse().find(
-    (t: any) => !remoteThemeIds.has(t.id)
-      && sanitizeDisplayName(t.name ?? '') === themeName
-      && sanitizeDisplayName(t.group ?? '') === groupName,
-  );
+  // The theme this push created locally: the one with the id the reducer gave it, when the caller knows it. Otherwise
+  // the reducer appended it, so take the last match, and skip any theme Tokens Studio already has: a same-named theme
+  // earlier in the list is someone else's, not this one.
+  const findLocalTheme = () => (localThemeId
+    ? store.getState().tokenState.themes.find((t: any) => t.id === localThemeId)
+    : [...store.getState().tokenState.themes].reverse().find(
+      (t: any) => !remoteThemeIds.has(t.id)
+        && sanitizeDisplayName(t.name ?? '') === themeName
+        && sanitizeDisplayName(t.group ?? '') === groupName,
+    ));
 
   // The reducer already added the theme locally. When the API refuses the create, take it back out
   // again so the UI doesn't show a theme that exists nowhere else and vanishes on the next pull.
@@ -298,6 +303,7 @@ export async function pushThemeToTokensStudioOAuth(
         },
       });
     }
+    return { ok: true, id: result.data.id };
   }
 
   return { ok: true };

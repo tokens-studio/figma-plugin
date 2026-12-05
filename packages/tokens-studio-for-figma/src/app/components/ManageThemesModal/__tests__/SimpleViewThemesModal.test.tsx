@@ -1,5 +1,6 @@
 import React from 'react';
 import { Provider } from 'react-redux';
+import { act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMockStore, render } from '../../../../../tests/config/setupTest';
 import { ManageThemesModal } from '../ManageThemesModal';
@@ -7,6 +8,7 @@ import { StorageProviderType } from '@/constants/StorageProviderType';
 import {
   addSimpleCollection, addSimpleMode, reorderSimpleModes, renameSimpleCollection,
 } from '@/app/store/providers/tokens-studio/simpleViewActions';
+import { enqueueStudioWrite, newPlaceholder } from '@/app/store/providers/tokens-studio/studioWrites';
 
 jest.mock('@/app/store/providers/tokens-studio/simpleViewActions', () => ({
   addSimpleCollection: jest.fn(),
@@ -43,7 +45,7 @@ const themes = [
   },
 ];
 
-const renderModal = ({ provider = StorageProviderType.TOKENS_STUDIO_OAUTH, active = true, writePending = false } = {}) => {
+const renderModal = ({ provider = StorageProviderType.TOKENS_STUDIO_OAUTH, active = true, collections = [collection] } = {}) => {
   const api = {
     provider, id: 'p1', orgId: 'o1', name: 'Northwind',
   };
@@ -52,15 +54,15 @@ const renderModal = ({ provider = StorageProviderType.TOKENS_STUDIO_OAUTH, activ
     tokenState: {
       tokens: { 'Color-mode/Light': [], 'Color-mode/Dark': [] },
       themes,
-      studioSimpleView: { projectId: 'p1', active, collections: active ? [collection] : [] },
-      studioSimpleWritePending: writePending,
+      studioSimpleView: { projectId: 'p1', active, collections: active ? collections : [] },
     } as any,
   });
-  return render(
+  const result = render(
     <Provider store={mockStore}>
       <ManageThemesModal />
     </Provider>,
   );
+  return Object.assign(result, { mockStore });
 };
 
 describe('ManageThemesModal for a Tokens Studio project in Simple view', () => {
@@ -111,6 +113,29 @@ describe('ManageThemesModal for a Tokens Studio project in Simple view', () => {
     expect(reorderSimpleModes).toHaveBeenCalledWith(collection, ['o-dark', 'o-light']);
   });
 
+  it('keeps a form open, with what was typed, when Studio confirms the collection it is in', async () => {
+    const user = userEvent.setup();
+    const placeholder = newPlaceholder('collection');
+    const density = {
+      id: placeholder, name: 'Density', defaultModeId: undefined, modes: [],
+    };
+    const result = renderModal({ collections: [collection, density] as any });
+
+    await user.click(result.getByTestId('simple-collection-Density-add-mode'));
+    await user.type(result.getByTestId('simple-new-mode-input'), 'Compact');
+
+    await act(async () => {
+      await enqueueStudioWrite({
+        failure: 'x', creates: [placeholder], send: async () => ({}), confirm: () => ({ [placeholder]: 'g-density' }),
+      });
+      result.mockStore.dispatch.tokenState.setStudioSimpleView({
+        projectId: 'p1', active: true, collections: [collection, { ...density, id: 'g-density' }],
+      } as any);
+    });
+
+    expect(result.getByTestId('simple-new-mode-input')).toHaveValue('Compact');
+  });
+
   it('renames a collection from its menu', async () => {
     const user = userEvent.setup();
     const result = renderModal();
@@ -123,17 +148,6 @@ describe('ManageThemesModal for a Tokens Studio project in Simple view', () => {
     await user.click(result.getByTestId('simple-rename-collection-submit'));
 
     expect(renameSimpleCollection).toHaveBeenCalledWith(collection, 'Appearance');
-  });
-
-  it('disables every action while a write and the pull after it run', () => {
-    const result = renderModal({ writePending: true });
-
-    expect(result.getByTestId('button-simple-new-collection')).toBeDisabled();
-    expect(result.getByTestId('simple-collection-Color-mode-add-mode')).toBeDisabled();
-    expect(result.getByTestId('simple-collection-Color-mode-menu')).toBeDisabled();
-    expect(result.getByTestId('simple-mode-Light-down')).toBeDisabled();
-    expect(result.getByTestId('simple-mode-Dark-up')).toBeDisabled();
-    expect(result.getByTestId('simple-mode-Dark-menu')).toBeDisabled();
   });
 });
 
