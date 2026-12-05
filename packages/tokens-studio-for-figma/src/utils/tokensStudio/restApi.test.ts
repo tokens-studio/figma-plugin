@@ -1,5 +1,5 @@
 import {
-  RestApiError, createThemeGroupRest, isNameConflictError, isPlanLimitError, listThemeOptionsRest,
+  RestApiError, RestTimeoutError, createThemeGroupRest, isNameConflictError, isPlanLimitError, listThemeOptionsRest,
 } from './restApi';
 
 const errorResponse = (status: number, error: Record<string, unknown>) => ({
@@ -96,5 +96,36 @@ describe('listThemeOptionsRest', () => {
     global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({}) }) as any;
 
     await expect(listThemeOptionsRest('token', 'https://api.example.com', 'project-1', 'group-1')).resolves.toEqual([]);
+  });
+});
+
+describe('restApi timeout', () => {
+  const originalFetch = global.fetch;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    // A request Studio never answers: it ends only when it is aborted.
+    global.fetch = jest.fn((_: RequestInfo | URL, init?: RequestInit) => new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('The operation was aborted.', 'AbortError')));
+    })) as any;
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+    global.fetch = originalFetch;
+  });
+
+  it('gives up on a request Studio doesn\'t answer within a minute, and says so', async () => {
+    const request = createThemeGroupRest('token', 'https://api.example.com', 'project-1', { name: 'Colors' }).catch((e) => e);
+
+    jest.advanceTimersByTime(59_000);
+    await Promise.resolve();
+    expect(jest.mocked(global.fetch).mock.calls[0][1]?.signal?.aborted).toBe(false);
+
+    jest.advanceTimersByTime(1_000);
+    const error = await request;
+
+    expect(error).toBeInstanceOf(RestTimeoutError);
+    expect(error.message).toBe('Tokens Studio didn\'t answer in time. Check your connection and try again.');
   });
 });
