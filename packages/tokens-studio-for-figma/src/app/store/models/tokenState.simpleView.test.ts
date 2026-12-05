@@ -165,6 +165,37 @@ describe('variable imports and deletes in a Tokens Studio project in Simple view
     ]);
   });
 
+  it('merges a renamed mode once the file syncs with GitHub instead', () => {
+    const store = setup({ simple: true });
+    store.dispatch.tokenState.replaceThemes([studioDark] as any);
+    store.dispatch.uiState.setApiData({ provider: StorageProviderType.GITHUB, id: 'acme/tokens', name: 'GitHub' } as any);
+    const renamed = { ...importedDark, name: 'Night' };
+
+    store.dispatch.tokenState.setThemesFromVariables([renamed] as any);
+
+    expect(store.getState().tokenState.importedThemes.updatedThemes).toEqual([
+      { ...renamed, selectedTokenSets: studioDark.selectedTokenSets },
+    ]);
+  });
+
+  it('forgets the Simple view read when the file switches to local tokens or another project', () => {
+    const local = setup({ simple: true });
+    local.dispatch.uiState.setStorage({ provider: StorageProviderType.LOCAL });
+    expect(local.getState().tokenState.studioSimpleView).toBeNull();
+
+    const otherProject = setup({ simple: true });
+    otherProject.dispatch.uiState.setApiData({
+      provider: StorageProviderType.TOKENS_STUDIO_OAUTH, id: 'p2', orgId: 'o1', name: 'Other',
+    } as any);
+    expect(otherProject.getState().tokenState.studioSimpleView).toBeNull();
+
+    const sameProject = setup({ simple: true });
+    sameProject.dispatch.uiState.setApiData({
+      provider: StorageProviderType.TOKENS_STUDIO_OAUTH, id: 'p1', orgId: 'o1', changeSetId: 'cs2', name: 'Northwind',
+    } as any);
+    expect(sameProject.getState().tokenState.studioSimpleView?.projectId).toBe('p1');
+  });
+
   it('takes refused sets out of the imported tokens', () => {
     const store = setup({ simple: true });
     const token = (parent?: string) => ({
