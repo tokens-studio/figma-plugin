@@ -362,6 +362,8 @@ export function reloadStudioProject(): Promise<void> {
   })()
     .catch((error) => {
       console.error('Failed to reload the Tokens Studio project:', error);
+      // The plugin's copy may no longer match Studio: say so rather than leave it looking current.
+      notifyToUI(`Couldn't reload the project from Tokens Studio: ${describeStudioSyncError(error).message}`, { error: true });
     })
     .finally(() => {
       reloadInFlight = null;
