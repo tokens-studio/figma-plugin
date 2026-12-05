@@ -39,8 +39,13 @@ export type StudioWrite<R = any> = {
   rebase?: StudioRebase<any>;
   /** Sends the write. Throws when Studio refuses it; resolves null when nothing was sent and the user was told why. */
   send: () => Promise<R | null | undefined>;
-  /** Records what Studio assigned. Returns the Studio id of each placeholder the write created. */
+  /**
+   * Returns the Studio id of each placeholder the write created. Runs whatever the plugin shows, since later writes
+   * of the same project need the ids: it must not change the plugin's state.
+   */
   confirm?: (result: R) => Record<string, string> | void;
+  /** Records what Studio assigned in the plugin's state. Skipped once the plugin shows another project or branch. */
+  record?: (result: R) => void;
   /** Placeholders this write creates. */
   creates?: string[];
   /** False once the plugin shows another project or branch, whose state the write never changed. */
@@ -204,9 +209,11 @@ async function run(write: StudioWrite): Promise<boolean> {
   }
   if (result === null || result === undefined) return refused(write, null);
 
+  const current = write.stillCurrent?.() ?? true;
   try {
     const ids = write.confirm?.(result);
     if (ids) Object.entries(ids).forEach(([key, id]) => placeholders.set(key, id));
+    if (current) write.record?.(result);
   } catch (error) {
     console.error('Failed to record what Tokens Studio saved:', error);
   }
@@ -214,7 +221,7 @@ async function run(write: StudioWrite): Promise<boolean> {
   write.creates?.forEach((key) => {
     if (!placeholders.get(key)) placeholders.set(key, null);
   });
-  settleSlice(write, true, write.stillCurrent?.() ?? true);
+  settleSlice(write, true, current);
   if (write.pullWhenIdle) pullRequested = true;
   return true;
 }
