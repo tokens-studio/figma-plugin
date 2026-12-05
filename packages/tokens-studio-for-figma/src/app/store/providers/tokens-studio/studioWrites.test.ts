@@ -151,6 +151,23 @@ describe('studioWrites', () => {
     expect(notifyToUI).not.toHaveBeenCalled();
   });
 
+  it('reports a write that fails while it is shown, and goes on with the next', async () => {
+    const write = () => enqueueStudioWrite({
+      failure: 'Couldn\'t add b',
+      rebase: { slice, change: append('b') },
+      apply: () => { throw new Error('Broken'); },
+      send: async () => ({}),
+    });
+
+    expect(await Promise.resolve().then(write)).toBe(false);
+    expect(hasPendingStudioWrites()).toBe(false);
+    expect(list).toEqual(['a']);
+    expect(notifyToUI).toHaveBeenCalledWith('Couldn\'t add b: Broken', { error: true });
+    await whenStudioWritesIdle();
+    expect(await enqueueStudioWrite({ failure: 'x', rebase: { slice, change: append('c') }, send: async () => ({}) })).toBe(true);
+    expect(list).toEqual(['a', 'c']);
+  });
+
   it('pulls once every write is through, and only then', async () => {
     const pull = jest.fn(async () => {});
     setStudioPull(pull);
