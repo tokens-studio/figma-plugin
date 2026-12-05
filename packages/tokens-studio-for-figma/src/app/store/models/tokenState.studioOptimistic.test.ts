@@ -1,0 +1,281 @@
+import { store } from '@/app/store';
+import { useAuthStore } from '@/app/store/useAuthStore';
+import { StorageProviderType } from '@/constants/StorageProviderType';
+import { TokenTypes } from '@/constants/TokenTypes';
+import { notifyToUI } from '@/plugin/notifiers';
+import { whenStudioWritesIdle } from '../providers/tokens-studio/studioWrites';
+
+// Writes to Tokens Studio show in the plugin at once. Studio answers later; a refusal takes the change back out.
+
+jest.mock('../updateSources', () => jest.fn());
+jest.mock('@/utils/tokensStudio/fetchProjectDataRest', () => ({ fetchProjectDataRest: jest.fn(async () => null) }));
+jest.mock('@/plugin/notifiers', () => ({ notifyToUI: jest.fn() }));
+jest.spyOn(console, 'error').mockImplementation(() => {});
+
+type Sent = { method: string; path: string; body: any };
+type Reply = { status: number; body: unknown };
+let sent: Sent[] = [];
+let replies: Array<(reply: Reply) => void> = [];
+
+const answer = (reply: Reply) => {
+  const next = replies.shift();
+  if (!next) throw new Error('No request is waiting for an answer');
+  next(reply);
+};
+const ok = (body: unknown = { data: {} }) => answer({ status: 200, body });
+const refuse = (detail = 'Something went wrong') => answer({ status: 422, body: { errors: [{ detail }] } });
+
+const flush = () => new Promise((resolve) => { setTimeout(resolve, 0); });
+const until = async (condition: () => boolean) => {
+  for (let i = 0; i < 50 && !condition(); i += 1) {
+    // eslint-disable-next-line no-await-in-loop
+    await flush();
+  }
+};
+const waiting = (count: number) => until(() => replies.length === count);
+const requests = () => sent.map(({ method, path }) => `${method} ${path}`);
+
+const tokens = () => store.getState().tokenState.tokens;
+const sets = () => Object.keys(tokens());
+const color = (name: string, value = '#000') => ({
+  parent: 'global', name, value, type: TokenTypes.COLOR, shouldUpdate: true,
+} as any);
+
+describe('Tokens Studio writes are optimistic', () => {
+  beforeEach(() => {
+    sent = [];
+    replies = [];
+    global.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      sent.push({ method: init?.method ?? 'GET', path: url.pathname, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      const { status, body } = await new Promise<Reply>((resolve) => { replies.push(resolve); });
+      return { ok: status < 400, status, json: async () => body } as Response;
+    }) as any;
+    jest.mocked(notifyToUI).mockReset();
+    useAuthStore.setState({
+      oauthTokens: {
+        accessToken: 'token', refreshToken: 'refresh', tokenType: 'Bearer', expiresAt: Date.now() + 60 * 60 * 1000,
+      },
+    });
+    store.dispatch.uiState.setApiData({
+      provider: StorageProviderType.TOKENS_STUDIO_OAUTH, id: 'p1', orgId: 'o1', branch: 'main', changeSetId: 'cs1', name: 'Northwind',
+    } as any);
+    store.dispatch.tokenState.setStudioSimpleView(null);
+    store.dispatch.tokenState.setTokens({
+      global: [{
+        name: 'existing', value: '#fff', type: TokenTypes.COLOR, $extensions: { id: 't-existing' },
+      }],
+      brand: [],
+    } as any);
+    store.dispatch.tokenState.setTokenSetMetadata({ global: { id: 's-global' }, brand: { id: 's-brand' } });
+    store.dispatch.tokenState.setRemoteData({
+      tokens: tokens(), themes: [], metadata: { tokenSetOrder: ['global', 'brand'] },
+    } as any);
+    store.dispatch.tokenState.replaceThemes([]);
+  });
+
+  afterEach(async () => {
+    for (let i = 0; i < 20 && replies.length; i += 1) {
+      ok();
+      // eslint-disable-next-line no-await-in-loop
+      await flush();
+    }
+    await whenStudioWritesIdle();
+  });
+
+  describe('creating a token', () => {
+    it('keeps the token and takes Studio\'s id for it', async () => {
+      store.dispatch.tokenState.createToken(color('primary'));
+      expect(tokens().global.map((token) => token.name)).toEqual(['existing', 'primary']);
+
+      await waiting(1);
+      expect(sent[0].body.token).toMatchObject({ name: 'primary', token_set_id: 's-global' });
+      ok({ data: { id: 't-primary' } });
+      await whenStudioWritesIdle();
+
+      expect(tokens().global[1].$extensions?.id).toBe('t-primary');
+    });
+
+    it('takes the token back out when Studio refuses it, and says so', async () => {
+      const before = tokens();
+      store.dispatch.tokenState.createToken(color('primary'));
+
+      await waiting(1);
+      refuse('Name is taken');
+      await whenStudioWritesIdle();
+
+      expect(tokens()).toEqual(before);
+      expect(notifyToUI).toHaveBeenCalledWith('Couldn\'t create token "primary": Name is taken', { error: true });
+    });
+
+    it('sends an edit made before Studio confirmed the token as an edit of that token, not a second create', async () => {
+      store.dispatch.tokenState.createToken(color('primary'));
+      store.dispatch.tokenState.editToken(color('primary', '#f00'));
+
+      await waiting(1);
+      ok({ data: { id: 't-primary' } });
+      await waiting(1);
+
+      expect(requests()).toEqual(['POST /api/v1/projects/p1/tokens', 'PATCH /api/v1/projects/p1/tokens/t-primary']);
+      expect(sent[1].body.token).toMatchObject({ value: '#f00' });
+    });
+
+    it('deletes a token deleted before Studio confirmed it', async () => {
+      store.dispatch.tokenState.createToken(color('primary'));
+      store.dispatch.tokenState.deleteToken({ parent: 'global', path: 'primary' });
+
+      await waiting(1);
+      ok({ data: { id: 't-primary' } });
+      await waiting(1);
+
+      expect(requests()).toEqual(['POST /api/v1/projects/p1/tokens', 'DELETE /api/v1/projects/p1/tokens/t-primary']);
+    });
+  });
+
+  describe('duplicating a token', () => {
+    it('takes the copy back out when Studio refuses it', async () => {
+      const before = tokens();
+      store.dispatch.tokenState.duplicateToken({
+        parent: 'global', newName: 'existing-copy', oldName: 'existing', value: '#fff', type: TokenTypes.COLOR, tokenSets: ['global'],
+      } as any);
+      expect(tokens().global.map((token) => token.name)).toEqual(['existing', 'existing-copy']);
+
+      await waiting(1);
+      refuse();
+      await whenStudioWritesIdle();
+
+      expect(tokens()).toEqual(before);
+      expect(notifyToUI).toHaveBeenCalledWith('Couldn\'t create token "existing-copy": Something went wrong', { error: true });
+    });
+  });
+
+  describe('creating a token set', () => {
+    it('takes the set back out when Studio refuses it, and says so', async () => {
+      const before = tokens();
+      store.dispatch.tokenState.addTokenSet('motion');
+      expect(sets()).toEqual(['global', 'brand', 'motion']);
+
+      await waiting(1);
+      refuse('Your plan includes 3 token sets.');
+      await whenStudioWritesIdle();
+
+      expect(tokens()).toEqual(before);
+      expect(store.getState().tokenState.tokenSetMetadata).not.toHaveProperty('motion');
+      expect(notifyToUI).toHaveBeenCalledWith('Couldn\'t create token set "motion": Your plan includes 3 token sets.', { error: true });
+    });
+
+    it('keeps the Studio id of each of two sets created one after the other', async () => {
+      store.dispatch.tokenState.addTokenSet('motion');
+      store.dispatch.tokenState.addTokenSet('sound');
+
+      await waiting(1);
+      ok({ data: { id: 's-motion' } });
+      await waiting(1);
+      ok({ data: { id: 's-sound' } });
+      await whenStudioWritesIdle();
+
+      expect(store.getState().tokenState.tokenSetMetadata).toMatchObject({
+        motion: { id: 's-motion' },
+        sound: { id: 's-sound' },
+      });
+    });
+
+    it('creates a token added to a new set before Studio confirmed the set in that set', async () => {
+      store.dispatch.tokenState.addTokenSet('motion');
+      store.dispatch.tokenState.createToken({ ...color('fast'), parent: 'motion' });
+
+      await waiting(1);
+      ok({ data: { id: 's-motion' } });
+      await waiting(1);
+
+      expect(sent[1].body.token).toMatchObject({ name: 'fast', token_set_id: 's-motion' });
+    });
+
+    it('takes a token in a refused new set out with the set, without sending it', async () => {
+      const before = tokens();
+      store.dispatch.tokenState.addTokenSet('motion');
+      store.dispatch.tokenState.createToken({ ...color('fast'), parent: 'motion' });
+
+      await waiting(1);
+      refuse();
+      await whenStudioWritesIdle();
+
+      expect(requests()).toEqual(['POST /api/v1/projects/p1/token_sets']);
+      expect(tokens()).toEqual(before);
+    });
+  });
+
+  describe('reordering token sets', () => {
+    it('puts the sets back in their order when Studio refuses the new one, and says so', async () => {
+      const before = sets();
+      store.dispatch.tokenState.setTokenSetOrder(['brand', 'global']);
+      expect(sets()).toEqual(['brand', 'global']);
+
+      await waiting(2);
+      ok();
+      refuse('Reorder failed');
+      await whenStudioWritesIdle();
+
+      expect(sets()).toEqual(before);
+      expect(notifyToUI).toHaveBeenCalledWith('Couldn\'t reorder token sets: Reorder failed', { error: true });
+    });
+
+    it('keeps the later order when an earlier reorder is refused while the later one is on its way', async () => {
+      store.dispatch.tokenState.addTokenSet('motion');
+      await waiting(1);
+      ok({ data: { id: 's-motion' } });
+      await whenStudioWritesIdle();
+      sent = [];
+
+      store.dispatch.tokenState.setTokenSetOrder(['motion', 'global', 'brand']);
+      store.dispatch.tokenState.setTokenSetOrder(['brand', 'global', 'motion']);
+
+      await waiting(3);
+      refuse();
+      ok();
+      ok();
+      await waiting(3);
+      ok();
+      ok();
+      ok();
+      await whenStudioWritesIdle();
+
+      expect(sets()).toEqual(['brand', 'global', 'motion']);
+    });
+  });
+
+  describe('creating a theme', () => {
+    beforeEach(() => {
+      store.dispatch.tokenState.setRemoteData({
+        tokens: tokens(), themes: [], metadata: { tokenSetOrder: ['global', 'brand'], themeGroupsData: { Mode: { id: 'g-mode' } }, tokenSetsData: { global: { id: 's-global' } } },
+      } as any);
+    });
+
+    it('shows the theme at once, and sends an edit made before Studio confirmed it under Studio\'s id', async () => {
+      store.dispatch.tokenState.saveTheme({ name: 'Light', group: 'Mode', selectedTokenSets: { global: 'enabled' } } as any);
+      expect(store.getState().tokenState.themes.map((theme) => theme.name)).toEqual(['Light']);
+      const localId = store.getState().tokenState.themes[0].id;
+      store.dispatch.tokenState.saveTheme({
+        id: localId, name: 'Day', group: 'Mode', selectedTokenSets: { global: 'enabled' },
+      } as any);
+
+      await waiting(1);
+      ok({ data: { id: 'o-light' } });
+      await waiting(1);
+
+      expect(requests()).toEqual(['POST /api/v1/projects/p1/theme_options', 'PATCH /api/v1/projects/p1/theme_options/o-light']);
+      expect(sent[1].body.theme_option).toMatchObject({ name: 'Day' });
+    });
+
+    it('takes a refused theme back out', async () => {
+      store.dispatch.tokenState.saveTheme({ name: 'Light', group: 'Mode', selectedTokenSets: { global: 'enabled' } } as any);
+
+      await waiting(1);
+      refuse('Your plan includes 2 themes.');
+      await whenStudioWritesIdle();
+
+      expect(store.getState().tokenState.themes).toEqual([]);
+      expect(notifyToUI).toHaveBeenCalledWith('Couldn\'t create theme "Light": Your plan includes 2 themes.', { error: true });
+    });
+  });
+});
