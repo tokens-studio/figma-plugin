@@ -55,7 +55,11 @@ function runSimpleWrite({
     creates,
     rebase: { slice: simpleViewSlice, change: changeView },
     apply: () => addedSets.forEach((set) => store.dispatch.tokenState.addStudioTokenSet(set)),
-    revert: () => addedSets.forEach((set) => store.dispatch.tokenState.removeStudioTokenSet(set)),
+    revert: () => {
+      if (!addedSets.length) return;
+      addedSets.forEach((set) => store.dispatch.tokenState.removeStudioTokenSet(set));
+      store.dispatch.tokenState.updateDocument({ updateRemote: false, shouldUpdateNodes: false });
+    },
     send: async () => {
       const results: any[] = [];
       for (const step of steps()) {
