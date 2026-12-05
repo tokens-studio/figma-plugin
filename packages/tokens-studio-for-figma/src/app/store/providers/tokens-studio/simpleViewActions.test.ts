@@ -207,5 +207,7 @@ describe('Simple view theme management', () => {
     expect(await addSimpleMode(collection, 'HC')).toBe(false);
     expect(await reorderSimpleModes(collection, ['o-dark', 'o-light'])).toBe(false);
     expect(sent).toEqual([]);
+    // A submit from a dialog opened while the project was still in Simple view gets an answer.
+    expect(notifyToUI).toHaveBeenCalledWith(expect.stringMatching(/^This project no longer uses Simple view in Tokens Studio/), { error: true });
   });
 });
