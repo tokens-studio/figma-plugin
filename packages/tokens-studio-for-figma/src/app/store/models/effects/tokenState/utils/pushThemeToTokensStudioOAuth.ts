@@ -263,6 +263,9 @@ export async function pushThemeToTokensStudioOAuth(
         context: rootState.uiState.api,
         action: createdGroupHasOwnMode ? 'DELETE_THEME_GROUP' : 'DELETE_THEME_GROUP_IF_EMPTY',
         data: { id: createdGroupId },
+        // Undoing the group gets no message of its own, as before Simple view: the failed theme is what the user
+        // is told about. A Simple view group comes with a mode, so it's deleted as a whole, which would otherwise
+        // add a "Deleted theme group" toast.
         notifyOnSuccess: false,
       });
       const { metadata: currentMetadata } = store.getState().tokenState.remoteData || {};
