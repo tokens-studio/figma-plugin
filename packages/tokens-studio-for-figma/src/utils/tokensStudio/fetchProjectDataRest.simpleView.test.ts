@@ -95,14 +95,11 @@ describe('fetchProjectDataRest: Simple view', () => {
     expect(data?.themes).toHaveLength(2);
   });
 
-  it('keeps the pull going as not Simple when the project read fails', async () => {
+  it('fails the pull when the project read fails, rather than show a Simple project as Advanced', async () => {
     mockStudio(base(() => ({
       ok: false, status: 500, statusText: 'Server Error', json: async () => ({}),
     } as Response)));
 
-    const data = await fetchProjectDataRest('token', API, 'p1', 'main');
-
-    expect(data).not.toBeNull();
-    expect(data?.simpleView.active).toBe(false);
+    await expect(fetchProjectDataRest('token', API, 'p1', 'main')).rejects.toThrow(/Failed to fetch project/);
   });
 });
