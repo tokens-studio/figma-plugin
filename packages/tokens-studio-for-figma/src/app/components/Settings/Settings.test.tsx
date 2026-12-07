@@ -18,6 +18,13 @@ describe('Settings Component', () => {
     render(<Settings />);
   });
 
+  it('does not point to the license key in the Subscription tab', () => {
+    const result = render(<Settings />);
+
+    expect(result.queryByText(/Looking for your license key/)).toBeNull();
+    expect(result.queryByRole('button', { name: 'Subscription' })).toBeNull();
+  });
+
   it('show onboarding explainer syncproviders', async () => {
     store.dispatch.uiState.setOnboardingExplainerSyncProviders(true);
 

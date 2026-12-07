@@ -229,7 +229,72 @@ describe('StorageItem', () => {
       expect(result.getByText('active')).toBeInTheDocument();
       expect(result.getByTestId('storage-item-sync-blocked')).toHaveTextContent('planCantSyncConnected');
       expect(result.queryByTestId('button-storage-item-apply')).not.toBeInTheDocument();
-      expect(result.getByRole('button', { name: /Project none/ })).toBeDisabled();
+    });
+
+    describe('project cards', () => {
+      const projects = [
+        { id: 'project-one', name: 'Project one', avatarSeed: 'seedone' },
+        { id: 'project-two', name: 'Project two', avatarSeed: 'seedtwo' },
+      ];
+      const org = { ...freeOrg, projects: { data: projects } };
+      const card = (projectId: string) => ({
+        provider: StorageProviderType.TOKENS_STUDIO_OAUTH,
+        internalId: `tokens-studio-${org.id}`,
+        name: projects.find((p) => p.id === projectId)!.name,
+        orgId: org.id,
+        id: projectId,
+      } as StorageTypeCredentials);
+
+      beforeEach(() => {
+        useAuthStore.setState({
+          organizations: [org],
+          activeOrganization: org,
+          activeOrganizationId: org.id,
+          activeProject: projects[0],
+        });
+      });
+
+      it('shows the project with its org and plan, and no project dropdown', () => {
+        const result = render(<StorageItem item={card('project-two')} onEdit={onEdit} />);
+
+        expect(result.getByText('Project two')).toBeInTheDocument();
+        expect(result.getByText('Org free')).toBeInTheDocument();
+        expect(result.getByText('Free')).toBeInTheDocument();
+        expect(result.queryByRole('button', { name: /Project one/ })).not.toBeInTheDocument();
+        expect(result.queryByText('Select Project')).not.toBeInTheDocument();
+      });
+
+      it('opens the card\'s own project on Apply, not the last active one', async () => {
+        const result = render(<StorageItem item={card('project-two')} onEdit={onEdit} />);
+
+        await act(async () => {
+          await userEvent.click(result.getByTestId('button-storage-item-apply'));
+        });
+
+        expect(mockSetActiveProject).toHaveBeenCalledWith('project-two');
+        expect(mockLoadProjectTokens).toHaveBeenCalledWith('project-two', undefined, 'free');
+      });
+
+      it('is active only for the project this file syncs with', () => {
+        const mockStore = createMockStore({
+          uiState: { storageType: card('project-one'), localApiState: card('project-one'), apiProviders: [] } as any,
+        });
+        const one = render(
+          <Provider store={mockStore}>
+            <StorageItem item={card('project-one')} onEdit={onEdit} />
+          </Provider>,
+        );
+        expect(one.getByText('active')).toBeInTheDocument();
+        one.unmount();
+
+        const two = render(
+          <Provider store={mockStore}>
+            <StorageItem item={card('project-two')} onEdit={onEdit} />
+          </Provider>,
+        );
+        expect(two.queryByText('active')).not.toBeInTheDocument();
+        expect(two.getByTestId('button-storage-item-apply')).toBeInTheDocument();
+      });
     });
   });
 });

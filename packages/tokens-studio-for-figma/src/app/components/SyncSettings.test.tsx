@@ -151,69 +151,140 @@ describe('ConfirmDialog', () => {
   });
 
   describe('Tokens Studio orgs', () => {
-    const makeOrg = (id: string, subscription: Partial<NonNullable<Organization['subscription']>>): Organization => ({
+    const makeOrg = (
+      id: string,
+      subscription: Partial<NonNullable<Organization['subscription']>>,
+      projects: Organization['projects']['data'] = [{ id: `project-${id}`, name: `Project ${id}` }],
+    ): Organization => ({
       id,
       name: `Org ${id}`,
       current_user_seat_type: 'EDITOR',
       subscription: { id: `sub-${id}`, plan: { id: '', name: 'Essential' }, ...subscription },
-      projects: { data: [{ id: `project-${id}`, name: `Project ${id}` }] },
+      projects: { data: projects },
     });
+    const studioRow = (projectId: string) => `storageitem-${StorageProviderType.TOKENS_STUDIO_OAUTH}-${projectId}`;
+
+    const freeOrg = makeOrg('free', { access: ['studio_platform'], plan_type: 'free', plan_status: 'free' });
+    const paidOrg = makeOrg('paid', { access: ['figma_plugin', 'studio_platform'], plan_type: 'regular', plan_status: 'paid' }, [
+      { id: 'project-seeded', name: 'Seeded project', avatarSeed: 'a1b2c3d4e5f6' },
+      { id: 'project-image', name: 'Project with image', imageUrl: 'https://example.com/project.png' },
+    ]);
+    const variablesOrg = makeOrg('variables', { access: ['companion', 'studio_platform'], plan_type: 'variables', plan_status: 'paid' });
+
+    const signIn = (activeOrganization: Organization) => {
+      useAuthStore.setState({
+        isAuthenticated: true,
+        organizations: [freeOrg, paidOrg, variablesOrg],
+        activeOrganization,
+        activeOrganizationId: activeOrganization.id,
+      });
+    };
+
+    const connectedTo = (org: Organization) => {
+      const connected = {
+        provider: StorageProviderType.TOKENS_STUDIO_OAUTH,
+        internalId: `tokens-studio-${org.id}`,
+        name: org.name,
+        orgId: org.id,
+        id: org.projects.data[0].id,
+      };
+      return createMockStore({
+        uiState: { ...defaultStore.uiState, storageType: connected, localApiState: connected } as any,
+      });
+    };
+
+    const renderSettings = (mockStore = createMockStore(defaultStore)) => render(
+      <Provider store={mockStore}>
+        <SyncSettings />
+      </Provider>,
+    );
 
     afterEach(() => {
       act(() => {
-        useAuthStore.setState({ isAuthenticated: false, organizations: [] });
+        useAuthStore.setState({
+          isAuthenticated: false, organizations: [], activeOrganization: null, activeOrganizationId: null,
+        });
       });
     });
 
-    it('lists Free and paid orgs as providers and shows a notice for Variables-plan orgs', () => {
-      useAuthStore.setState({
-        isAuthenticated: true,
-        organizations: [
-          makeOrg('free', { access: ['studio_platform'], plan_type: 'free', plan_status: 'free' }),
-          makeOrg('paid', { access: ['figma_plugin', 'studio_platform'], plan_type: 'regular', plan_status: 'paid' }),
-          makeOrg('variables', { access: ['companion', 'studio_platform'], plan_type: 'variables', plan_status: 'paid' }),
-        ],
-      });
-      const mockStore = createMockStore(defaultStore);
-      const result = render(
-        <Provider store={mockStore}>
-          <SyncSettings />
-        </Provider>,
-      );
+    it('lists only the org activated in Subscription, as one card per project', () => {
+      signIn(paidOrg);
+      const result = renderSettings();
 
-      expect(result.getByTestId(`storageitem-${StorageProviderType.TOKENS_STUDIO_OAUTH}-project-free`)).toBeInTheDocument();
-      expect(result.getByTestId(`storageitem-${StorageProviderType.TOKENS_STUDIO_OAUTH}-project-paid`)).toBeInTheDocument();
-      expect(result.queryByTestId(`storageitem-${StorageProviderType.TOKENS_STUDIO_OAUTH}-project-variables`)).not.toBeInTheDocument();
+      expect(result.getByTestId(studioRow('project-seeded'))).toHaveTextContent('Seeded project');
+      expect(result.getByTestId(studioRow('project-image'))).toHaveTextContent('Project with image');
+      expect(result.queryByTestId(studioRow('project-free'))).not.toBeInTheDocument();
+      expect(result.queryByTestId(studioRow('project-variables'))).not.toBeInTheDocument();
+      expect(result.queryByTestId('studio-plan-notice-variables')).not.toBeInTheDocument();
+    });
+
+    it('leads each project card with the project\'s image or the avatar Studio generates for it', () => {
+      signIn(paidOrg);
+      const result = renderSettings();
+
+      const seeded = result.getByTestId(studioRow('project-seeded'));
+      expect(seeded.querySelector('[data-testid="generated-avatar"]')).toHaveAttribute('data-seed', 'a1b2c3d4e5f6');
+      const withImage = result.getByTestId(studioRow('project-image'));
+      expect(withImage.querySelector('img')).toHaveAttribute('src', 'https://example.com/project.png');
+    });
+
+    it('keeps showing the org this file is connected to when Subscription has another one active', () => {
+      signIn(paidOrg);
+      const result = renderSettings(connectedTo(freeOrg));
+
+      const connectedRow = result.getByTestId(studioRow('project-free'));
+      expect(connectedRow).toHaveTextContent('active');
+      expect(result.getByTestId(studioRow('project-seeded'))).not.toHaveTextContent('active');
+      expect(result.getByTestId(studioRow('project-image'))).toBeInTheDocument();
+      expect(result.queryByTestId('studio-plan-notice-variables')).not.toBeInTheDocument();
+    });
+
+    it('marks only the card of the project this file syncs with as active', () => {
+      signIn(paidOrg);
+      const result = renderSettings(connectedTo(paidOrg));
+
+      expect(result.getByTestId(studioRow('project-seeded'))).toHaveTextContent('active');
+      expect(result.getByTestId(studioRow('project-image'))).not.toHaveTextContent('active');
+    });
+
+    it('lists no Studio orgs when signed out', () => {
+      useAuthStore.setState({
+        isAuthenticated: false, organizations: [paidOrg], activeOrganization: paidOrg, activeOrganizationId: 'paid',
+      });
+      const result = renderSettings();
+
+      expect(result.queryByTestId(studioRow('project-seeded'))).not.toBeInTheDocument();
+    });
+
+    it('shows a notice instead of projects when the activated org is on the Variables plan', () => {
+      signIn(variablesOrg);
+      const result = renderSettings();
 
       const notice = result.getByTestId('studio-plan-notice-variables');
       expect(notice).toHaveTextContent('Org variables');
       expect(notice).toHaveTextContent('variablesPlanCantSync');
       expect(notice.querySelector('button')).toBeNull();
+      expect(result.queryByTestId(studioRow('project-variables'))).not.toBeInTheDocument();
     });
 
     it('keeps the active row for a file already connected to a Variables-plan org', () => {
-      const variablesOrg = makeOrg('variables', { access: ['companion', 'studio_platform'], plan_type: 'variables', plan_status: 'paid' });
-      useAuthStore.setState({ isAuthenticated: true, organizations: [variablesOrg] });
-      const connected = {
-        provider: StorageProviderType.TOKENS_STUDIO_OAUTH,
-        internalId: 'tokens-studio-variables',
-        name: 'Org variables',
-        orgId: 'variables',
-        id: 'project-variables',
-      };
-      const mockStore = createMockStore({
-        uiState: { ...defaultStore.uiState, storageType: connected, localApiState: connected } as any,
-      });
-      const result = render(
-        <Provider store={mockStore}>
-          <SyncSettings />
-        </Provider>,
-      );
+      signIn(paidOrg);
+      const result = renderSettings(connectedTo(variablesOrg));
 
       expect(result.queryByTestId('studio-plan-notice-variables')).not.toBeInTheDocument();
-      const row = result.getByTestId(`storageitem-${StorageProviderType.TOKENS_STUDIO_OAUTH}-project-variables`);
+      const row = result.getByTestId(studioRow('project-variables'));
       expect(row).toHaveTextContent('active');
       expect(row).toHaveTextContent('planCantSyncConnected');
+    });
+
+    it('keeps one row for an org whose projects are not loaded, so Apply can load them', () => {
+      const unloaded = makeOrg('unloaded', { access: ['studio_platform'], plan_type: 'free', plan_status: 'free' }, []);
+      useAuthStore.setState({
+        isAuthenticated: true, organizations: [unloaded], activeOrganization: unloaded, activeOrganizationId: 'unloaded',
+      });
+      const result = renderSettings();
+
+      expect(result.getByTestId(studioRow(''))).toHaveTextContent('Org unloaded');
     });
   });
 });
