@@ -27,14 +27,13 @@ const initialAuthState = useAuthStore.getState();
 type Setup = {
   lastOpened: number
   launchScreenPending?: boolean
-  acceptedStudioConsent?: boolean
 };
 
 // Startup steps are stubbed, so lastOpened and the saved settings come straight from the store.
-const renderApp = ({ lastOpened, launchScreenPending = false, acceptedStudioConsent = false }: Setup) => {
+const renderApp = ({ lastOpened, launchScreenPending = false }: Setup) => {
   const store = createMockStore({
     uiState: { lastOpened },
-    settings: { launchScreenPending, acceptedStudioConsent },
+    settings: { launchScreenPending },
   });
   const result = render(
     <Provider store={store}>
@@ -98,7 +97,7 @@ describe('AppContainer launch screen', () => {
     expect(await result.findByText('welcome')).not.toBeNull();
   });
 
-  it('is cleared by a completed login, which then asks for consent', async () => {
+  it('is cleared by a completed login, which goes straight into the plugin', async () => {
     const loginWithOAuth = jest.fn(async () => {
       useAuthStore.setState({ isAuthenticated: true });
     });
@@ -115,45 +114,17 @@ describe('AppContainer launch screen', () => {
     await waitFor(() => {
       expect(result.store.getState().settings.launchScreenPending).toBe(false);
     });
-    expect(result.queryByTestId('consent-agree')).not.toBeNull();
+    // Users accept the Terms when they create their Studio account, so nothing else is asked.
+    expect(result.queryByRole('dialog')).toBeNull();
   });
 
-  it('does not ask signed-in users who already consented', async () => {
+  it('is skipped for users already signed in on a first launch, who get the onboarding flow', async () => {
     useAuthStore.setState({ isAuthenticated: true });
-    const result = renderApp({ lastOpened: Date.now(), acceptedStudioConsent: true });
+    const result = renderApp({ lastOpened: 0 });
     await waitForStartup(result);
 
     expect(result.queryByTestId('launch-screen')).toBeNull();
-    expect(result.queryByTestId('consent-agree')).toBeNull();
-  });
-
-  it('saves consent when the user agrees', async () => {
-    useAuthStore.setState({ isAuthenticated: true });
-    const result = renderApp({ lastOpened: Date.now() });
-    await waitForStartup(result);
-
-    fireEvent.click(result.getByTestId('consent-terms'));
-    fireEvent.click(result.getByTestId('consent-agree'));
-
-    expect(result.store.getState().settings.acceptedStudioConsent).toBe(true);
-    expect(result.queryByTestId('consent-agree')).toBeNull();
-  });
-
-  it('signs out and returns to the launch screen when consent is declined', async () => {
-    const logout = jest.fn(async () => {
-      useAuthStore.setState({ isAuthenticated: false });
-    });
-    useAuthStore.setState({ isAuthenticated: true, logout });
-    const result = renderApp({ lastOpened: Date.now() });
-    await waitForStartup(result);
-
-    await act(async () => {
-      fireEvent.click(result.getByText('cancel'));
-    });
-
-    expect(logout).toHaveBeenCalledTimes(1);
-    expect(result.queryByTestId('launch-screen')).not.toBeNull();
-    expect(result.store.getState().settings.launchScreenPending).toBe(true);
-    expect(result.store.getState().settings.acceptedStudioConsent).toBe(false);
+    expect(result.store.getState().settings.launchScreenPending).toBe(false);
+    expect(await result.findByText('welcome')).not.toBeNull();
   });
 });

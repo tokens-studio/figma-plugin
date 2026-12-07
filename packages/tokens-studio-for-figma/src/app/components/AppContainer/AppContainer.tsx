@@ -7,7 +7,6 @@ import LegacyLicenseSignInNotice from '../LegacyLicenseSignInNotice';
 import App from '../App';
 import FigmaLoading from '../FigmaLoading';
 import LaunchScreen from '../LaunchScreen/LaunchScreen';
-import ConsentDialog from '../LaunchScreen/ConsentDialog';
 import { OAuthDeviceCodeModal } from '../Login/OAuthDeviceCodeModal';
 import { useAuthStore } from '@/app/store/useAuthStore';
 import { TOKENS_STUDIO_APP_URL } from '@/constants/TokensStudio';
@@ -55,7 +54,6 @@ export const AppContainer = (params: Props) => {
   const dispatch = useDispatch<Dispatch>();
   const startupProcess = useStartupProcess(params);
   const [showLoadingScreen, setShowLoadingScreen] = useState(true);
-  const hasConsented = useSelector((state: RootState) => state.settings.acceptedStudioConsent);
   const launchScreenPending = useSelector((state: RootState) => state.settings.launchScreenPending);
   // 0 only on the first-ever launch; anyone who opened the plugin before never sees the launch screen.
   const isFirstLaunch = useSelector(getLastopened) === 0;
@@ -68,12 +66,11 @@ export const AppContainer = (params: Props) => {
   }, []);
 
   const {
-    loginWithOAuth, logout, isAuthenticated, isLoading: isLoggingIn, error: loginError,
+    loginWithOAuth, isAuthenticated, isLoading: isLoggingIn, error: loginError,
   } = useAuthStore();
 
   // New users keep seeing the launch screen until they log in or continue without an account.
   const showLaunchScreen = !isAuthenticated && !launchScreenDismissed && (isFirstLaunch || !!launchScreenPending);
-  const showConsentDialog = isAuthenticated && !hasConsented && !showLoadingScreen;
 
   // On the first launch, save that the launch screen is pending so it comes back if the plugin is closed.
   useEffect(() => {
@@ -100,18 +97,6 @@ export const AppContainer = (params: Props) => {
   useEffect(() => {
     if (isAuthenticated && launchScreenPending) dispatch.settings.setLaunchScreenPending(false);
   }, [dispatch, isAuthenticated, launchScreenPending]);
-
-  // Signed-in users must accept the terms once.
-  const handleConsentAgree = useCallback(() => {
-    dispatch.settings.setAcceptedStudioConsent(true);
-  }, [dispatch]);
-
-  // The terms are required, so declining signs the user out and returns to the launch screen.
-  const handleConsentDecline = useCallback(() => {
-    logout();
-    setLaunchScreenDismissed(false);
-    dispatch.settings.setLaunchScreenPending(true);
-  }, [dispatch, logout]);
 
   const handleCancelLoadingScreen = useCallback(() => {
     startupProcess.cancelToken.cancel();
@@ -175,11 +160,6 @@ export const AppContainer = (params: Props) => {
           </>
         ) : <App />}
       </FigmaLoading>
-      <ConsentDialog
-        isOpen={showConsentDialog}
-        onAgree={handleConsentAgree}
-        onCancel={handleConsentDecline}
-      />
       <Initiator />
       <ConfirmDialog />
       <ImportedTokensDialog />
@@ -188,8 +168,8 @@ export const AppContainer = (params: Props) => {
         !showLoadingScreen && <PullDialog />
       }
       <WindowResizer />
-      {/* On a first launch, wait until the launch screen and consent dialog are gone. */}
-      {!showLaunchScreen && !showConsentDialog && <OnboardingFlow />}
+      {/* On a first launch, wait until the launch screen is gone. */}
+      {!showLaunchScreen && <OnboardingFlow />}
       <SecondScreenSync />
       <AuthModal />
       <BitbucketMigrationDialog />

@@ -711,7 +711,6 @@ describe('Initiator', () => {
       seenGenericVersionedHeaderMigrationDialog: false,
       seenTermsUpdate2026: false,
       seenTermsUpdate2026Subprocessors: false,
-      acceptedStudioConsent: false,
       launchScreenPending: false,
       bitbucketSecurityNoticeViews2026: 0,
     });

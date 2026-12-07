@@ -77,7 +77,6 @@ export type UiSettingsFromPluginMessage = {
     seenGenericVersionedHeaderMigrationDialog?: boolean;
     seenTermsUpdate2026?: boolean;
     seenTermsUpdate2026Subprocessors?: boolean;
-    acceptedStudioConsent?: boolean;
     launchScreenPending?: boolean;
     bitbucketSecurityNoticeViews2026?: number;
   };

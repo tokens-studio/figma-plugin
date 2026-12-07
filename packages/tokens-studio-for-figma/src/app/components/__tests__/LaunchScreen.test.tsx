@@ -1,7 +1,6 @@
 import React from 'react';
 import { fireEvent, render } from '@testing-library/react';
 import LaunchScreen from '../LaunchScreen/LaunchScreen';
-import ConsentDialog from '../LaunchScreen/ConsentDialog';
 import { TOKENS_STUDIO_APP_URL } from '@/constants/TokensStudio';
 
 describe('LaunchScreen', () => {
@@ -46,38 +45,5 @@ describe('LaunchScreen', () => {
     expect(getByText('joinSlackShort').closest('a')?.getAttribute('href')).toBe('https://tokens.studio/slack');
     expect(getByText('docs').closest('a')?.getAttribute('target')).toBe('_blank');
     expect(getByText('reportIssue').closest('a')?.getAttribute('href')).toBe('https://github.com/tokens-studio/figma-plugin/issues');
-  });
-});
-
-describe('ConsentDialog', () => {
-  it('keeps Agree disabled until the terms are accepted', () => {
-    const onAgree = jest.fn();
-    const { getByTestId } = render(<ConsentDialog isOpen onAgree={onAgree} />);
-
-    expect(getByTestId('consent-agree')).toHaveProperty('disabled', true);
-    fireEvent.click(getByTestId('consent-terms'));
-    expect(getByTestId('consent-agree')).toHaveProperty('disabled', false);
-
-    fireEvent.click(getByTestId('consent-agree'));
-    expect(onAgree).toHaveBeenCalledTimes(1);
-  });
-
-  it('calls onCancel from the Cancel button', () => {
-    const onCancel = jest.fn();
-    const { getByText } = render(<ConsentDialog isOpen onCancel={onCancel} />);
-
-    fireEvent.click(getByText('cancel'));
-    expect(onCancel).toHaveBeenCalledTimes(1);
-  });
-
-  it('clears the checkboxes when it opens again', () => {
-    const { getByTestId, rerender } = render(<ConsentDialog isOpen />);
-
-    fireEvent.click(getByTestId('consent-terms'));
-    expect(getByTestId('consent-agree')).toHaveProperty('disabled', false);
-
-    rerender(<ConsentDialog isOpen={false} />);
-    rerender(<ConsentDialog isOpen />);
-    expect(getByTestId('consent-agree')).toHaveProperty('disabled', true);
   });
 });

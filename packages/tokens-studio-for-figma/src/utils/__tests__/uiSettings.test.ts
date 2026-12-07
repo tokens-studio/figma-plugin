@@ -65,7 +65,6 @@ describe('uiSettings', () => {
       seenGenericVersionedHeaderMigrationDialog: undefined,
       seenTermsUpdate2026: undefined,
       seenTermsUpdate2026Subprocessors: undefined,
-      acceptedStudioConsent: undefined,
       launchScreenPending: undefined,
     }));
   });
@@ -113,7 +112,6 @@ describe('uiSettings', () => {
       seenGenericVersionedHeaderMigrationDialog: false,
       seenTermsUpdate2026: false,
       seenTermsUpdate2026Subprocessors: false,
-      acceptedStudioConsent: false,
       launchScreenPending: false,
       bitbucketSecurityNoticeViews2026: 0,
     });
@@ -187,7 +185,6 @@ describe('uiSettings', () => {
       seenGenericVersionedHeaderMigrationDialog: false,
       seenTermsUpdate2026: false,
       seenTermsUpdate2026Subprocessors: false,
-      acceptedStudioConsent: false,
       launchScreenPending: false,
       bitbucketSecurityNoticeViews2026: 0,
     });

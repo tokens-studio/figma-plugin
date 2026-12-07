@@ -25,9 +25,5 @@
   "continueWithoutAccount": "बिना खाते के जारी रखें",
   "joinSlackShort": "Slack से जुड़ें",
   "docs": "दस्तावेज़",
-  "reportIssue": "समस्या की रिपोर्ट करें",
-  "termsAndConditions": "नियम और शर्तें",
-  "consentDescription": "Figma के लिए Tokens Studio प्लगइन का उपयोग जारी रखने के लिए सेवा की शर्तें स्वीकार करें। आप अपनी सहमति कभी भी वापस ले सकते हैं।",
-  "termsOfService": "सेवा की शर्तें",
-  "agreeAndContinue": "सहमत हों और जारी रखें"
+  "reportIssue": "समस्या की रिपोर्ट करें"
 }

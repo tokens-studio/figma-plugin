@@ -61,7 +61,6 @@ export interface SettingsState {
   seenGenericVersionedHeaderMigrationDialog?: boolean;
   seenTermsUpdate2026?: boolean;
   seenTermsUpdate2026Subprocessors?: boolean;
-  acceptedStudioConsent?: boolean;
   launchScreenPending?: boolean;
   bitbucketSecurityNoticeViews2026?: number;
 }
@@ -83,7 +82,6 @@ export const settings = createModel<RootModel>()({
     seenGenericVersionedHeaderMigrationDialog: false,
     seenTermsUpdate2026: false,
     seenTermsUpdate2026Subprocessors: false,
-    acceptedStudioConsent: false,
     launchScreenPending: false,
     bitbucketSecurityNoticeViews2026: 0,
     language: 'en',
@@ -265,12 +263,6 @@ export const settings = createModel<RootModel>()({
         seenTermsUpdate2026Subprocessors: payload,
       };
     },
-    setAcceptedStudioConsent(state, payload: boolean) {
-      return {
-        ...state,
-        acceptedStudioConsent: payload,
-      };
-    },
     setLaunchScreenPending(state, payload: boolean) {
       return {
         ...state,
@@ -358,9 +350,6 @@ export const settings = createModel<RootModel>()({
       setUI(rootState.settings);
     },
     setSeenTermsUpdate2026Subprocessors: (payload: boolean, rootState) => {
-      setUI(rootState.settings);
-    },
-    setAcceptedStudioConsent: (payload: boolean, rootState) => {
       setUI(rootState.settings);
     },
     setLaunchScreenPending: (payload: boolean, rootState) => {

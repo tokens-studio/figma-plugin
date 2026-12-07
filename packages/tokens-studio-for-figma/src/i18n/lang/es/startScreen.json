@@ -25,9 +25,5 @@
   "continueWithoutAccount": "Continuar sin cuenta",
   "joinSlackShort": "Únete a Slack",
   "docs": "Documentación",
-  "reportIssue": "Informar de un problema",
-  "termsAndConditions": "Términos y condiciones",
-  "consentDescription": "Acepta los Términos del servicio para seguir usando el plugin Tokens Studio para Figma. Puedes revocar tu consentimiento en cualquier momento.",
-  "termsOfService": "Términos del servicio",
-  "agreeAndContinue": "Aceptar y continuar"
+  "reportIssue": "Informar de un problema"
 }
