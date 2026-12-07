@@ -19,5 +19,11 @@
   "loadFromProvider": "सिंक प्रदाता से लोड करें",
   "selectProvider": "एक प्रदाता चुनें",
   "chooseProvider": "एक प्रदाता चुनें...",
-  "loadingTokens": "सिंक प्रदाता से टोकन लोड हो रहा है..."
+  "loadingTokens": "सिंक प्रदाता से टोकन लोड हो रहा है...",
+  "createAccount": "खाता बनाएँ",
+  "logIn": "लॉग इन करें",
+  "continueWithoutAccount": "बिना खाते के जारी रखें",
+  "joinSlackShort": "Slack से जुड़ें",
+  "docs": "दस्तावेज़",
+  "reportIssue": "समस्या की रिपोर्ट करें"
 }
