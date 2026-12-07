@@ -1,5 +1,13 @@
 # Figma bridge — agent guide
 
+> **Replaced by design-bridge. Don't use this tool.**
+> It patches and re-signs a copy of Figma.app to keep `--remote-debugging-port`.
+> Figma 126.9 and newer strip that switch and validate the `app.asar` hash, so
+> this no longer works, and patching or re-signing Figma.app is not allowed.
+> To run and test the plugin in Figma, follow
+> [`.claude/skills/design-bridge/SKILL.md`](../../../.claude/skills/design-bridge/SKILL.md).
+> This folder stays only until its removal is decided.
+
 Copy-paste recipes for driving Figma from bash over the CDP bridge. This is the
 practical companion to the [best practices](./BEST-PRACTICES.md); for how the
 bridge works internally see the [README](../README.md).
