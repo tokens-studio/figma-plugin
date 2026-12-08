@@ -29,9 +29,15 @@ export type TokenChangeLog = {
   seen: Record<string, number>;
 };
 
+export type TokenEditor = TokenChangeAuthor & {
+  // Tokens this person changed in the last 30 days, and when they last changed one. Absent when they did not.
+  total?: number;
+  lastAt?: number;
+};
+
 export type TokenChangesSinceSeen = {
   me: TokenChangeAuthor | null;
   entries: TokenChangeEntry[];
-  // Everyone who changed tokens in this file in the last 30 days, including the current user.
-  editors: TokenChangeAuthor[];
+  // Everyone who changed tokens in this file in the last 30 days, including the current user, most recent first.
+  editors: TokenEditor[];
 };

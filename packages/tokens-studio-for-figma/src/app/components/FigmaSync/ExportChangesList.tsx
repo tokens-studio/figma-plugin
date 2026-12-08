@@ -10,9 +10,6 @@ import { TokenChangeRow } from './TokenChangeRow';
 const MAX_ROWS = 50;
 
 const Wrapper = styled('div', {
-  border: '1px solid $borderMuted',
-  borderRadius: '$medium',
-  padding: '$3 $4',
   marginBottom: '$4',
 });
 
@@ -56,7 +53,7 @@ export function ExportChangesList() {
         {t('changes.summary', {
           count: changes.length,
           since,
-          defaultValue: `${changes.length} ${changes.length === 1 ? 'change' : 'changes'} since the last export (${since})`,
+          defaultValue: `${changes.length} ${changes.length === 1 ? 'change' : 'changes'} since the last export · ${since}`,
         })}
         {settingsChanged && ` · ${t('changes.settings', { defaultValue: 'export settings or themes changed' })}`}
       </Summary>

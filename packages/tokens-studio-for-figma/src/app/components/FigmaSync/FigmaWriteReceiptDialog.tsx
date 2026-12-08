@@ -7,6 +7,7 @@ import { useFigmaWriteStore } from '@/app/store/useFigmaWriteStore';
 import { useFigmaWriteReceipt } from '@/app/hooks/useFigmaWriteReceipt';
 import type { FigmaWriteItem, FigmaWriteUndoResult } from '@/types/FigmaWriteReceipt';
 import { StudioDoor } from '../StudioDoor';
+import { solidButtonCss } from './designStyles';
 
 const Line = styled('div', {
   display: 'flex',
@@ -27,6 +28,32 @@ const Names = styled('span', {
   fontSize: '$xsmall',
   color: '$fgMuted',
   wordBreak: 'break-word',
+});
+
+const CheckCircle = styled('div', {
+  width: '32px',
+  height: '32px',
+  borderRadius: '50%',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  backgroundColor: '$successBg',
+  color: '$successFg',
+});
+
+const SyncState = styled('div', {
+  display: 'flex',
+  alignItems: 'center',
+  gap: '$2',
+  fontSize: '$small',
+  color: '$fgMuted',
+});
+
+const SyncDot = styled('span', {
+  width: '8px',
+  height: '8px',
+  borderRadius: '50%',
+  backgroundColor: '$successFg',
 });
 
 const Muted = styled('div', {
@@ -93,7 +120,7 @@ export function FigmaWriteReceiptDialog() {
             <Muted>{`${t('receipt.failed', { defaultValue: 'Could not restore' })}: ${undoResult.failed.slice(0, 6).join(', ')}`}</Muted>
           )}
           <Stack direction="row" justify="end">
-            <Button variant="primary" onClick={close}>{t('receipt.done', { defaultValue: 'Done' })}</Button>
+            <Button variant="primary" onClick={close} css={solidButtonCss}>{t('receipt.done', { defaultValue: 'Done' })}</Button>
           </Stack>
         </Stack>
       </Modal>
@@ -104,6 +131,11 @@ export function FigmaWriteReceiptDialog() {
   const { receipt } = lastWrite;
   const nothing = receipt.created.length + receipt.updated.length + receipt.removed.length === 0;
   const time = new Date(receipt.finishedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const collections = Array.from(new Set([...receipt.created, ...receipt.updated, ...receipt.removed]
+    .map((item) => item.collection).filter((name): name is string => Boolean(name))));
+  const where = collections.length === 0
+    ? ''
+    : `${collections.length === 1 ? 'Collection' : 'Collections'} ${collections.slice(0, 2).map((c) => `"${c}"`).join(', ')}${collections.length > 2 ? ` +${collections.length - 2}` : ''}, `;
 
   return (
     <Modal
@@ -113,23 +145,32 @@ export function FigmaWriteReceiptDialog() {
       title={t('receipt.title', { defaultValue: 'Export to Figma' })}
       showClose
       footer={(
-        <Stack direction="row" gap={3} justify="end">
-          {receipt.canUndo && !nothing && (
-            <Button variant="secondary" onClick={handleUndo} loading={undoing} data-testid="figma-write-undo">
-              {t('receipt.undo', { defaultValue: 'Undo' })}
-            </Button>
-          )}
-          <Button variant="primary" onClick={close}>{t('receipt.done', { defaultValue: 'Done' })}</Button>
+        <Stack direction="row" gap={3} justify="between" align="center">
+          <SyncState>
+            <SyncDot />
+            {t('receipt.inSync', { defaultValue: 'In sync' })}
+          </SyncState>
+          <Stack direction="row" gap={3}>
+            {receipt.canUndo && !nothing && (
+              <Button variant="invisible" onClick={handleUndo} loading={undoing} data-testid="figma-write-undo">
+                {t('receipt.undo', { defaultValue: 'Undo' })}
+              </Button>
+            )}
+            <Button variant="primary" onClick={close} css={solidButtonCss}>{t('receipt.done', { defaultValue: 'Done' })}</Button>
+          </Stack>
         </Stack>
       )}
     >
       <Stack direction="column" gap={3} data-testid="figma-write-receipt">
+        <CheckCircle aria-hidden>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3.5 8.3L6.5 11.2L12.5 4.8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </CheckCircle>
         <Heading size="medium">
           {nothing
             ? t('receipt.nothing', { defaultValue: 'Figma was already up to date.' })
             : t('receipt.upToDate', { defaultValue: 'Figma is up to date.' })}
         </Heading>
-        <Muted>{t('receipt.when', { time, defaultValue: `Today ${time}` })}</Muted>
+        <Muted>{t('receipt.when', { where, time, defaultValue: `${where}today ${time}` })}</Muted>
         <div>
           <ReceiptLine label={t('receipt.created', { defaultValue: 'created' })} items={receipt.created} />
           <ReceiptLine label={t('receipt.updated', { defaultValue: 'updated' })} items={receipt.updated} />

@@ -37,6 +37,7 @@ describe('tokenChangeLog', () => {
     expect(forBen.entries).toHaveLength(1);
     expect(forBen.entries[0].by.name).toBe('Ana');
     expect(forBen.editors.map((e) => e.id).sort()).toEqual(['ana', 'ben']);
+    expect(forBen.editors.find((e) => e.id === 'ana')).toMatchObject({ total: 1, lastAt: 100 });
     expect(changesSinceSeen(log, ana, 200).entries).toHaveLength(0);
   });
 

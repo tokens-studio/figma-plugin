@@ -16,6 +16,7 @@ import { useIsProUser } from '@/app/hooks/useIsProUser';
 import useTokens from '@/app/store/useTokens';
 import ImportVariablesDialog from '../ImportVariablesDialog';
 import { StudioDoor } from '../StudioDoor';
+import { fullWidthCss, solidButtonCss } from './designStyles';
 
 const Eyebrow = styled('div', {
   fontSize: '$xsmall',
@@ -38,15 +39,14 @@ const Muted = styled('span', { color: '$fgMuted' });
 
 const Swatches = styled('div', {
   display: 'flex',
-  gap: '$1',
+  gap: '6px',
   width: '100%',
 });
 
 const Swatch = styled('div', {
   flex: 1,
-  height: '20px',
-  borderRadius: '$small',
-  border: '1px solid $borderMuted',
+  height: '24px',
+  borderRadius: '4px',
 });
 
 export const FOUND_COLORS_SET = 'found-in-file';
@@ -134,7 +134,7 @@ export function FileFirstScan({ onStartEmpty, onScanned }: { onStartEmpty: () =>
   return (
     <Stack direction="column" gap={4} css={{ width: '100%' }} data-testid="file-first-scan">
       <Eyebrow>{t('fileFirst.eyebrow', { defaultValue: 'This file' })}</Eyebrow>
-      <Heading size="large">{t('fileFirst.heading', { defaultValue: 'There is a system in here already.' })}</Heading>
+      <Heading size="medium">{t('fileFirst.heading', { defaultValue: 'There is a system in here already.' })}</Heading>
       <Muted>{t('fileFirst.readOnly', { defaultValue: 'We read the file. Nothing is changed.' })}</Muted>
       <div style={{ width: '100%' }}>
         {scan.variables > 0 && (
@@ -162,10 +162,10 @@ export function FileFirstScan({ onStartEmpty, onScanned }: { onStartEmpty: () =>
         </Swatches>
       )}
       <Stack direction="column" gap={2} css={{ width: '100%' }}>
-        <Button variant="primary" onClick={turnIntoTokens} data-testid="button-turn-into-tokens">
+        <Button variant="primary" onClick={turnIntoTokens} data-testid="button-turn-into-tokens" css={{ ...solidButtonCss, ...fullWidthCss }}>
           {t('fileFirst.turnIntoTokens', { defaultValue: 'Turn this into tokens' })}
         </Button>
-        <Button variant="secondary" onClick={onStartEmpty}>
+        <Button variant="invisible" onClick={onStartEmpty} css={fullWidthCss}>
           {t('fileFirst.startEmpty', { defaultValue: 'Start with an empty set' })}
         </Button>
       </Stack>

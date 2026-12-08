@@ -1,6 +1,6 @@
 import { TokenChangeLogProperty } from '@/figmaStorage/TokenChangeLogProperty';
 import type {
-  TokenChangeAuthor, TokenChangeLog, TokenChangesSinceSeen, TokenFingerprints,
+  TokenChangeAuthor, TokenChangeLog, TokenChangesSinceSeen, TokenEditor, TokenFingerprints,
 } from '@/types/TokenChangeLog';
 import { diffFingerprints, mergeTokenChanges } from '@/utils/tokenFingerprint';
 
@@ -70,11 +70,16 @@ export function changesSinceSeen(log: TokenChangeLog | null, me: TokenChangeAuth
   const entries = seenAt === undefined
     ? []
     : log.entries.filter((entry) => entry.at > seenAt && entry.by.id !== me.id);
-  const editors = new Map<string, TokenChangeAuthor>([[me.id, me]]);
+  const editors = new Map<string, TokenEditor>([[me.id, { ...me }]]);
   log.entries.forEach((entry) => {
-    if (now - entry.at < EDITOR_WINDOW_MS) editors.set(entry.by.id, entry.by);
+    if (now - entry.at >= EDITOR_WINDOW_MS) return;
+    const editor = editors.get(entry.by.id) ?? { ...entry.by };
+    editor.total = (editor.total ?? 0) + entry.total;
+    editor.lastAt = Math.max(editor.lastAt ?? 0, entry.at);
+    editors.set(entry.by.id, editor);
   });
-  return { me, entries, editors: Array.from(editors.values()) };
+  const sorted = Array.from(editors.values()).sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0));
+  return { me, entries, editors: sorted };
 }
 
 export async function recordTokenChanges(fingerprints: TokenFingerprints) {

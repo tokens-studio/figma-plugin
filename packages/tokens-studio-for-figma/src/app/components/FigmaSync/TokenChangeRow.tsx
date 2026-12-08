@@ -5,18 +5,18 @@ import type { TokenChange } from '@/types/TokenChangeLog';
 const Row = styled('div', {
   display: 'flex',
   alignItems: 'flex-start',
-  gap: '$3',
-  padding: '$2 0',
+  gap: '10px',
+  padding: '8px 0',
   borderBottom: '1px solid $borderMuted',
   fontSize: '$small',
   '&:last-child': { borderBottom: 'none' },
 });
 
 const Mark = styled('span', {
-  width: '18px',
-  height: '18px',
+  width: '20px',
+  height: '20px',
   flexShrink: 0,
-  borderRadius: '$small',
+  borderRadius: '4px',
   display: 'inline-flex',
   alignItems: 'center',
   justifyContent: 'center',
@@ -46,7 +46,9 @@ const Detail = styled('div', {
 
 const MARKS = { added: '+', changed: '~', removed: '−' } as const;
 
-function Swatch({ value }: { value?: string }) {
+function Swatch({ value: raw }: { value?: string }) {
+  // A value can carry a note after " · ", such as the person who changed it.
+  const value = raw?.split(' · ')[0];
   if (!value || !/^(#|rgb|hsl)/i.test(value)) return null;
   return (
     <span

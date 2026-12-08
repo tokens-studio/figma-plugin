@@ -15,10 +15,12 @@ type FigmaWriteState = {
   lastWrite: LastWrite | null;
   receiptOpen: boolean;
   exportDialogOpen: boolean;
+  // True when the footer status opened the export: it then shows the changes first, not the options.
+  exportFromStatus: boolean;
   setRecord: (record: ExportRecord | null) => void;
   setLastWrite: (lastWrite: LastWrite | null) => void;
   setReceiptOpen: (open: boolean) => void;
-  setExportDialogOpen: (open: boolean) => void;
+  setExportDialogOpen: (open: boolean, fromStatus?: boolean) => void;
 };
 
 export const useFigmaWriteStore = create<FigmaWriteState>((set) => ({
@@ -27,8 +29,9 @@ export const useFigmaWriteStore = create<FigmaWriteState>((set) => ({
   lastWrite: null,
   receiptOpen: false,
   exportDialogOpen: false,
+  exportFromStatus: false,
   setRecord: (record) => set({ record, recordLoaded: true }),
   setLastWrite: (lastWrite) => set({ lastWrite }),
   setReceiptOpen: (receiptOpen) => set({ receiptOpen }),
-  setExportDialogOpen: (exportDialogOpen) => set({ exportDialogOpen }),
+  setExportDialogOpen: (exportDialogOpen, fromStatus = false) => set({ exportDialogOpen, exportFromStatus: exportDialogOpen && fromStatus }),
 }));

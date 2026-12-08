@@ -34,7 +34,7 @@ const Dot = styled('span', {
 export function FigmaSyncStatus() {
   const { t } = useTranslation(['footer']);
   const status = useExportStatus();
-  const openExport = React.useCallback(() => useFigmaWriteStore.getState().setExportDialogOpen(true), []);
+  const openExport = React.useCallback(() => useFigmaWriteStore.getState().setExportDialogOpen(true, true), []);
 
   if (!status || status.state === 'never') return null;
   const count = status.state === 'changes' ? status.changes.length : 0;
