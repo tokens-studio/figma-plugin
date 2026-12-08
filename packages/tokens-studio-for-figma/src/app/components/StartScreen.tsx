@@ -22,6 +22,7 @@ import Box from './Box';
 import { transformProviderName } from '@/utils/transformProviderName';
 import { track } from '@/utils/analytics';
 import Footer from './Footer';
+import { FileFirstScan } from './FigmaSync/FileFirstScan';
 import { autoSelectFirstThemesPerGroup } from '@/utils/autoSelectThemes';
 import useRemoteTokens from '../store/remoteTokens';
 import { SIGN_IN_REQUIRED, VARIABLES_SOURCE_OF_TRUTH } from '../store/providers/tokens-studio/studioAuth';
@@ -57,6 +58,8 @@ function StartScreen() {
 
   // Local loading state for provider selection
   const [isLoadingProvider, setIsLoadingProvider] = React.useState(false);
+  // True when the file already has variables, styles or colours: the first screen then shows those.
+  const [fileHasSystem, setFileHasSystem] = React.useState(false);
 
   const onSetEmptyTokens = React.useCallback(() => {
     track('Start with empty set');
@@ -202,8 +205,11 @@ function StartScreen() {
           <Stack direction="row" gap={4}>
             <StyledTokensStudioIcon />
           </Stack>
-          <Text muted>{t('intro')}</Text>
-          <Stack direction="column" gap={4}>
+          {storageType?.provider === StorageProviderType.LOCAL && (
+            <FileFirstScan onStartEmpty={onSetEmptyTokens} onScanned={setFileHasSystem} />
+          )}
+          {!fileHasSystem && <Text muted>{t('intro')}</Text>}
+          <Stack direction="column" gap={4} css={{ display: fileHasSystem ? 'none' : undefined }}>
             <Heading size="large">
               {' '}
               {t('guides')}
@@ -266,7 +272,7 @@ function StartScreen() {
               )}
             </Callout>
           )}
-          {!isLoadingProvider && storageType?.provider === StorageProviderType.LOCAL && (
+          {!isLoadingProvider && storageType?.provider === StorageProviderType.LOCAL && (shouldShowProviderSelector || !fileHasSystem) && (
             <Stack direction="column" gap={4}>
               {shouldShowProviderSelector && (
                 <Stack direction="column" gap={3}>
@@ -289,6 +295,7 @@ function StartScreen() {
                   </Stack>
                 </Stack>
               )}
+              {!fileHasSystem && (
               <Stack direction="row" gap={2}>
                 <Button data-testid="button-configure" size="small" variant="primary" onClick={onSetEmptyTokens} disabled={isLoadingProvider}>
                   {t('newEmptyFile')}
@@ -297,6 +304,7 @@ function StartScreen() {
                   {t('loadExample')}
                 </Button>
               </Stack>
+              )}
             </Stack>
           )}
           <Stack direction="row" align="center" gap={3}>

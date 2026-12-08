@@ -9,6 +9,7 @@ import ManageStylesAndVariables from './ManageStylesAndVariables/ManageStylesAnd
 import ImportVariablesDialog from './ImportVariablesDialog';
 import { useImportVariables } from '../hooks/useImportVariables';
 import { useIsProUser } from '../hooks/useIsProUser';
+import { useFigmaWriteStore } from '../store/useFigmaWriteStore';
 
 export default function StylesDropdown() {
   const editProhibited = useSelector(editProhibitedSelector);
@@ -20,7 +21,8 @@ export default function StylesDropdown() {
   const { pullStyles } = useTokens();
   const { t } = useTranslation(['tokens']);
 
-  const [showModal, setShowModal] = React.useState(false);
+  const showModal = useFigmaWriteStore((s) => s.exportDialogOpen);
+  const setShowModal = useFigmaWriteStore((s) => s.setExportDialogOpen);
   const {
     isDialogOpen,
     collections,

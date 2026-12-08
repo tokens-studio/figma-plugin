@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Check, Filter } from 'iconoir-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ToggleGroup, IconButton, DropdownMenu } from '@tokens-studio/ui';
+import { PeopleInFileBanner } from './FigmaSync/PeopleInFileBanner';
 import { mergeTokenGroups, mergeServerResolvedTokens } from '@/utils/tokenHelpers';
 import TokenListing from './TokenListing';
 import TokensBottomBar from './TokensBottomBar';
@@ -297,6 +298,7 @@ function Tokens({ isActive }: { isActive: boolean }) {
             </ToggleGroup>
           </Box>
         </Box>
+        <PeopleInFileBanner />
         <Box
           css={{
             display: 'flex',
