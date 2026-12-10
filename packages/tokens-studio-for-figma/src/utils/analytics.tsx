@@ -1,27 +1,25 @@
-import mixpanel from './mixpanel';
+import posthog from './posthog';
 import pjs from '../../package.json';
 import { hashFigmaUserId } from './hashFigmaId';
 
 export function track(name: string, opts: Record<string, any> = {}) {
-  if (process.env.MIXPANEL_ACCESS_TOKEN) {
-    // If figmaId is present, hash it before sending
-    const data = { ...opts };
+  if (process.env.POSTHOG_KEY) {
+    const data: Record<string, any> = { ...opts, source: 'figma-plugin' };
     if (typeof data.figmaId === 'string') {
       data.figmaId = hashFigmaUserId(data.figmaId);
     }
     if (typeof data.userId === 'string') {
       data.userId = hashFigmaUserId(data.userId);
     }
-    mixpanel.track(name, data);
+    posthog.capture(name, data);
   }
 }
 
 export function identify({ userId, figmaId }: { userId: string; figmaId?: string | null }) {
-  if (process.env.MIXPANEL_ACCESS_TOKEN && figmaId) {
+  if (process.env.POSTHOG_KEY && figmaId) {
     const hashedFigmaId = hashFigmaUserId(figmaId);
     const hashedUserId = hashFigmaUserId(userId);
-    mixpanel.identify(hashedFigmaId);
-    mixpanel.people.set({
+    posthog.identify(hashedFigmaId, {
       USER_ID: hashedUserId,
       FIGMA_USER_ID: hashedFigmaId,
       version: pjs.version,
@@ -30,20 +28,21 @@ export function identify({ userId, figmaId }: { userId: string; figmaId?: string
 }
 
 export function setUserData(data: { [key: string]: string }) {
-  if (process.env.MIXPANEL_ACCESS_TOKEN && 'people' in mixpanel) {
-    // Remove userName if present
+  if (process.env.POSTHOG_KEY) {
     const filtered = { ...data };
     delete filtered.userName;
-    mixpanel.people.set(filtered);
+    posthog.setPersonProperties(filtered);
   }
 }
 
 export function initializeAnalytics() {
-  if (process.env.MIXPANEL_ACCESS_TOKEN) {
-    mixpanel.init(process.env.MIXPANEL_ACCESS_TOKEN, {
+  if (process.env.POSTHOG_KEY) {
+    posthog.init(process.env.POSTHOG_KEY, {
+      api_host: process.env.POSTHOG_HOST || 'https://eu.i.posthog.com',
       disable_cookie: true,
       disable_persistence: true,
-      api_host: 'https://api-eu.mixpanel.com',
+      autocapture: false,
+      capture_pageview: false,
     });
   }
 }
