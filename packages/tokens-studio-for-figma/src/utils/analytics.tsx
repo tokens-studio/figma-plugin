@@ -1,49 +1,63 @@
-import mixpanel from './mixpanel';
 import pjs from '../../package.json';
 import { hashFigmaUserId } from './hashFigmaId';
 
+type PostHogType = typeof import('posthog-js').default;
+let posthog: PostHogType | null = null;
+
+async function getPosthog(): Promise<PostHogType | null> {
+  if (!process.env.POSTHOG_KEY) return null;
+  if (!posthog) {
+    posthog = (await import(/* webpackChunkName: "posthog" */ 'posthog-js')).default;
+  }
+  return posthog;
+}
+
 export function track(name: string, opts: Record<string, any> = {}) {
-  if (process.env.MIXPANEL_ACCESS_TOKEN) {
-    // If figmaId is present, hash it before sending
-    const data = { ...opts };
+  if (!process.env.POSTHOG_KEY) return;
+  getPosthog().then((ph) => {
+    if (!ph) return;
+    const data: Record<string, any> = { ...opts, source: 'figma-plugin' };
     if (typeof data.figmaId === 'string') {
       data.figmaId = hashFigmaUserId(data.figmaId);
     }
     if (typeof data.userId === 'string') {
       data.userId = hashFigmaUserId(data.userId);
     }
-    mixpanel.track(name, data);
-  }
+    ph.capture(name, data);
+  });
 }
 
 export function identify({ userId, figmaId }: { userId: string; figmaId?: string | null }) {
-  if (process.env.MIXPANEL_ACCESS_TOKEN && figmaId) {
-    const hashedFigmaId = hashFigmaUserId(figmaId);
-    const hashedUserId = hashFigmaUserId(userId);
-    mixpanel.identify(hashedFigmaId);
-    mixpanel.people.set({
+  if (!process.env.POSTHOG_KEY || !figmaId) return;
+  const hashedFigmaId = hashFigmaUserId(figmaId);
+  const hashedUserId = hashFigmaUserId(userId);
+  getPosthog().then((ph) => {
+    if (!ph) return;
+    ph.identify(hashedFigmaId, {
       USER_ID: hashedUserId,
       FIGMA_USER_ID: hashedFigmaId,
       version: pjs.version,
     });
-  }
+  });
 }
 
 export function setUserData(data: { [key: string]: string }) {
-  if (process.env.MIXPANEL_ACCESS_TOKEN && 'people' in mixpanel) {
-    // Remove userName if present
-    const filtered = { ...data };
-    delete filtered.userName;
-    mixpanel.people.set(filtered);
-  }
+  if (!process.env.POSTHOG_KEY) return;
+  const filtered = { ...data };
+  delete filtered.userName;
+  getPosthog().then((ph) => ph?.setPersonProperties(filtered));
 }
 
 export function initializeAnalytics() {
-  if (process.env.MIXPANEL_ACCESS_TOKEN) {
-    mixpanel.init(process.env.MIXPANEL_ACCESS_TOKEN, {
+  if (!process.env.POSTHOG_KEY) return;
+  getPosthog().then((ph) => {
+    if (!ph) return;
+    ph.init(process.env.POSTHOG_KEY!, {
+      api_host: process.env.POSTHOG_HOST || 'https://eu.i.posthog.com',
       disable_cookie: true,
       disable_persistence: true,
-      api_host: 'https://api-eu.mixpanel.com',
+      autocapture: false,
+      capture_pageview: false,
     });
-  }
+  });
 }
