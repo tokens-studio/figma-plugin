@@ -4,44 +4,48 @@ import {
 } from './analytics';
 import {
   mockTrack, mockInit, mockIdentify, mockPeopleSet,
-} from '../../tests/__mocks__/mixpanelMock';
+} from '../../tests/__mocks__/posthogMock';
 import pjs from '../../package.json';
 
-describe('without mixpanel env', () => {
-  it('should not track when mixpanel env isnt set', () => {
-    process.env.MIXPANEL_ACCESS_TOKEN = '';
+const flushPromises = () => Promise.resolve().then(() => Promise.resolve());
+
+describe('without posthog env', () => {
+  it('should not track when posthog env isnt set', async () => {
+    process.env.POSTHOG_KEY = '';
 
     initializeAnalytics();
     track('test', { data: 'foo' });
-    identify({ userId: '123456', figmaId: 'figma-123', name: 'John Doe' });
+    identify({ userId: '123456', figmaId: 'figma-123' });
     setUserData({ likes: 'Apples' });
+    await flushPromises();
     expect(mockInit).not.toHaveBeenCalled();
     expect(mockTrack).not.toHaveBeenCalled();
     expect(mockIdentify).not.toHaveBeenCalled();
     expect(mockPeopleSet).not.toHaveBeenCalled();
   });
 });
-describe('with mixpanel env', () => {
+describe('with posthog env', () => {
   const TEST_SECRET = 'test-secret-for-hashing';
   beforeAll(() => {
-    process.env.MIXPANEL_ACCESS_TOKEN = '123';
+    process.env.POSTHOG_KEY = 'phc_test123';
     process.env.FIGMA_ID_HASH_SECRET = TEST_SECRET;
   });
 
   describe('track', () => {
-    it('should track when called', () => {
+    it('should track when called', async () => {
       track('test', { data: 'foo' });
-      expect(mockTrack).toHaveBeenCalledWith('test', { data: 'foo' });
+      await flushPromises();
+      expect(mockTrack).toHaveBeenCalledWith('test', expect.objectContaining({ data: 'foo', source: 'figma-plugin' }));
     });
   });
   describe('identify', () => {
-    it('should identify user', () => {
+    it('should identify user', async () => {
       const expectedFigmaHash = crypto.createHmac('sha256', TEST_SECRET).update('figma-123').digest('hex');
       const expectedUserIdHash = crypto.createHmac('sha256', TEST_SECRET).update('123456').digest('hex');
 
       identify({ userId: '123456', figmaId: 'figma-123' });
-      expect(mockIdentify).toHaveBeenCalledWith(expectedFigmaHash);
-      expect(mockPeopleSet).toHaveBeenCalledWith({
+      await flushPromises();
+      expect(mockIdentify).toHaveBeenCalledWith(expectedFigmaHash, {
         USER_ID: expectedUserIdHash,
         FIGMA_USER_ID: expectedFigmaHash,
         version: pjs.version,
@@ -49,14 +53,16 @@ describe('with mixpanel env', () => {
     });
   });
   describe('setUserData', () => {
-    it('should append user data', () => {
+    it('should append user data', async () => {
       setUserData({ likes: 'Apples' });
+      await flushPromises();
       expect(mockPeopleSet).toHaveBeenCalledWith({ likes: 'Apples' });
     });
   });
   describe('initializeAnalytics', () => {
-    it('should initialize mixpanel', () => {
+    it('should initialize posthog', async () => {
       initializeAnalytics();
+      await flushPromises();
       expect(mockInit).toHaveBeenCalled();
     });
   });
