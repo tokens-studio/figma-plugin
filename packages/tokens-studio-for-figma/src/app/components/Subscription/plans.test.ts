@@ -28,15 +28,15 @@ describe('getPlanTier', () => {
 });
 
 describe('getPlanOffers', () => {
-  const offers = (tier: Parameters<typeof getPlanOffers>[0]) => getPlanOffers(tier).map(({ plan, kind }) => `${plan.tier}:${kind}`);
+  const offers = (tier: Parameters<typeof getPlanOffers>[0]) => getPlanOffers(tier).map(({ plan }) => plan.tier);
 
-  it('offers every plan as an upgrade without a current plan', () => {
-    expect(offers(null)).toEqual(['free:upgrade', 'team:upgrade', 'organization:upgrade']);
+  it('offers every plan without a current plan', () => {
+    expect(offers(null)).toEqual(['free', 'team', 'organization']);
   });
 
-  it('lists upgrades first, then lower plans from highest to lowest', () => {
-    expect(offers('free')).toEqual(['team:upgrade', 'organization:upgrade']);
-    expect(offers('team')).toEqual(['organization:upgrade', 'free:switch']);
-    expect(offers('organization')).toEqual(['team:switch', 'free:switch']);
+  it('offers only the plans above the current one', () => {
+    expect(offers('free')).toEqual(['team', 'organization']);
+    expect(offers('team')).toEqual(['organization']);
+    expect(offers('organization')).toEqual([]);
   });
 });

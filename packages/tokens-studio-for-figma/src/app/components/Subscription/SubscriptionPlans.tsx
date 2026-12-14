@@ -7,7 +7,7 @@ import { track } from '@/utils/analytics';
 import { PlanCard } from './PlanCard';
 import { PlanDetailsModal } from './PlanDetailsModal';
 import {
-  BillingCycle, PLAN_ORDER, PLANS, PlanConfig, PlanTier, getPlanOffers, getPlanTier,
+  BillingCycle, PLANS, PlanConfig, PlanTier, getPlanOffers, getPlanTier,
 } from './plans';
 
 const PRICING_URL = 'https://tokens.studio/pricing';
@@ -223,9 +223,6 @@ export default function SubscriptionPlans() {
   const ctaFor = React.useCallback((plan: PlanConfig): { label: string; variant: 'plan' | 'outline' } | null => {
     if (plan.tier === currentTier) return { label: 'Manage Plan', variant: 'outline' };
     if (signedOut && plan.tier === 'free') return { label: 'Create an Account', variant: 'outline' };
-    if (currentTier && PLAN_ORDER.indexOf(plan.tier) < PLAN_ORDER.indexOf(currentTier)) {
-      return { label: `Switch to ${plan.name}`, variant: 'outline' };
-    }
     if (plan.tier === 'free') return null;
     return { label: 'Try for Free 14 days', variant: 'plan' };
   }, [currentTier, signedOut]);
@@ -297,34 +294,39 @@ export default function SubscriptionPlans() {
         </Banner>
       )}
 
-      <SectionHeader>
-        <SectionTitle>Plans &amp; Upgrades</SectionTitle>
-        <Segmented role="group" aria-label="Billing period">
-          <Segment type="button" active={billing === 'yearly'} aria-pressed={billing === 'yearly'} onClick={handleSetYearly}>
-            Yearly (20% off)
-          </Segment>
-          <Segment type="button" active={billing === 'monthly'} aria-pressed={billing === 'monthly'} onClick={handleSetMonthly}>
-            Monthly
-          </Segment>
-        </Segmented>
-      </SectionHeader>
+      {/* Organization has no plan above it, so there is nothing to offer. */}
+      {offers.length > 0 && (
+        <>
+          <SectionHeader>
+            <SectionTitle>Plans &amp; Upgrades</SectionTitle>
+            <Segmented role="group" aria-label="Billing period">
+              <Segment type="button" active={billing === 'yearly'} aria-pressed={billing === 'yearly'} onClick={handleSetYearly}>
+                Yearly (20% off)
+              </Segment>
+              <Segment type="button" active={billing === 'monthly'} aria-pressed={billing === 'monthly'} onClick={handleSetMonthly}>
+                Monthly
+              </Segment>
+            </Segmented>
+          </SectionHeader>
 
-      <PlansGrid>
-        {offers.map(({ plan }) => {
-          const cta = ctaFor(plan);
-          return (
-            <PlanCard
-              key={plan.tier}
-              plan={plan}
-              billing={billing}
-              ctaLabel={cta?.label ?? ''}
-              ctaVariant={cta?.variant ?? 'outline'}
-              onCta={handleCta}
-              onShowDetails={handleShowDetails}
-            />
-          );
-        })}
-      </PlansGrid>
+          <PlansGrid>
+            {offers.map(({ plan }) => {
+              const cta = ctaFor(plan);
+              return (
+                <PlanCard
+                  key={plan.tier}
+                  plan={plan}
+                  billing={billing}
+                  ctaLabel={cta?.label ?? ''}
+                  ctaVariant={cta?.variant ?? 'outline'}
+                  onCta={handleCta}
+                  onShowDetails={handleShowDetails}
+                />
+              );
+            })}
+          </PlansGrid>
+        </>
+      )}
 
       <FooterNote>
         More info about pricing and plan details you can find on

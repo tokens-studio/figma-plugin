@@ -41,18 +41,27 @@ describe('SubscriptionPlans', () => {
     expect(openSpy).toHaveBeenCalledWith(REGISTER_URL, '_blank');
   });
 
-  it('shows the current plan, its banner, the upgrade and the switch for a Team org', async () => {
+  it('shows the current plan, its banner and only the higher plan for a Team org', async () => {
     signIn(orgOn('team'));
     render(<SubscriptionPlans />);
 
     expect(screen.getByText('Current Plan')).toBeTruthy();
     expect(screen.getByTestId('subscription-banner-team')).toBeTruthy();
-    expect(cardTiers()).toEqual(['team', 'organization', 'free']);
+    expect(cardTiers()).toEqual(['team', 'organization']);
     expect(within(screen.getByTestId('plan-card-organization')).getByText('Try for Free 14 days')).toBeTruthy();
-    expect(within(screen.getByTestId('plan-card-free')).getByText('Switch to Free')).toBeTruthy();
+    expect(screen.queryByText('Switch to Free')).toBeNull();
 
     await userEvent.click(screen.getByText('Manage Plan'));
     expect(openSpy).toHaveBeenCalledWith(expect.stringContaining('/organizations/org-1/subscription'), '_blank');
+  });
+
+  it('offers no plans to an Organization org, only its current plan and the coach banner', () => {
+    signIn(orgOn('organization'));
+    render(<SubscriptionPlans />);
+
+    expect(cardTiers()).toEqual(['organization']);
+    expect(screen.getByTestId('subscription-banner-organization')).toBeTruthy();
+    expect(screen.queryByText('Plans & Upgrades')).toBeNull();
   });
 
   it('switches prices between yearly and monthly billing', async () => {

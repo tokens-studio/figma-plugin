@@ -141,16 +141,12 @@ export function getPlanTier(org?: Organization | null): PlanTier | null {
 
 export type PlanOffer = {
   plan: PlanConfig;
-  // An upgrade gets the coloured trial button, a lower plan an outlined "Switch to" button.
-  kind: 'upgrade' | 'switch';
 };
 
-// The plans offered under "Plans & Upgrades": upgrades from lowest to highest, then lower plans from
-// highest to lowest. With no current plan every plan is offered as an upgrade.
+// The plans offered under "Plans & Upgrades": only the plans above the current one, lowest first. Lower plans
+// aren't offered; switching down happens on the subscription page in Studio. With no current plan every plan
+// is offered.
 export function getPlanOffers(current: PlanTier | null): PlanOffer[] {
-  if (!current) return PLAN_ORDER.map((tier) => ({ plan: PLANS[tier], kind: 'upgrade' }));
-  const index = PLAN_ORDER.indexOf(current);
-  const upgrades = PLAN_ORDER.slice(index + 1).map((tier): PlanOffer => ({ plan: PLANS[tier], kind: 'upgrade' }));
-  const switches = PLAN_ORDER.slice(0, index).reverse().map((tier): PlanOffer => ({ plan: PLANS[tier], kind: 'switch' }));
-  return [...upgrades, ...switches];
+  const index = current ? PLAN_ORDER.indexOf(current) : -1;
+  return PLAN_ORDER.slice(index + 1).map((tier) => ({ plan: PLANS[tier] }));
 }
