@@ -17,6 +17,11 @@ jest.mock('@/app/store', () => ({
   store: { getState: jest.fn() },
 }));
 
+jest.mock('@/app/store/providers/tokens-studio/studioAuth', () => ({
+  // Stands in for the refresh: the request gets the live token, not the one in the store.
+  withStudioAuth: jest.fn((request: (token: string) => Promise<unknown>) => request('live-token')),
+}));
+
 jest.mock('@/app/store/useAuthStore', () => ({
   useAuthStore: { getState: () => ({ oauthTokens: { accessToken: 'token' } }) },
 }));
@@ -240,6 +245,21 @@ describe('pushThemeToTokensStudioOAuth', () => {
     expect(result).toEqual({ ok: true });
     expect(pushCalls('UPDATE_THEME')[0][0].data.theme_group_id).toBe('existing-group');
     expect(notifyToUI).not.toHaveBeenCalled();
+  });
+
+  it('looks up the existing group with a renewed sign-in', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ data: [{ id: 'existing-group', attributes: { name: 'Colors' } }] }),
+    }) as any;
+    mockPush
+      .mockRejectedValueOnce(new RestApiError(422, 'Your plan includes 1 theme group. Upgrade to add more.', 'theme_group_limit_reached'))
+      .mockResolvedValueOnce({ data: {} });
+
+    await pushThemeToTokensStudioOAuth({ ...newThemePayload, id: 'server-theme-id' }, rootState, dispatch);
+
+    const [, init] = (global.fetch as jest.Mock).mock.calls[0];
+    expect(init.headers.Authorization).toBe('Bearer live-token');
   });
 
   it('marks a theme as skipped when the push sent nothing, so a caller claims no success', async () => {
