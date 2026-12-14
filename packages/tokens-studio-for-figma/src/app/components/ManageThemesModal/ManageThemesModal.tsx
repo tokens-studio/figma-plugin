@@ -187,7 +187,7 @@ export const ManageThemesModal: React.FC<React.PropsWithChildren<React.PropsWith
 
     if (id) {
       // EDITING EXISTING THEME
-      track('Edit theme', { hasGroup: !!values.group, isExtension: !!values.$figmaIsExtension });
+      track('Edit theme', { hasGroup: !!values.group });
 
       // If this is an extended theme with mirror enabled, use parent's token sets
       const currentTheme = themes.find((t) => t.id === id);
@@ -232,7 +232,7 @@ export const ManageThemesModal: React.FC<React.PropsWithChildren<React.PropsWith
       }
     }
 
-    track('Create theme', { hasGroup: !!values.group, isExtension: !!values.$figmaIsExtension });
+    track('Create theme', { hasGroup: !!values.group });
 
     const parentThemes = parentGroupName
       ? themes.filter((t) => t.group === parentGroupName) // Include all themes in the parent group, even if already extended
