@@ -1,4 +1,5 @@
 import { startTransaction } from '@sentry/react';
+import { fingerprintTokens } from '@/utils/tokenFingerprint';
 import { mergeTokenGroups, mergeServerResolvedTokens } from '@/utils/tokenHelpers';
 
 import { Dispatch } from '@/app/store';
@@ -53,6 +54,8 @@ type UpdateTokensOnSourcesPayload = {
   themesSize: number
   /** Flat map of tokenName → resolved value from the Studio gRPC server (theme delta only). */
   serverResolvedTokens?: Record<string, string> | null;
+  /** False when the tokens came from a pull or an example, so nobody is named as having edited them. */
+  isEdit?: boolean;
 };
 
 async function updateRemoteTokens({
@@ -129,6 +132,20 @@ async function updateRemoteTokens({
   }
 }
 
+// The tokens last sent to the change log. Turning a set on saves the document too, but changes no token.
+let recordedTokens: Record<string, AnyTokenList> | null = null;
+
+// Keeps who changed which tokens in this file. Studio has its own history, so a file synced with it needs none.
+function recordChanges(tokens: Record<string, AnyTokenList> | null, storageType: StorageType, isEdit: boolean) {
+  if (!tokens || tokens === recordedTokens || storageType.provider === StorageProviderType.TOKENS_STUDIO_OAUTH) return;
+  recordedTokens = tokens;
+  Promise.resolve(AsyncMessageChannel.ReactInstance.message({
+    type: AsyncMessageTypes.RECORD_TOKEN_CHANGES,
+    fingerprints: fingerprintTokens(tokens),
+    isEdit,
+  })).catch((e) => console.error('Could not record token changes', e));
+}
+
 export default async function updateTokensOnSources({
   tokens,
   tokenValues,
@@ -152,6 +169,7 @@ export default async function updateTokensOnSources({
   compressedTokens,
   compressedThemes,
   serverResolvedTokens,
+  isEdit = true,
 }: UpdateTokensOnSourcesPayload) {
   if (tokenValues && !isLocal && shouldUpdateRemote && !editProhibited) {
     updateRemoteTokens({
@@ -203,6 +221,7 @@ export default async function updateTokensOnSources({
     compressedTokens,
     compressedThemes,
   }).then((result) => {
+    recordChanges(tokenValues, storageType, isEdit);
     if (transaction) {
       transaction.setMeasurement('nodes', result.nodes, '');
       transaction.finish();

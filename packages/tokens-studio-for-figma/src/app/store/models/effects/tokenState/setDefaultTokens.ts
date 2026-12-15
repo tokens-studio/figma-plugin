@@ -17,6 +17,7 @@ export function setDefaultTokens(dispatch: RematchDispatch<RootModel>) {
     dispatch.tokenState.updateDocument({
       shouldUpdateNodes: false,
       updateRemote: false,
+      isEdit: false,
     });
   };
 }

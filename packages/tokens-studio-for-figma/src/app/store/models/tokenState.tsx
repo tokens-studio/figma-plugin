@@ -1009,7 +1009,8 @@ export const tokenState = createModel<RootModel>()({
       dispatch.tokenState.setTokenFormat(TokenFormat.format);
 
       if (payload.shouldUpdate) {
-        dispatch.tokenState.updateDocument();
+        // Tokens that arrive as a whole come from a pull or a file, not from this person's hands.
+        dispatch.tokenState.updateDocument({ isEdit: false });
       }
     },
     setServerResolvedTokens() {
@@ -1096,7 +1097,7 @@ export const tokenState = createModel<RootModel>()({
       dispatch.tokenState.updateAliases({ oldName, newName });
     },
     updateDocument(options?: UpdateDocumentPayload, rootState?) {
-      const defaults = { shouldUpdateNodes: true, updateRemote: true };
+      const defaults = { shouldUpdateNodes: true, updateRemote: true, isEdit: true };
       const params = { ...defaults, ...options };
       if (!rootState) return;
       try {
@@ -1184,6 +1185,7 @@ export const tokenState = createModel<RootModel>()({
               tokensSize: rootState.tokenState.tokensSize,
               themesSize: rootState.tokenState.themesSize,
               serverResolvedTokens: rootState.tokenState.serverResolvedTokens,
+              isEdit: params.isEdit,
             });
           },
         );

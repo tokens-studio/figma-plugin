@@ -15,10 +15,11 @@ import { SystemFilenames } from '@/constants/SystemFilenames';
 import { track } from '@/utils/analytics';
 
 type Props = {
-  onClose: () => void
+  onClose: () => void;
+  onExported?: () => void;
 };
 
-export default function SingleFileExport({ onClose }: Props) {
+export default function SingleFileExport({ onClose, onExported = onClose }: Props) {
   const { getFormattedTokens } = useTokens();
   const [includeAllTokens, setIncludeAllTokens] = React.useState(false);
   const [includeParent, setIncludeParent] = React.useState(true);
@@ -57,8 +58,8 @@ export default function SingleFileExport({ onClose }: Props) {
     track('Export file', {
       includeParent, includeAllTokens, expandComposition, expandShadow, expandTypography, expandBorder,
     });
-    onClose();
-  }, [expandComposition, expandShadow, expandTypography, expandBorder, includeAllTokens, includeParent, onClose]);
+    onExported();
+  }, [expandComposition, expandShadow, expandTypography, expandBorder, includeAllTokens, includeParent, onExported]);
 
   const formattedTokens = React.useMemo(() => getFormattedTokens({
     includeAllTokens, includeParent, expandTypography, expandShadow, expandComposition, expandBorder,

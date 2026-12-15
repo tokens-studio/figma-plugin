@@ -10,6 +10,12 @@ export const stitchesInstance = createStitches({
       proBg: '#e1d8ec',
       proBorder: '#c2b2d8',
       proFg: '#694993',
+      // Pink marks what Studio adds, and only that.
+      studioBg: '#fdeaf2',
+      studioBorder: '#f5b5d0',
+      studioFg: '#b01c62',
+      studioEmphasis: '#d1246f',
+      studioOnEmphasis: '#ffffff',
     },
     shadows: lightTheme.shadows,
     ...core,
@@ -52,6 +58,12 @@ const lightThemeMode = createTheme('figma-light', {
     proBg: '#e1d8ec',
     proBorder: '#c2b2d8',
     proFg: '#694993',
+    // Pink marks what Studio adds, and only that.
+    studioBg: '#fdeaf2',
+    studioBorder: '#f5b5d0',
+    studioFg: '#b01c62',
+    studioEmphasis: '#d1246f',
+    studioOnEmphasis: '#ffffff',
   },
   shadows: lightTheme.shadows,
 });
@@ -63,6 +75,12 @@ const darkThemeMode = createTheme('figma-dark', {
     proBg: '#402d5a',
     proBorder: '#694993',
     proFg: '#c2b2d8',
+    // Pink marks what Studio adds, and only that.
+    studioBg: '#3d1c2b',
+    studioBorder: '#7a2f50',
+    studioFg: '#ff9cc4',
+    studioEmphasis: '#d1246f',
+    studioOnEmphasis: '#ffffff',
   },
   shadows: darkTheme.shadows,
 });

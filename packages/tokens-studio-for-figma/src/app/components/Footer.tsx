@@ -34,6 +34,9 @@ import { useChangedState } from '@/hooks/useChangedState';
 import { docUrls } from '@/constants/docUrls';
 import { TokenFormatBadge } from './TokenFormatBadge';
 import { isEqual } from '@/utils/isEqual';
+import { FigmaSyncStatus } from './FigmaSync/FigmaSyncStatus';
+import { FigmaWriteReceiptDialog } from './FigmaSync/FigmaWriteReceiptDialog';
+import { LocalOnlyStatus } from './StudioPromo/LocalOnlyStatus';
 import { useStorageSizeWarning } from '../hooks/useStorageSizeWarning';
 
 export default function Footer() {
@@ -90,6 +93,7 @@ export default function Footer() {
             {`${tokensSize > 100 ? tokensSize : themesSize} KB`}
           </Button>
         )}
+        {storageType.provider === StorageProviderType.LOCAL && <LocalOnlyStatus />}
         {((isGitProvider(localApiState) && localApiState.branch) || storageType.provider === StorageProviderType.SUPERNOVA) && (
           <>
             <BranchSelector />
@@ -158,7 +162,9 @@ export default function Footer() {
             </Stack>
           ) : null}
       </Stack>
-      <Stack direction="row" gap={4} align="center">
+      <Stack direction="row" gap={4} align="center" css={{ flexShrink: 0 }}>
+        <FigmaSyncStatus />
+        <FigmaWriteReceiptDialog />
         <Box css={{ color: '$fgMuted', fontSize: '$xsmall', flexShrink: 0 }}>
           <a href="https://tokens.studio/changelog" target="_blank" rel="noreferrer" style={{ whiteSpace: 'nowrap' }}>{`V ${pjs.version}`}</a>
         </Box>

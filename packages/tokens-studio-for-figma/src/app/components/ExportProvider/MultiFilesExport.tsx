@@ -15,9 +15,10 @@ import { track } from '@/utils/analytics';
 
 type Props = {
   onClose: () => void;
+  onExported?: () => void;
 };
 
-export default function MultiFilesExport({ onClose }: Props) {
+export default function MultiFilesExport({ onClose, onExported = onClose }: Props) {
   const tokens = useSelector(tokensSelector);
   const themes = useSelector(themesListSelector);
   const storeTokenIdInJsonEditor = useSelector(storeTokenIdInJsonEditorSelector);
@@ -58,8 +59,8 @@ export default function MultiFilesExport({ onClose }: Props) {
       });
     track('Export directory');
 
-    onClose();
-  }, [filesChangeset, onClose]);
+    onExported();
+  }, [filesChangeset, onExported]);
 
   return (
     <Stack direction="column" gap={4}>

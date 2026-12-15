@@ -2,6 +2,7 @@ import React, { useCallback, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
 import { IconButton } from '@tokens-studio/ui';
+import { styled } from '@/stitches.config';
 import Box from './Box';
 import { Tabs } from '@/constants/Tabs';
 import Stack from './Stack';
@@ -18,6 +19,10 @@ import TokenFlowButton from './TokenFlowButton';
 import { secondScreenSelector } from '@/selectors/secondScreenSelector';
 import { useAuth } from '@/context/AuthContext';
 import { useIsProUser } from '@/app/hooks/useIsProUser';
+
+const StudioDot = styled('span', {
+  width: 6, height: 6, borderRadius: '$full', backgroundColor: '$studioEmphasis',
+});
 
 const Navbar: React.FC<React.PropsWithChildren<React.PropsWithChildren<unknown>>> = () => {
   const { user } = useAuth();
@@ -65,6 +70,7 @@ const Navbar: React.FC<React.PropsWithChildren<React.PropsWithChildren<unknown>>
           <TabButton name={Tabs.INSPECTOR} activeTab={activeTab} label={t('inspect')} onSwitch={handleSwitch} />
           <TabButton name={Tabs.SETTINGS} activeTab={activeTab} label={t('settings')} onSwitch={handleSwitch} />
           <TabButton name={Tabs.SUBSCRIPTION} activeTab={activeTab} label="Subscription" onSwitch={handleSwitch} />
+          <TabButton name={Tabs.STUDIO} activeTab={activeTab} label="Studio" onSwitch={handleSwitch} endEnhancer={<StudioDot />} />
         </Stack>
         <NavbarUndoButton />
       </Stack>
