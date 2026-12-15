@@ -14,6 +14,7 @@ import { DocumentationProperties } from '@/constants/DocumentationProperties';
 import { SingleToken } from '@/types/tokens';
 import { ShowFormOptions } from '@/types';
 import useManageTokens from '@/app/store/useManageTokens';
+import { useStudioPromoStore } from '@/app/store/useStudioPromoStore';
 import { EditTokenFormStatus } from '@/constants/EditTokenFormStatus';
 
 const RightSlot = styled('div', {
@@ -59,6 +60,11 @@ export const MoreButtonMenuItems: React.FC<React.PropsWithChildren<React.PropsWi
   const handleCopyTokenName = React.useCallback(() => {
     copy(token.name, {});
   }, [token.name]);
+
+  const openJourney = useStudioPromoStore((state) => state.open);
+  const handleShowImpact = React.useCallback(() => {
+    openJourney('ask', 'token-menu', { kind: 'impact', token: token.name });
+  }, [openJourney, token.name]);
 
   const handleDeleteClick = React.useCallback(() => {
     deleteSingleToken({
@@ -130,6 +136,9 @@ export const MoreButtonMenuItems: React.FC<React.PropsWithChildren<React.PropsWi
       </ContextMenu.Item>
       <ContextMenu.Item onSelect={handleCopyTokenName}>
         Copy Token Path
+      </ContextMenu.Item>
+      <ContextMenu.Item onSelect={handleShowImpact}>
+        What Depends on This?
       </ContextMenu.Item>
       <ContextMenu.Item onSelect={handleDeleteClick} disabled={!canEdit}>
         Delete Token

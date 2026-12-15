@@ -18,6 +18,7 @@ import PushJSON from './PushJSON';
 import PushSettingForm from './PushSettingForm';
 import { getSupernovaOpenCloud } from '../store/providers/supernova/getSupernovaOpenCloud';
 import Modal from './Modal';
+import { StudioNudge } from './StudioPromo/StudioNudge';
 
 export enum PushDialogTabs {
   COMMIT = 'commit',
@@ -234,6 +235,16 @@ function PushDialog() {
                 <>{t('createPullRequest')}</>
               )}
             </Button>
+            {isGitProvider(localApiState) && (
+              <StudioNudge
+                journey="code"
+                source="push-success"
+                title="Next: turn this push into code"
+                detail="See these tokens in CSS, Swift, Kotlin and more."
+                action="Show me"
+                onOpen={onCancel}
+              />
+            )}
           </Stack>
         </Modal>
       );

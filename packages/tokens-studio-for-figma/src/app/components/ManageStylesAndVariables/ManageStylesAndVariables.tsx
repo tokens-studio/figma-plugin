@@ -7,6 +7,11 @@ import {
   ChevronLeftIcon, SlidersIcon,
 } from '@primer/octicons-react';
 import { useSelector, useDispatch } from 'react-redux';
+import { useFigmaWriteReceipt } from '@/app/hooks/useFigmaWriteReceipt';
+import { useExportStatus } from '@/app/hooks/useExportStatus';
+import { useFigmaWriteStore } from '@/app/store/useFigmaWriteStore';
+import { ExportChangesList } from '../FigmaSync/ExportChangesList';
+import { useStudioPromoStore } from '@/app/store/useStudioPromoStore';
 import { StyledProBadge } from '../ProBadge';
 import Modal from '../Modal';
 import { useCanUseThemes } from '@/app/hooks/useCanUseThemes';
@@ -27,8 +32,14 @@ export default function ManageStylesAndVariables({ showModal, setShowModal }: { 
 
   const canUseThemes = useCanUseThemes();
 
-  const [showOptions, setShowOptions] = React.useState(true);
-  const [activeTab, setActiveTab] = React.useState<'useThemes' | 'useSets'>(canUseThemes ? 'useThemes' : 'useSets');
+  const [showOptions, setShowOptions] = React.useState(!useFigmaWriteStore.getState().exportFromStatus);
+  const exportStatus = useExportStatus();
+  const { runExport } = useFigmaWriteReceipt();
+  // Opened from the footer, it starts on the kind of export the count there describes.
+  const [activeTab, setActiveTab] = React.useState<'useThemes' | 'useSets'>(() => {
+    const { exportFromStatus, record } = useFigmaWriteStore.getState();
+    return !canUseThemes || (exportFromStatus && record?.source === 'sets') ? 'useSets' : 'useThemes';
+  });
 
   const allSets = useSelector(allTokenSetsSelector);
   const themes = useSelector(themesListSelector);
@@ -104,6 +115,8 @@ export default function ManageStylesAndVariables({ showModal, setShowModal }: { 
     return collected;
   }, [allTokens, themes]);
 
+  const notify = useStudioPromoStore((state) => state.notify);
+
   const handleExportToFigma = React.useCallback(async () => {
     if (gradientTokensWithStaleVariable.length > 0) {
       const gradientConfirm = await confirm({
@@ -131,20 +144,38 @@ export default function ManageStylesAndVariables({ showModal, setShowModal }: { 
     }
 
     setShowModal(false);
-    if (activeTab === 'useSets') {
-      await createVariablesFromSets(selectedSets);
-      await createStylesFromSelectedTokenSets(selectedSets);
-    } else if (activeTab === 'useThemes') {
-      await createVariablesFromThemes(selectedThemes);
-      await createStylesFromSelectedThemes(selectedThemes);
+    const showedReceipt = activeTab === 'useSets'
+      ? await runExport({ source: 'sets', sources: selectedSets.filter((set) => set.status !== TokenSetStatus.DISABLED).map((set) => set.set) }, async () => {
+        await createVariablesFromSets(selectedSets);
+        await createStylesFromSelectedTokenSets(selectedSets);
+      })
+      : await runExport({ source: 'themes', sources: selectedThemes }, async () => {
+        await createVariablesFromThemes(selectedThemes);
+        await createStylesFromSelectedThemes(selectedThemes);
+      });
+    // The receipt says this already.
+    if (!showedReceipt) {
+      notify({
+        id: 'figma-export', text: 'Figma is up to date. Is your code?', action: 'See it as code', journey: 'code',
+      });
     }
   }, [
     setShowModal, activeTab, selectedThemes, selectedSets,
     createVariablesFromSets, createStylesFromSelectedTokenSets,
     createVariablesFromThemes, createStylesFromSelectedThemes,
-    gradientTokensWithStaleVariable, confirm, removeVariablesFromToken, t,
+    gradientTokensWithStaleVariable, confirm, removeVariablesFromToken, t, notify, runExport,
   ]);
   const canExportToFigma = activeTab === 'useSets' ? selectedSets.length > 0 : selectedThemes.length > 0;
+
+  // The count compares with the last export, so it only describes this one when it covers the same themes or sets.
+  const sources = activeTab === 'useSets'
+    ? selectedSets.filter((set) => set.status !== TokenSetStatus.DISABLED).map((set) => set.set)
+    : selectedThemes;
+  const repeatsLastExport = exportStatus?.state === 'changes'
+    && exportStatus.record.source === (activeTab === 'useSets' ? 'sets' : 'themes')
+    && exportStatus.record.sources.length === sources.length
+    && exportStatus.record.sources.every((source) => sources.includes(source));
+  const pendingChanges = repeatsLastExport ? exportStatus.changes.length : 0;
 
   const handleTabChange = React.useCallback((tab: 'useThemes' | 'useSets') => {
     setActiveTab(tab);
@@ -181,13 +212,14 @@ export default function ManageStylesAndVariables({ showModal, setShowModal }: { 
                 {t('actions.options')}
               </Button>
               <Button variant="primary" id="pullDialog-button-override" onClick={handleExportToFigma} disabled={!canExportToFigma}>
-                {t('actions.export')}
+                {pendingChanges > 0 ? `Export ${pendingChanges} ${pendingChanges === 1 ? 'change' : 'changes'}` : t('actions.export')}
               </Button>
             </Stack>
           </Stack>
   )}
         stickyFooter
       >
+        <ExportChangesList />
         <Tabs defaultValue={activeTab}>
           <Tabs.List>
             {/* eslint-disable-next-line react/jsx-no-bind */}

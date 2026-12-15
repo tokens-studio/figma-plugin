@@ -17,6 +17,7 @@ import { StorageProviderType } from '@/constants/StorageProviderType';
 import useRemoteTokens from '../store/remoteTokens';
 import { StorageTypeCredentials } from '@/types/StorageType';
 import LocalStorageItem from './LocalStorageItem';
+import { StudioNudge } from './StudioPromo/StudioNudge';
 import { getProviderIcon } from '@/utils/getProviderIcon';
 import { useAuthStore } from '@/app/store/useAuthStore';
 import { isVariablesPlan } from '@/utils/tokensStudio/organizationAccess';
@@ -233,6 +234,13 @@ const SyncSettings = () => {
             </Dialog>
           </Stack>
 
+          <StudioNudge
+            journey="move"
+            source="sync-settings"
+            title="Sync with Studio"
+            detail="Keeps Figma, code and docs on the same tokens. No access tokens to set up, and free for one project."
+            action="Start free"
+          />
           <Stack direction="column" gap={2} width="full" align="start">
             {studioProviders.map((item) => (
               <StorageItem
