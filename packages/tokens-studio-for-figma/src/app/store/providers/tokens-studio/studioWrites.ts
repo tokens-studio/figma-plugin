@@ -78,7 +78,8 @@ export function describeStudioWriteError(error: unknown): string {
 
 type Tracked = { slice: StudioSlice<any>; base: any; pending: StudioWrite[] };
 
-// Placeholder → Studio id; null once the write creating it was refused, undefined while it is on its way.
+// Placeholder → Studio id; null once the write creating it was refused, undefined while it is on its way. Studio ids
+// are kept once the writes are through: a dialog opened before Studio answered still holds the placeholder.
 const placeholders = new Map<string, string | null | undefined>();
 // Studio id → the placeholder it replaced. Kept once the writes are through, for `stableId`.
 const replaced = new Map<string, string>();
@@ -102,7 +103,7 @@ export function newPlaceholder(kind: string): string {
   return `local-${kind}-${placeholderCount}`;
 }
 
-/** True for a placeholder the queue knows: one a write still on its way created, or one created since it was last idle. */
+/** True for a placeholder the queue knows: one a write still on its way created, or one Studio gave an id for. */
 export function isPlaceholder(key: string): boolean {
   return placeholders.has(key);
 }
@@ -266,7 +267,10 @@ async function drain() {
   }
   draining = false;
   if (pendingWrites === 0) {
-    placeholders.clear();
+    // A refused placeholder can't be resolved again, and nothing is on its way.
+    placeholders.forEach((id, key) => {
+      if (typeof id !== 'string') placeholders.delete(key);
+    });
     forgetStudioSlices();
     idle?.resolve();
     idle = null;
