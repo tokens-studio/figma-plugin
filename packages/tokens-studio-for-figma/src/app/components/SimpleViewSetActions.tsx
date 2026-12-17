@@ -54,13 +54,23 @@ export function SimpleViewSetActions({
     [addModePath, simpleView],
   );
 
-  useEffect(() => {
-    if (addModeCollection) setName('');
-  }, [addModeCollection]);
+  // Each pull, rebuild or confirmed write stores a new Simple view object, so the targets above are new objects too.
+  // The name is reset only when a dialog opens for another collection or mode, which their ids tell apart.
+  const addModeKey = addModeCollection ? `collection:${addModeCollection.id}` : null;
+  let renameKey: string | null = null;
+  if (renameTarget?.kind === 'mode') renameKey = `mode:${renameTarget.mode.id}`;
+  if (renameTarget?.kind === 'collection') renameKey = `collection:${renameTarget.collection.id}`;
+  const renameStartName = renameTarget?.kind === 'mode' ? renameTarget.mode.name : renameTarget?.collection.name;
 
   useEffect(() => {
-    if (renameTarget) setName(renameTarget.kind === 'mode' ? renameTarget.mode.name : renameTarget.collection.name);
-  }, [renameTarget]);
+    if (addModeKey) setName('');
+  }, [addModeKey]);
+
+  useEffect(() => {
+    if (renameKey) setName(renameStartName ?? '');
+    // Only a new target resets the name: a new name for the same target (from a pull) must not wipe the input.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [renameKey]);
 
   const handleChangeName = useCallback((event: React.ChangeEvent<HTMLInputElement>) => setName(event.target.value), []);
   const openAddCollection = useCallback(() => {
