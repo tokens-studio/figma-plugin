@@ -7,6 +7,7 @@ import { Dispatch } from '../store';
 import useManageTokens from '../store/useManageTokens';
 import {
   activeTokenSetSelector, importedTokensSelector, importedThemesSelector, themesListSelector, renamedCollectionsSelector, storageTypeSelector, tokensSelector, isStudioSimpleViewSelector,
+  tokenSetMetadataSelector,
 } from '@/selectors';
 import Stack from './Stack';
 import AddIcon from '@/icons/add.svg';
@@ -27,18 +28,18 @@ function NewOrExistingToken({
   index,
 }: {
   token: ImportToken;
-  updateAction: string;
+  updateAction?: string;
   index: number;
-  removeToken: (token: ImportToken, index: number) => void;
-  updateToken: (token: ImportToken, index: number) => void;
+  removeToken?: (token: ImportToken, index: number) => void;
+  updateToken?: (token: ImportToken, index: number) => void;
 }) {
   const { t } = useTranslation(['general', 'tokens']);
   const onRemoveToken = React.useCallback(() => {
-    removeToken(token, index);
+    removeToken?.(token, index);
   }, [removeToken, token, index]);
 
   const onUpdateToken = React.useCallback(() => {
-    updateToken(token, index);
+    updateToken?.(token, index);
   }, [updateToken, token, index]);
 
   const importedTokens = useSelector(importedTokensSelector);
@@ -89,10 +90,12 @@ function NewOrExistingToken({
           </Text>
         )}
       </Stack>
-      <Stack direction="row" align="center" gap={1}>
-        <IconButton variant="invisible" size="small" data-testid="imported-tokens-dialog-update-button" tooltip={updateAction} icon={<AddIcon />} onClick={onUpdateToken} />
-        <IconButton variant="invisible" size="small" data-testid="imported-tokens-dialog-remove-button" tooltip={t('ignore')} icon={<TrashIcon />} onClick={onRemoveToken} />
-      </Stack>
+      {updateToken && removeToken && (
+        <Stack direction="row" align="center" gap={1}>
+          <IconButton variant="invisible" size="small" data-testid="imported-tokens-dialog-update-button" tooltip={updateAction} icon={<AddIcon />} onClick={onUpdateToken} />
+          <IconButton variant="invisible" size="small" data-testid="imported-tokens-dialog-remove-button" tooltip={t('ignore')} icon={<TrashIcon />} onClick={onRemoveToken} />
+        </Stack>
+      )}
     </Stack>
   );
 }
@@ -108,6 +111,7 @@ export default function ImportedTokensDialog() {
   const renamedCollections = useSelector(renamedCollectionsSelector);
   const isSimpleView = useSelector(isStudioSimpleViewSelector);
   const storageType = useSelector(storageTypeSelector);
+  const tokenSetMetadata = useSelector(tokenSetMetadataSelector);
   const [newThemes, setNewThemes] = React.useState(importedThemes.newThemes);
   const [updatedThemes, setUpdatedThemes] = React.useState(importedThemes.updatedThemes);
   const [newTokens, setNewTokens] = React.useState(importedTokens.newTokens);
@@ -116,6 +120,16 @@ export default function ImportedTokensDialog() {
   const [shouldTriggerUpdate, setShouldTriggerUpdate] = React.useState(false);
 
   const { t } = useTranslation(['tokens']);
+
+  // Tokens Studio sync writes the new tokens when the import is confirmed (setTokensFromVariables marks their sets).
+  // They're listed apart, with no create or ignore: Import all only adds them to this file, as createMultipleTokens
+  // skips the sets marked this way.
+  const isSavedToStudio = React.useCallback(
+    (token: ImportToken) => !!(tokenSetMetadata?.[token.parent ?? ''] as { fromVariableImport?: boolean } | undefined)?.fromVariableImport,
+    [tokenSetMetadata],
+  );
+  const savedNewTokens = React.useMemo(() => newTokens.filter(isSavedToStudio), [newTokens, isSavedToStudio]);
+  const unsavedNewTokens = React.useMemo(() => newTokens.filter((token) => !isSavedToStudio(token)), [newTokens, isSavedToStudio]);
 
   // Trigger document update when shouldTriggerUpdate is set
   React.useEffect(() => {
@@ -137,12 +151,12 @@ export default function ImportedTokensDialog() {
     setUpdatedTokens(tokens);
   }, [setUpdatedTokens, updatedTokens]);
 
-  const handleIgnoreNewToken = React.useCallback((token, index) => {
-    setNewTokens(newTokens.filter((newToken) => newTokens.indexOf(newToken) !== index));
+  const handleIgnoreNewToken = React.useCallback((token) => {
+    setNewTokens(newTokens.filter((newToken) => newToken !== token));
   }, [setNewTokens, newTokens]);
 
   const handleCreateAllClick = React.useCallback(() => {
-    const multipleNewTokens = newTokens.map((token) => ({
+    const multipleNewTokens = unsavedNewTokens.map((token) => ({
       ...token,
       parent: token.parent || activeTokenSet,
       shouldUpdateDocument: false,
@@ -150,9 +164,9 @@ export default function ImportedTokensDialog() {
 
     // Create new Tokens
     importMultipleTokens({ multipleNewTokens });
-    setNewTokens([]);
+    setNewTokens(savedNewTokens);
     setShouldTriggerUpdate(true);
-  }, [activeTokenSet, importMultipleTokens, newTokens]);
+  }, [activeTokenSet, importMultipleTokens, unsavedNewTokens, savedNewTokens]);
 
   const handleUpdateAllClick = React.useCallback(() => {
     const multipleUpdatedTokens = updatedTokens.map((token) => ({
@@ -325,13 +339,27 @@ export default function ImportedTokensDialog() {
       )}
     >
       <Stack direction="column" gap={6}>
-        {newTokens.length > 0 && (
+        {savedNewTokens.length > 0 && (
+          <Accordion
+            label={t('studioSync.savedOnImport', { ns: 'tokens' })}
+            isOpenByDefault
+            extra={<Count count={savedNewTokens.length} />}
+          >
+            <Stack direction="column" gap={3} data-testid="imported-tokens-saved-to-studio">
+              <Text size="small" muted>{t('studioSync.savedOnImportDescription', { ns: 'tokens' })}</Text>
+              {savedNewTokens.slice(0, ListLength - 1).map((token, index) => (
+                <NewOrExistingToken key={token.parent + token.name} index={index} token={token} />
+              ))}
+            </Stack>
+          </Accordion>
+        )}
+        {unsavedNewTokens.length > 0 && (
           <Accordion
             label={t('newTokens', { ns: 'tokens' })}
             isOpenByDefault
             extra={(
               <Stack direction="row" gap={2} align="center">
-                <Count count={newTokens.length} />
+                <Count count={unsavedNewTokens.length} />
                 {' '}
                 <Button variant="secondary" data-testid="button-import-create-all" onClick={handleCreateAllClick}>
                   {t('createAll', { ns: 'tokens' })}
@@ -340,7 +368,7 @@ export default function ImportedTokensDialog() {
             )}
           >
             {
-              newTokens.slice(0, ListLength - 1).map((token, index) => (
+              unsavedNewTokens.slice(0, ListLength - 1).map((token, index) => (
                 <NewOrExistingToken
                   key={token.parent + token.name}
                   index={index}
@@ -352,7 +380,7 @@ export default function ImportedTokensDialog() {
               ))
 }
             {' '}
-            {newTokens.length > ListLength && (
+            {unsavedNewTokens.length > ListLength && (
             <Text
               css={{ marginBlockStart: '$3' }}
               size="small"
@@ -361,7 +389,7 @@ export default function ImportedTokensDialog() {
               {' '}
               {t('and', { ns: 'general' })}
               {' '}
-              {newTokens.length - ListLength}
+              {unsavedNewTokens.length - ListLength}
               {' '}
               {t('more', { ns: 'general' })}
 
