@@ -15,6 +15,7 @@ import {
   reorderSimpleModes,
   setSimpleDefaultMode,
 } from './simpleViewActions';
+import { findCollectionByFolder } from '@/utils/tokensStudio/simpleView';
 import { whenStudioWritesIdle } from './studioWrites';
 import { reloadStudioProject } from './tokensStudioOAuth';
 
@@ -406,6 +407,45 @@ describe('Simple view theme management is optimistic', () => {
     expect(await renameCollection).toBe(false);
     expect(await renameMode).toBe(false);
     expect(view()).toEqual(viewBefore);
+  });
+
+  it('renames a mode\'s set with the mode before Studio answers, and back when it refuses', async () => {
+    const viewBefore = view();
+    const metadata = () => store.getState().tokenState.tokenSetMetadata;
+
+    const write = renameSimpleMode(dark, 'Night');
+    expect(sets()).toEqual(['Color-mode/Light', 'Color-mode/Night']);
+    expect(view()!.collections[0].modes[1]).toMatchObject({ name: 'Night', tokenSetName: 'Color-mode/Night' });
+    expect(metadata()['Color-mode/Night']).toMatchObject({ id: 's-dark' });
+    expect(findCollectionByFolder(view(), 'Color-mode')).not.toBeNull();
+
+    await until(() => replies.length === 1);
+    refuse('Name is taken');
+    expect(await write).toBe(false);
+
+    expect(sets()).toEqual(['Color-mode/Light', 'Color-mode/Dark']);
+    expect(metadata()['Color-mode/Dark']).toMatchObject({ id: 's-dark' });
+    expect(view()).toEqual(viewBefore);
+  });
+
+  it('renames a collection\'s sets with it, so a mode added meanwhile lands in the same folder', async () => {
+    const viewBefore = view();
+
+    const rename = renameSimpleCollection(collection, 'Appearance');
+    expect(sets()).toEqual(['Appearance/Light', 'Appearance/Dark']);
+    expect(findCollectionByFolder(view(), 'Appearance')).not.toBeNull();
+    const addMode = addSimpleMode(view()!.collections[0], 'Sepia');
+    expect(sets()).toEqual(['Appearance/Light', 'Appearance/Dark', 'Appearance/Sepia']);
+
+    await until(() => replies.length === 1);
+    refuse('Name is taken');
+    await until(() => replies.length === 1);
+    expect(sets()).toContain('Color-mode/Light');
+    expect(sets()).toContain('Color-mode/Dark');
+    expect(view()!.collections[0].name).toBe(viewBefore!.collections[0].name);
+    ok({ data: { id: 'o-sepia' }, meta: { token_set_id: 's-sepia' } });
+    expect(await rename).toBe(false);
+    await addMode;
   });
 
   it('removes a mode and a collection before Studio answers, and puts them back where they were when it refuses', async () => {
