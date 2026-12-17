@@ -242,6 +242,34 @@ describe('Tokens Studio writes are optimistic', () => {
     });
   });
 
+  describe('importing while signed out', () => {
+    const signInNotices = () => jest.mocked(notifyToUI).mock.calls
+      .filter(([message]) => String(message).includes('Sign in to Tokens Studio again'));
+    const token = (parent: string) => ({
+      name: 'size', value: '4', type: TokenTypes.NUMBER, parent,
+    });
+
+    beforeEach(() => {
+      useAuthStore.setState({ oauthTokens: null } as any);
+    });
+
+    it('says once that the user must sign in, for a confirmed import into several new sets', async () => {
+      await store.dispatch.tokenState.createMultipleTokens([token('a'), token('b'), token('c')] as any);
+
+      expect(sent).toEqual([]);
+      expect(signInNotices()).toHaveLength(1);
+    });
+
+    it('says once that the user must sign in, for a variables import into several new sets', async () => {
+      await store.dispatch.tokenState.setTokensFromVariables({
+        a: [token('A/Mode 1')], b: [token('B/Mode 1')], c: [token('C/Mode 1')],
+      } as any);
+
+      expect(sent).toEqual([]);
+      expect(signInNotices()).toHaveLength(1);
+    });
+  });
+
   describe('switching project while a write is on its way', () => {
     it('records nothing Studio assigned in the project the plugin shows now', async () => {
       store.dispatch.tokenState.createToken(color('primary'));
