@@ -424,6 +424,26 @@ describe('Tokens Studio writes are optimistic', () => {
       expect(notifyToUI).toHaveBeenCalledWith('Couldn\'t reorder token sets: Reorder failed', { error: true });
     });
 
+    it('reorders the other sets when Studio refused to create one of them', async () => {
+      store.dispatch.tokenState.addTokenSet('motion');
+      store.dispatch.tokenState.setTokenSetOrder(['brand', 'motion', 'global']);
+
+      await waiting(1);
+      refuse();
+      await waiting(2);
+      expect(requests()).toEqual([
+        'POST /api/v1/projects/p1/token_sets',
+        'PATCH /api/v1/projects/p1/token_sets/s-brand',
+        'PATCH /api/v1/projects/p1/token_sets/s-global',
+      ]);
+      ok();
+      ok();
+      await whenStudioWritesIdle();
+
+      expect(sets()).toEqual(['brand', 'global']);
+      expect(notifyToUI).not.toHaveBeenCalledWith(expect.stringContaining('Couldn\'t reorder'), expect.anything());
+    });
+
     it('keeps the later order when an earlier reorder is refused while the later one is on its way', async () => {
       store.dispatch.tokenState.addTokenSet('motion');
       await waiting(1);
