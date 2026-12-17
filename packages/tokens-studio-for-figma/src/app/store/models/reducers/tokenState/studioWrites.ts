@@ -1,4 +1,5 @@
 import type { TokenState } from '../../tokenState';
+import { updateTokenSetsInState } from '@/utils/tokenset/updateTokenSetsInState';
 
 // Reducers for writes to Tokens Studio: they record what Studio assigned, or take a refused change back out.
 // None has an effect, so none writes to Studio again.
@@ -58,4 +59,18 @@ export function removeStudioToken(state: TokenState, { parent, name }: { parent:
   const tokens = state.tokens[parent];
   if (!tokens?.some((token) => token.name === name)) return state;
   return { ...state, tokens: { ...state.tokens, [parent]: tokens.filter((token) => token.name !== name) } };
+}
+
+/**
+ * Renames sets the way Studio does with their mode or collection, ids included. A pair whose set is gone, or whose
+ * new name is taken, is skipped.
+ */
+export function renameStudioTokenSets(state: TokenState, renames: Array<[string, string]>): TokenState {
+  const applicable = new Map(renames.filter(([from, to]) => from !== to && from in state.tokens && !(to in state.tokens)));
+  if (!applicable.size) return state;
+  const renamed = updateTokenSetsInState(state, (name, tokens) => [applicable.get(name) ?? name, tokens]);
+  const tokenSetMetadata = Object.fromEntries(Object.entries(state.tokenSetMetadata).map(([name, metadata]) => (
+    [applicable.get(name) ?? name, metadata]
+  )));
+  return { ...renamed, tokenSetMetadata };
 }
