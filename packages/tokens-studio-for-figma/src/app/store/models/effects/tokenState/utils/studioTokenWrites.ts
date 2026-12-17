@@ -43,12 +43,15 @@ function setId(rootState: RootState, set: string, local = findLocalTokenSet(set)
   return (rootState.tokenState.tokenSetMetadata[set] as any)?.id ?? (local ? resolvePlaceholder(local) : undefined);
 }
 
-/** Runs `read`; undefined when it needs something Studio refused to create, so there is nothing to write. */
+/**
+ * Runs `read`; undefined when it needs something Studio refused to create, so there is nothing to write. Throws when
+ * the id is missing for another reason, so the write is reported.
+ */
 function unlessRefused<T>(read: () => T): { value: T } | undefined {
   try {
     return { value: read() };
   } catch (error) {
-    if (error instanceof DependencyFailedError) return undefined;
+    if (error instanceof DependencyFailedError && error.reason === 'refused') return undefined;
     throw error;
   }
 }
