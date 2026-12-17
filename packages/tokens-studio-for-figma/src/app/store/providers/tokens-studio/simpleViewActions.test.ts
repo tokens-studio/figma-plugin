@@ -533,6 +533,23 @@ describe('Simple view theme management is optimistic', () => {
     expect(await addMode).toBe(true);
   });
 
+  it('deletes a mode by its Studio id from a dialog opened before Studio confirmed it, once every write is through', async () => {
+    const addMode = addSimpleMode(collection, 'Temp');
+    // A confirm dialog opened now holds on to the mode as it is shown, with its placeholder id.
+    const temp = view()!.collections[0].modes[2];
+
+    await until(() => replies.length === 1);
+    ok({ data: { id: 'o-temp' }, meta: { token_set_id: 's-temp' } });
+    await addMode;
+    await whenStudioWritesIdle();
+
+    const deleteMode = deleteSimpleMode(temp);
+    await until(() => replies.length === 1);
+    expect(writes()[1]).toEqual(['DELETE', '/api/v1/projects/p1/theme_options/o-temp', undefined]);
+    ok();
+    expect(await deleteMode).toBe(true);
+  });
+
   it('holds a pull asked for while a write is on its way until Studio has the write', async () => {
     const write = addSimpleMode(collection, 'Sepia');
     const pulled = reloadStudioProject();
