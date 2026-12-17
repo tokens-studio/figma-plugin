@@ -1,4 +1,5 @@
 import { notifyToUI } from '@/plugin/notifiers';
+import { RestTimeoutError } from '@/utils/tokensStudio/RestTimeoutError';
 import {
   enqueueStudioWrite,
   forgetStudioSlices,
@@ -166,6 +167,36 @@ describe('studioWrites', () => {
     await whenStudioWritesIdle();
     expect(await enqueueStudioWrite({ failure: 'x', rebase: { slice, change: append('c') }, send: async () => ({}) })).toBe(true);
     expect(list).toEqual(['a', 'c']);
+  });
+
+  it('keeps a write Studio didn\'t answer in time, pulls the project, and says the outcome isn\'t known', async () => {
+    const pull = jest.fn(async () => {});
+    setStudioPull(pull);
+    const revert = jest.fn();
+    const created = newPlaceholder('mode');
+    const sentIds: string[] = [];
+
+    const write = enqueueStudioWrite({
+      failure: 'Couldn\'t add b',
+      creates: [created],
+      rebase: { slice, change: append('b') },
+      revert,
+      send: async () => { throw new RestTimeoutError(); },
+    });
+    const dependent = enqueueStudioWrite({ failure: 'Couldn\'t reorder', send: async () => { sentIds.push(studioId(created)); return {}; } });
+
+    expect(await Promise.all([write, dependent])).toEqual([false, false]);
+    await whenStudioWritesIdle();
+
+    expect(list).toEqual(['a', 'b']);
+    expect(revert).not.toHaveBeenCalled();
+    expect(sentIds).toEqual([]);
+    expect(pull).toHaveBeenCalledTimes(1);
+    expect(notifyToUI).toHaveBeenCalledWith(`Couldn't add b: ${new RestTimeoutError().message}`, { error: true });
+    expect(notifyToUI).toHaveBeenCalledWith(
+      'Couldn\'t reorder: it needed an earlier change that Tokens Studio didn\'t confirm in time. The project was reloaded: try again.',
+      { error: true },
+    );
   });
 
   it('pulls once every write is through, and only then', async () => {
