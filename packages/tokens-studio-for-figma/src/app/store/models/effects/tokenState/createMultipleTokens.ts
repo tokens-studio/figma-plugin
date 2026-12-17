@@ -1,7 +1,7 @@
 import type { RematchDispatch } from '@rematch/core';
 import type { RootModel } from '@/types/RootModel';
 import { StorageProviderType } from '@/constants/StorageProviderType';
-import { pushToTokensStudioOAuth, reloadStudioProject } from '../../../providers/tokens-studio/tokensStudioOAuth';
+import { pushToTokensStudioOAuth, reloadStudioProject, type StudioPushBatch } from '../../../providers/tokens-studio/tokensStudioOAuth';
 import { store } from '@/app/store';
 import type { CreateSingleTokenData } from '@/app/store/useManageTokens';
 import { getStudioSimpleView } from '@/selectors/studioSimpleViewSelector';
@@ -36,6 +36,8 @@ export function createMultipleTokens(dispatch: RematchDispatch<RootModel>) {
     // Simple view: Studio makes sets only with a collection or mode, so tokens for a set it doesn't have stay out.
     const isSimpleView = !!getStudioSimpleView(currentState);
     const refusedSets: string[] = [];
+    // One sign-in message for the whole import, not one per set.
+    const signIn: StudioPushBatch = {};
 
     for (const [setName, tokens] of Object.entries(tokensBySet)) {
       const setMeta = store.getState().tokenState.tokenSetMetadata[setName] as any;
@@ -59,6 +61,7 @@ export function createMultipleTokens(dispatch: RematchDispatch<RootModel>) {
             context: context as any,
             action: 'CREATE_TOKEN_SET',
             data: { name: setName },
+            batch: signIn,
           });
 
           if (setResult?.data?.id) {
@@ -90,6 +93,7 @@ export function createMultipleTokens(dispatch: RematchDispatch<RootModel>) {
         context: context as any,
         action: 'BATCH_CREATE_TOKENS',
         data: allTokensToCreate,
+        batch: signIn,
       });
     }
 

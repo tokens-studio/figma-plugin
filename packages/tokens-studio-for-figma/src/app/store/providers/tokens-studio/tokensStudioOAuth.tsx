@@ -68,7 +68,13 @@ interface PushToTokensStudioOAuth {
   rethrowErrors?: boolean;
   // False when the caller reports the outcome of several writes in one message.
   notifyOnSuccess?: boolean;
+  // Shared by the requests of one import: once one finds the user signed out, the rest send nothing and the user
+  // is told once.
+  batch?: StudioPushBatch;
 }
+
+/** The requests of one import, which report a lapsed sign-in once between them. */
+export type StudioPushBatch = { signedOut?: boolean };
 
 const ACTION_LABELS: Record<string, string> = {
   BATCH_CREATE_TOKENS: 'Created tokens',
@@ -87,8 +93,9 @@ const ACTION_LABELS: Record<string, string> = {
 };
 
 export const pushToTokensStudioOAuth = async ({
-  context, action, data, successCallback, rethrowErrors, notifyOnSuccess = true,
+  context, action, data, successCallback, rethrowErrors, notifyOnSuccess = true, batch,
 }: PushToTokensStudioOAuth) => {
+  if (batch?.signedOut) return null;
   let accessToken: string;
   try {
     // Throws when signed out, so the write is reported like any other that wasn't saved.
@@ -96,6 +103,7 @@ export const pushToTokensStudioOAuth = async ({
   } catch (error) {
     console.error('Failed to refresh Tokens Studio sign-in before push:', error);
     if (rethrowErrors) throw error;
+    if (batch) batch.signedOut = true;
     notifyToUI(`Failed to sync: ${describeStudioSyncError(error).message}`, { error: true });
     return null;
   }

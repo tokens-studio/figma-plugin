@@ -1,7 +1,7 @@
 import type { RematchDispatch } from '@rematch/core';
 import type { RootModel } from '@/types/RootModel';
 import { StorageProviderType } from '@/constants/StorageProviderType';
-import { pushToTokensStudioOAuth, reloadStudioProject } from '../../../providers/tokens-studio/tokensStudioOAuth';
+import { pushToTokensStudioOAuth, reloadStudioProject, type StudioPushBatch } from '../../../providers/tokens-studio/tokensStudioOAuth';
 import { notifyThemePushFailures, pushThemeToTokensStudioOAuth, type ThemePushFailure } from './utils/pushThemeToTokensStudioOAuth';
 import {
   resolveSanitizedKey,
@@ -70,6 +70,8 @@ export function setTokensFromVariables(dispatch: RematchDispatch<RootModel>) {
     // Sets of a collection whose batch wasn't sent or was refused.
     const droppedSets: string[] = [];
     const missingDefaults: MissingDefaultMode[] = [];
+    // One sign-in message for the whole import, not one per set.
+    const signIn: StudioPushBatch = {};
     const hasChangeSetId = !!(context as any)?.changeSetId;
     // Plugin-only flows keep the raw names: this effect only runs for TOKENS_STUDIO_OAUTH.
     const newTokens = importedTokensToCreateInStudio(currentState.tokenState);
@@ -108,6 +110,7 @@ export function setTokensFromVariables(dispatch: RematchDispatch<RootModel>) {
             context: context as any,
             action: 'CREATE_TOKEN_SET',
             data: { name: setName },
+            batch: signIn,
           });
 
           if (setResult?.data?.id) {
@@ -150,6 +153,7 @@ export function setTokensFromVariables(dispatch: RematchDispatch<RootModel>) {
             context: context as any,
             action: 'BATCH_CREATE_TOKENS',
             data: rows,
+            batch: signIn,
           });
           if (result) {
             // Mark fromVariableImport so createMultipleTokens skips these sets when the user confirms in the
