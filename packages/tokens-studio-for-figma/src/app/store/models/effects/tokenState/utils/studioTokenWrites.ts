@@ -225,7 +225,8 @@ export function reorderStudioTokenSets(dispatch: Dispatch, rootState: RootState,
     },
     send: async () => {
       const writes = order.flatMap((name, index) => {
-        const id = setId(rootState, name, localSets.get(name));
+        // A set Studio refused to create was taken back out: the others still move.
+        const id = unlessRefused(() => setId(rootState, name, localSets.get(name)))?.value;
         return id ? [pushToTokensStudioOAuth({
           context,
           action: 'UPDATE_TOKEN_SET',
