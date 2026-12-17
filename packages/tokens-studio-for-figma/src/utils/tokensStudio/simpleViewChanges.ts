@@ -22,8 +22,18 @@ export function removeCollection(view: View, collectionId: string): View {
   return mapCollections(view, (collections) => collections.filter(({ id }) => id !== collectionId));
 }
 
+/** The name of the set Studio gives a mode: `<Collection>/<Mode>`. Undefined for a set named otherwise. */
+function renamedSetName(mode: StudioSimpleMode, collectionName: string, folder: string, modeName: string) {
+  return mode.tokenSetName === `${collectionName}/${mode.name}` ? `${folder}/${modeName}` : mode.tokenSetName;
+}
+
+/** Studio renames each mode's set with the collection. */
 export function renameCollection(view: View, collectionId: string, name: string): View {
-  return mapCollection(view, collectionId, (collection) => ({ ...collection, name }));
+  return mapCollection(view, collectionId, (collection) => ({
+    ...collection,
+    name,
+    modes: collection.modes.map((mode) => ({ ...mode, tokenSetName: renamedSetName(mode, collection.name, name, mode.name) })),
+  }));
 }
 
 export function addMode(view: View, collectionId: string, mode: StudioSimpleMode): View {
@@ -42,10 +52,16 @@ export function removeMode(view: View, modeId: string): View {
   }));
 }
 
+/** Studio renames the mode's set with it. */
 export function renameMode(view: View, modeId: string, name: string): View {
   return mapCollections(view, (collections) => collections.map((collection) => (
     collection.modes.some(({ id }) => id === modeId)
-      ? { ...collection, modes: collection.modes.map((mode) => (mode.id === modeId ? { ...mode, name } : mode)) }
+      ? {
+        ...collection,
+        modes: collection.modes.map((mode) => (
+          mode.id === modeId ? { ...mode, name, tokenSetName: renamedSetName(mode, collection.name, collection.name, name) } : mode
+        )),
+      }
       : collection
   )));
 }

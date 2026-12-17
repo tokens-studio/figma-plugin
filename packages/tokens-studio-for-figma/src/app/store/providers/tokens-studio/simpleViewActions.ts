@@ -5,7 +5,7 @@ import type { StudioSimpleCollection, StudioSimpleMode, StudioSimpleView } from 
 import * as change from '@/utils/tokensStudio/simpleViewChanges';
 import { studioText } from '@/utils/tokensStudio/studioText';
 import { pushToTokensStudioOAuth } from './tokensStudioOAuth';
-import { newLocalTokenSet } from './studioPlaceholders';
+import { newLocalTokenSet, renameLocalTokenSet } from './studioPlaceholders';
 import {
   enqueueStudioWrite, localId, newPlaceholder, studioId, type StudioSlice,
 } from './studioWrites';
@@ -25,6 +25,8 @@ type SimpleWrite = {
   failure: string;
   /** Token sets to show at once, for a new collection or mode. */
   sets?: string[];
+  /** Sets to rename at once, as Studio renames them with their collection or mode: `[from, to]`. */
+  renames?: Array<[string, string]>;
   confirm?: (results: any[]) => Record<string, string>;
   /** Records what Studio assigned in the plugin's state, while it still shows the project. */
   record?: (results: any[]) => void;
@@ -37,8 +39,15 @@ const simpleViewSlice: StudioSlice<StudioSimpleView | null> = {
   write: (view) => store.dispatch.tokenState.setStudioSimpleView(view),
 };
 
+function renameSets(renames: Array<[string, string]>) {
+  if (!renames.length) return;
+  store.dispatch.tokenState.renameStudioTokenSets(renames);
+  // A set Studio hasn't confirmed yet keeps its placeholder under the new name.
+  renames.forEach(([from, to]) => renameLocalTokenSet(from, to));
+}
+
 function runSimpleWrite({
-  steps, change: changeView, success, failure, sets = [], confirm, record, creates,
+  steps, change: changeView, success, failure, sets = [], renames = [], confirm, record, creates,
 }: SimpleWrite): Promise<boolean> {
   const state = store.getState();
   // Only for a project in Simple view: every other project keeps the plugin's usual flows. A dialog opened while
@@ -54,10 +63,14 @@ function runSimpleWrite({
     failure,
     creates,
     rebase: { slice: simpleViewSlice, change: changeView },
-    apply: () => addedSets.forEach((set) => store.dispatch.tokenState.addStudioTokenSet(set)),
+    apply: () => {
+      addedSets.forEach((set) => store.dispatch.tokenState.addStudioTokenSet(set));
+      renameSets(renames);
+    },
     revert: () => {
-      if (!addedSets.length) return;
+      if (!addedSets.length && !renames.length) return;
       addedSets.forEach((set) => store.dispatch.tokenState.removeStudioTokenSet(set));
+      renameSets(renames.map(([from, to]) => [to, from]));
       store.dispatch.tokenState.updateDocument({ updateRemote: false, shouldUpdateNodes: false });
     },
     send: async () => {
@@ -132,6 +145,9 @@ export function addSimpleCollection(name: string) {
 
 export function renameSimpleCollection(collection: StudioSimpleCollection, name: string) {
   return runSimpleWrite({
+    renames: collection.modes.flatMap((mode) => (
+      mode.tokenSetName === `${collection.name}/${mode.name}` ? [[mode.tokenSetName, `${name}/${mode.name}`] as [string, string]] : []
+    )),
     steps: () => [{ action: 'UPDATE_THEME_GROUP', data: { id: studioId(collection.id), name } }],
     change: (view) => change.renameCollection(view, localId(collection.id), name),
     success: studioText('simpleView.toasts.renamedCollection', { oldName: collection.name, name }),
@@ -174,7 +190,9 @@ export function addSimpleMode(collection: StudioSimpleCollection, name: string) 
 }
 
 export function renameSimpleMode(mode: StudioSimpleMode, name: string) {
+  const folder = mode.tokenSetName?.endsWith(`/${mode.name}`) ? mode.tokenSetName.slice(0, -mode.name.length - 1) : null;
   return runSimpleWrite({
+    renames: folder ? [[mode.tokenSetName!, `${folder}/${name}`]] : [],
     steps: () => [{ action: 'UPDATE_THEME', data: { id: studioId(mode.id), name } }],
     change: (view) => change.renameMode(view, localId(mode.id), name),
     success: studioText('simpleView.toasts.renamedMode', { oldName: mode.name, name }),
