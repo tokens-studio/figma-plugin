@@ -11,6 +11,7 @@ import Modal from './Modal';
 import { editProhibitedSelector } from '@/selectors';
 import type { StudioSimpleView } from '@/types/StudioSimpleView';
 import { findCollectionByFolder, findModeBySetName } from '@/utils/tokensStudio/simpleView';
+import { stableId } from '@/app/store/providers/tokens-studio/studioWrites';
 import {
   addSimpleCollection, addSimpleMode, renameSimpleCollection, renameSimpleMode,
 } from '@/app/store/providers/tokens-studio/simpleViewActions';
@@ -53,11 +54,12 @@ export function SimpleViewSetActions({
   );
 
   // Each pull, rebuild or confirmed write stores a new Simple view object, so the targets above are new objects too.
-  // The name is reset only when a dialog opens for another collection or mode, which their ids tell apart.
-  const addModeKey = addModeCollection ? `collection:${addModeCollection.id}` : null;
+  // The name is reset only when a dialog opens for another collection or mode, which their stable ids tell apart:
+  // the id changes when Studio confirms one created in the plugin.
+  const addModeKey = addModeCollection ? `collection:${stableId(addModeCollection.id)}` : null;
   let renameKey: string | null = null;
-  if (renameTarget?.kind === 'mode') renameKey = `mode:${renameTarget.mode.id}`;
-  if (renameTarget?.kind === 'collection') renameKey = `collection:${renameTarget.collection.id}`;
+  if (renameTarget?.kind === 'mode') renameKey = `mode:${stableId(renameTarget.mode.id)}`;
+  if (renameTarget?.kind === 'collection') renameKey = `collection:${stableId(renameTarget.collection.id)}`;
   const renameStartName = renameTarget?.kind === 'mode' ? renameTarget.mode.name : renameTarget?.collection.name;
 
   useEffect(() => {
