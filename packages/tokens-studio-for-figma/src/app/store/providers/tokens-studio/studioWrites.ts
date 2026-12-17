@@ -1,5 +1,6 @@
 import { notifyToUI } from '@/plugin/notifiers';
 import { RestApiError } from '@/utils/tokensStudio/restApi';
+import { RestTimeoutError } from '@/utils/tokensStudio/RestTimeoutError';
 import { describeSimpleViewRefusal } from '@/utils/tokensStudio/simpleView';
 import { studioText } from '@/utils/tokensStudio/studioText';
 import { RefreshError } from '@/app/services/RefreshError';
@@ -58,11 +59,22 @@ export type StudioWrite<R = any> = {
   pullOnRefusal?: boolean;
 };
 
-/** A write needed something an earlier write was to create in Studio, and Studio refused that one. */
+/** Why a placeholder has no Studio id: Studio refused the write creating it, or didn't answer it in time. */
+export type MissingIdReason = 'refused' | 'unconfirmed';
+
+const DEPENDENCY_MESSAGES: Record<MissingIdReason, string> = {
+  refused: 'it needed an earlier change that wasn\'t saved.',
+  unconfirmed: 'it needed an earlier change that Tokens Studio didn\'t confirm in time. The project was reloaded: try again.',
+};
+
+/** A write needed something an earlier write was to create in Studio, and there is no Studio id for it. */
 export class DependencyFailedError extends Error {
-  constructor() {
-    super('it needed an earlier change that wasn\'t saved.');
+  reason: MissingIdReason;
+
+  constructor(reason: MissingIdReason = 'refused') {
+    super(DEPENDENCY_MESSAGES[reason]);
     this.name = 'DependencyFailedError';
+    this.reason = reason;
   }
 }
 
@@ -81,6 +93,8 @@ type Tracked = { slice: StudioSlice<any>; base: any; pending: StudioWrite[] };
 // Placeholder → Studio id; null once the write creating it was refused, undefined while it is on its way. Studio ids
 // are kept once the writes are through: a dialog opened before Studio answered still holds the placeholder.
 const placeholders = new Map<string, string | null | undefined>();
+// Why a placeholder that is null has no id, when Studio didn't refuse it.
+const missingIds = new Map<string, MissingIdReason>();
 // Studio id → the placeholder it replaced. Kept once the writes are through, for `stableId`.
 const replaced = new Map<string, string>();
 const tracked = new Map<string, Tracked>();
@@ -115,7 +129,7 @@ export function isPlaceholder(key: string): boolean {
 export function resolvePlaceholder(key: string): string | undefined {
   if (!placeholders.has(key)) return undefined;
   const id = placeholders.get(key);
-  if (id === null) throw new DependencyFailedError();
+  if (id === null) throw new DependencyFailedError(missingIds.get(key) ?? 'refused');
   return id;
 }
 
@@ -221,13 +235,28 @@ function refused(write: StudioWrite, error: unknown): false {
   return false;
 }
 
+/**
+ * Studio didn't answer the write in time, so it may have saved it or not. The plugin keeps showing it and pulls the
+ * project to find out. A write that needed an id it would have assigned isn't sent.
+ */
+function unconfirmed(write: StudioWrite, error: unknown): false {
+  write.creates?.forEach((key) => {
+    placeholders.set(key, null);
+    missingIds.set(key, 'unconfirmed');
+  });
+  settleSlice(write, true, write.stillCurrent?.() ?? true);
+  pullRequested = true;
+  notifyToUI(studioText('simpleView.toasts.failedWithReason', { failure: write.failure, reason: describeStudioWriteError(error) }), { error: true });
+  return false;
+}
+
 async function run(write: StudioWrite): Promise<boolean> {
   let result: any;
   try {
     result = await write.send();
   } catch (error) {
     console.error(`${write.failure}:`, error);
-    return refused(write, error);
+    return error instanceof RestTimeoutError ? unconfirmed(write, error) : refused(write, error);
   }
   if (result === null || result === undefined) return refused(write, null);
 
@@ -271,6 +300,7 @@ async function drain() {
     placeholders.forEach((id, key) => {
       if (typeof id !== 'string') placeholders.delete(key);
     });
+    missingIds.clear();
     forgetStudioSlices();
     idle?.resolve();
     idle = null;
