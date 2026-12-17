@@ -53,7 +53,7 @@ import {
 } from '../../../../utils/tokensStudio/restApi';
 import { describeSimpleViewRefusal } from '../../../../utils/tokensStudio/simpleView';
 import {
-  forgetStudioSlices, hasPendingStudioWrites, requestStudioPull, setStudioPull, studioWriteGeneration,
+  forgetStudioSlices, hasPendingStudioWrites, requestStudioPull, setStudioPull, studioWriteGeneration, trackStudioRequest,
 } from './studioWrites';
 
 type TokensStudioOAuthCredentials = Extract<StorageTypeCredentials, { provider: StorageProviderType.TOKENS_STUDIO_OAUTH }>;
@@ -92,9 +92,9 @@ const ACTION_LABELS: Record<string, string> = {
   DELETE_THEME: 'Deleted theme',
 };
 
-export const pushToTokensStudioOAuth = async ({
+async function sendToTokensStudioOAuth({
   context, action, data, successCallback, rethrowErrors, notifyOnSuccess = true, batch,
-}: PushToTokensStudioOAuth) => {
+}: PushToTokensStudioOAuth) {
   if (batch?.signedOut) return null;
   let accessToken: string;
   try {
@@ -261,7 +261,13 @@ export const pushToTokensStudioOAuth = async ({
     );
     return null;
   }
-};
+}
+
+/**
+ * Sends one change to Tokens Studio. Every request counts as a write on its way (see studioWrites), queued or not,
+ * so a pull doesn't read the project before Studio has it.
+ */
+export const pushToTokensStudioOAuth = (push: PushToTokensStudioOAuth) => trackStudioRequest(() => sendToTokensStudioOAuth(push));
 
 export function alignObjectKeys<T extends Record<string, any>>(obj: T, template: T, isSelectedTokenSets: boolean = false): T {
   if (!obj || !template || typeof obj !== 'object' || typeof template !== 'object') return obj;

@@ -316,6 +316,22 @@ async function drain() {
 }
 
 /**
+ * Counts a request to Studio as a write on its way, for requests sent outside the queue, such as an import's: a pull
+ * asked for meanwhile waits until it is through, and a pull that was reading the project meanwhile runs again.
+ */
+export async function trackStudioRequest<T>(send: () => Promise<T>): Promise<T> {
+  generation += 1;
+  pendingWrites += 1;
+  try {
+    return await send();
+  } finally {
+    generation += 1;
+    pendingWrites -= 1;
+    if (pendingWrites === 0) drain();
+  }
+}
+
+/**
  * Show a write in the plugin and send it to Studio after the writes before it. Resolves true when Studio saved
  * it, false when it was refused and taken back out. A write that pulls the project resolves after the pull.
  */
