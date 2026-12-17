@@ -59,12 +59,16 @@ export type StudioWrite<R = any> = {
   pullOnRefusal?: boolean;
 };
 
-/** Why a placeholder has no Studio id: Studio refused the write creating it, or didn't answer it in time. */
-export type MissingIdReason = 'refused' | 'unconfirmed';
+/**
+ * Why a placeholder has no Studio id: Studio refused the write creating it, didn't answer it in time, or saved it
+ * without returning the id.
+ */
+export type MissingIdReason = 'refused' | 'unconfirmed' | 'missing';
 
 const DEPENDENCY_MESSAGES: Record<MissingIdReason, string> = {
   refused: 'it needed an earlier change that wasn\'t saved.',
   unconfirmed: 'it needed an earlier change that Tokens Studio didn\'t confirm in time. The project was reloaded: try again.',
+  missing: 'Tokens Studio saved an earlier change without returning its id. The project was reloaded: try again.',
 };
 
 /** A write needed something an earlier write was to create in Studio, and there is no Studio id for it. */
@@ -273,9 +277,13 @@ async function run(write: StudioWrite): Promise<boolean> {
   } catch (error) {
     console.error('Failed to record what Tokens Studio saved:', error);
   }
-  // A placeholder Studio gave no id for can't be resolved by a later write.
+  // A placeholder Studio gave no id for can't be resolved by a later write. Studio saved what it stands for, so the
+  // pull after the writes brings its id in.
   write.creates?.forEach((key) => {
-    if (!placeholders.get(key)) placeholders.set(key, null);
+    if (placeholders.get(key)) return;
+    placeholders.set(key, null);
+    missingIds.set(key, 'missing');
+    pullRequested = true;
   });
   settleSlice(write, true, current);
   if (write.pullWhenIdle) pullRequested = true;
