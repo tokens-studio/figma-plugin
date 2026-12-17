@@ -3,6 +3,7 @@ import { useAuthStore } from '@/app/store/useAuthStore';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 import { TokenTypes } from '@/constants/TokenTypes';
 import { notifyToUI } from '@/plugin/notifiers';
+import { fetchProjectDataRest } from '@/utils/tokensStudio/fetchProjectDataRest';
 import { whenStudioWritesIdle } from '../providers/tokens-studio/studioWrites';
 
 // Writes to Tokens Studio show in the plugin at once. Studio answers later; a refusal takes the change back out.
@@ -172,6 +173,72 @@ describe('Tokens Studio writes are optimistic', () => {
         'Failed to sync: Sign in to Tokens Studio again to keep syncing this file.',
         { error: true },
       );
+    });
+  });
+
+  describe('a refused edit or delete', () => {
+    // What Studio still has after refusing: the pull after the refusal brings it back.
+    const studioCopy = () => ({
+      tokens: {
+        global: [{
+          name: 'existing', value: '#fff', type: TokenTypes.COLOR, $extensions: { id: 't-existing' },
+        }],
+        brand: [],
+      },
+      themes: [],
+      tokenSetOrder: ['global', 'brand'],
+      tokenSets: { global: { id: 's-global' }, brand: { id: 's-brand' } },
+      themeGroups: {},
+      changeSetId: 'cs1',
+      simpleView: null,
+    });
+    const errorNotices = () => jest.mocked(notifyToUI).mock.calls.filter(([, options]) => (options as any)?.error).map(([message]) => message);
+
+    beforeEach(() => {
+      jest.mocked(fetchProjectDataRest).mockReset().mockImplementation(async () => studioCopy() as any);
+    });
+
+    afterEach(() => {
+      jest.mocked(fetchProjectDataRest).mockReset().mockResolvedValue(null);
+    });
+
+    it('puts a refused edit back to what Studio has, and says which edit failed', async () => {
+      store.dispatch.tokenState.editToken({ ...color('existing', '#eee'), $extensions: { id: 't-existing' } });
+      expect(tokens().global[0].value).toBe('#eee');
+
+      await waiting(1);
+      refuse('Value is invalid');
+      await whenStudioWritesIdle();
+
+      expect(tokens().global[0].value).toBe('#fff');
+      expect(errorNotices()).toEqual(['Couldn\'t update token "existing": Value is invalid']);
+    });
+
+    it('puts a token back when Studio refuses to delete it, and says so', async () => {
+      store.dispatch.tokenState.deleteToken({ parent: 'global', path: 'existing', id: 't-existing' } as any);
+      expect(tokens().global).toEqual([]);
+
+      await waiting(1);
+      answer({ status: 403, body: { errors: [{ detail: 'Not allowed' }] } });
+      await whenStudioWritesIdle();
+
+      expect(tokens().global.map((token) => token.name)).toEqual(['existing']);
+      expect(errorNotices()).toEqual(['Couldn\'t delete token "existing": Not allowed']);
+    });
+
+    it.each([
+      ['renamed', () => store.dispatch.tokenState.renameTokenSet({ oldName: 'brand', newName: 'marque' }), 'Couldn\'t update token set "brand": Not allowed'],
+      ['deleted', () => store.dispatch.tokenState.deleteTokenSet('brand'), 'Couldn\'t delete token set "brand": Not allowed'],
+    ])('puts back a set Studio refused to have %s, and says so', async (_, change, notice) => {
+      change();
+      expect(sets()).not.toContain('brand');
+
+      await waiting(1);
+      answer({ status: 403, body: { errors: [{ detail: 'Not allowed' }] } });
+      await whenStudioWritesIdle();
+
+      expect(sets()).toEqual(['global', 'brand']);
+      expect(errorNotices()).toEqual([notice]);
     });
   });
 
