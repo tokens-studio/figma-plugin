@@ -54,6 +54,8 @@ export type StudioWrite<R = any> = {
   stillCurrent?: () => boolean;
   /** Pull the project from Studio once every write is through: Studio changed more than the write says. */
   pullWhenIdle?: boolean;
+  /** Pull the project once every write is through when Studio refuses this one: the plugin keeps no copy of what it replaced. */
+  pullOnRefusal?: boolean;
 };
 
 /** A write needed something an earlier write was to create in Studio, and Studio refused that one. */
@@ -210,7 +212,7 @@ function refused(write: StudioWrite, error: unknown): false {
   const current = write.stillCurrent?.() ?? true;
   settleSlice(write, false, current);
   if (current) write.revert?.();
-  if (write.pullWhenIdle) pullRequested = true;
+  if (write.pullWhenIdle || (write.pullOnRefusal && error !== null)) pullRequested = true;
   // Null: nothing was sent, and the user was already told why.
   if (error !== null) {
     notifyToUI(studioText('simpleView.toasts.failedWithReason', { failure: write.failure, reason: describeStudioWriteError(error) }), { error: true });

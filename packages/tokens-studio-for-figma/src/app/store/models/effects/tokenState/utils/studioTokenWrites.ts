@@ -120,6 +120,7 @@ export function editStudioToken(dispatch: Dispatch, rootState: RootState, parent
         context,
         action: ids.value.id ? 'EDIT_TOKEN' : 'CREATE_TOKEN',
         data: { ...tokenData(token), id: ids.value.id, token_set_id: ids.value.tokenSetId },
+        rethrowErrors: true,
       });
     },
     record: (result: any) => {
@@ -127,6 +128,8 @@ export function editStudioToken(dispatch: Dispatch, rootState: RootState, parent
       const at = local ? localTokenAt(local) : { parent, name };
       if (id && at) dispatch.tokenState.setStudioTokenId({ ...at, id });
     },
+    // The reducer replaced the token's earlier value: a pull brings back what Studio kept.
+    pullOnRefusal: true,
     stillCurrent: stillOn(context),
   });
 }
@@ -143,9 +146,11 @@ export function deleteStudioToken(rootState: RootState, parent: string, name: st
       const studioTokenId = unlessRefused(() => id ?? (local ? resolvePlaceholder(local) : undefined))?.value;
       if (!studioTokenId) return {};
       return pushToTokensStudioOAuth({
-        context, action: 'DELETE_TOKEN', data: { id: studioTokenId }, successCallback,
+        context, action: 'DELETE_TOKEN', data: { id: studioTokenId }, successCallback, rethrowErrors: true,
       });
     },
+    // The reducer removed the token: a pull brings it back.
+    pullOnRefusal: true,
     stillCurrent: stillOn(context),
   });
 }
@@ -189,8 +194,12 @@ export function updateStudioTokenSet(rootState: RootState, name: string, action:
       // Studio never got the set: there is nothing to change.
       const id = unlessRefused(() => setId(rootState, name, local))?.value;
       if (!id) return {};
-      return pushToTokensStudioOAuth({ context, action, data: { ...data, id } });
+      return pushToTokensStudioOAuth({
+        context, action, data: { ...data, id }, rethrowErrors: true,
+      });
     },
+    // The reducer renamed or removed the set: a pull brings back what Studio kept.
+    pullOnRefusal: true,
     stillCurrent: stillOn(context),
   });
 }

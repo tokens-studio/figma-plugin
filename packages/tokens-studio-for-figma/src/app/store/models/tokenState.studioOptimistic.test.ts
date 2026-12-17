@@ -170,7 +170,7 @@ describe('Tokens Studio writes are optimistic', () => {
         { error: true },
       );
       expect(notifyToUI).toHaveBeenCalledWith(
-        'Failed to sync: Sign in to Tokens Studio again to keep syncing this file.',
+        'Couldn\'t update token "existing": Sign in to Tokens Studio again to keep syncing this file.',
         { error: true },
       );
     });
