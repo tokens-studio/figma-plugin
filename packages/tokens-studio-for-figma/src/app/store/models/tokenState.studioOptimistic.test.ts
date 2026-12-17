@@ -5,6 +5,7 @@ import { TokenTypes } from '@/constants/TokenTypes';
 import { notifyToUI } from '@/plugin/notifiers';
 import { fetchProjectDataRest } from '@/utils/tokensStudio/fetchProjectDataRest';
 import { whenStudioWritesIdle } from '../providers/tokens-studio/studioWrites';
+import { reloadStudioProject } from '../providers/tokens-studio/tokensStudioOAuth';
 
 // Writes to Tokens Studio show in the plugin at once. Studio answers later; a refusal takes the change back out.
 
@@ -267,6 +268,49 @@ describe('Tokens Studio writes are optimistic', () => {
 
       expect(sent).toEqual([]);
       expect(signInNotices()).toHaveLength(1);
+    });
+  });
+
+  describe('an import\'s writes and a pull', () => {
+    const importEdit = () => store.dispatch.tokenState.editMultipleTokens([{
+      parent: 'global', name: 'existing', value: '#eee', type: TokenTypes.COLOR, $extensions: { id: 't-existing' },
+    }] as any);
+
+    afterEach(() => {
+      jest.mocked(fetchProjectDataRest).mockReset().mockResolvedValue(null);
+    });
+
+    it('holds a pull asked for while an import\'s write is on its way until Studio has it', async () => {
+      jest.mocked(fetchProjectDataRest).mockClear();
+      importEdit();
+      await waiting(1);
+
+      const pulled = reloadStudioProject();
+      await flush();
+      expect(fetchProjectDataRest).not.toHaveBeenCalled();
+
+      ok({ data: { id: 't-existing' } });
+      await pulled;
+      expect(fetchProjectDataRest).toHaveBeenCalledTimes(1);
+    });
+
+    it('pulls again when an import\'s write lands while a pull is reading the project', async () => {
+      let readProject!: (data: null) => void;
+      jest.mocked(fetchProjectDataRest).mockReset()
+        .mockImplementationOnce(() => new Promise((resolve) => { readProject = resolve; }))
+        .mockResolvedValue(null);
+      const pulled = reloadStudioProject();
+      await until(() => !!readProject);
+
+      importEdit();
+      await waiting(1);
+      ok({ data: { id: 't-existing' } });
+      await flush();
+      readProject(null);
+      await pulled;
+      await whenStudioWritesIdle();
+
+      expect(fetchProjectDataRest).toHaveBeenCalledTimes(2);
     });
   });
 
