@@ -9,6 +9,7 @@ import {
   addSimpleCollection, addSimpleMode, renameSimpleCollection, renameSimpleMode,
 } from '@/app/store/providers/tokens-studio/simpleViewActions';
 import { notifyToUI } from '@/plugin/notifiers';
+import { enqueueStudioWrite, newPlaceholder } from '@/app/store/providers/tokens-studio/studioWrites';
 
 jest.mock('@/plugin/notifiers', () => ({ notifyToUI: jest.fn() }));
 jest.mock('@/app/store/providers/tokens-studio/simpleViewActions', () => ({
@@ -192,6 +193,27 @@ describe('TokenSetSelector renames and adds in a Simple project', () => {
     pullSameView(result.store);
 
     expect(result.getByTestId('simple-rename-input')).toHaveValue('Night');
+  });
+
+  it('keeps the mode name typed into Add mode when Studio confirms the collection', async () => {
+    const user = userEvent.setup();
+    const result = renderSelector();
+    const placeholder = newPlaceholder('collection');
+    const pending = { ...collection, id: placeholder };
+    act(() => {
+      result.store.dispatch.tokenState.setStudioSimpleView({ projectId: 'p1', active: true, collections: [pending] });
+    });
+
+    await user.click(result.getByTestId('tokensetitem-Color-mode-add'));
+    await user.type(result.getByTestId('simple-add-name-input'), 'Sepia');
+    await act(async () => {
+      await enqueueStudioWrite({
+        failure: 'x', creates: [placeholder], send: async () => ({}), confirm: () => ({ [placeholder]: 'g1' }),
+      });
+      result.store.dispatch.tokenState.setStudioSimpleView({ projectId: 'p1', active: true, collections: [collection] });
+    });
+
+    expect(result.getByTestId('simple-add-name-input')).toHaveValue('Sepia');
   });
 
   it('starts from the right name when the dialog opens for another mode or collection', async () => {
