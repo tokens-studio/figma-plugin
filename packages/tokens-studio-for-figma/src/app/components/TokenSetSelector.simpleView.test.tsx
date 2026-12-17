@@ -1,4 +1,5 @@
 import React from 'react';
+import { act } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import userEvent from '@testing-library/user-event';
 import { createMockStore, render } from '../../../tests/config/setupTest';
@@ -45,12 +46,19 @@ const renderSelector = ({
       studioSimpleWritePending: writePending,
     } as any,
   });
-  return render(
+  return Object.assign(render(
     <Provider store={mockStore}>
       <TokenSetSelector saveScrollPositionSet={noop} />
     </Provider>,
-  );
+  ), { store: mockStore });
 };
+
+// A pull, a rebuild or a confirmed write stores a new Simple view object, often with the same content.
+const pullSameView = (store: ReturnType<typeof createMockStore>) => act(() => {
+  store.dispatch.tokenState.setStudioSimpleView({
+    projectId: 'p1', active: true, collections: [{ ...collection, modes: collection.modes.map((mode) => ({ ...mode })) }],
+  });
+});
 
 describe('TokenSetSelector for a Tokens Studio project in Simple view', () => {
   beforeEach(() => {
@@ -160,6 +168,45 @@ describe('TokenSetSelector renames and adds in a Simple project', () => {
     await user.click(result.getByTestId('simple-add-submit'));
 
     expect(addSimpleMode).toHaveBeenCalledWith(collection, 'Sepia');
+  });
+
+  it('keeps the mode name typed into Add mode when a pull lands', async () => {
+    const user = userEvent.setup();
+    const result = renderSelector();
+
+    await user.click(result.getByTestId('tokensetitem-Color-mode-add'));
+    await user.type(result.getByTestId('simple-add-name-input'), 'Sepia');
+    pullSameView(result.store);
+
+    expect(result.getByTestId('simple-add-name-input')).toHaveValue('Sepia');
+  });
+
+  it('keeps the name typed into Rename when a pull lands', async () => {
+    const user = userEvent.setup();
+    const result = renderSelector();
+
+    await user.pointer({ keys: '[MouseRight]', target: result.getByTestId('tokensetitem-Color-mode/Dark') });
+    await user.click(await result.findByText('rename'));
+    const input = result.getByTestId('simple-rename-input');
+    await user.clear(input);
+    await user.type(input, 'Night');
+    pullSameView(result.store);
+
+    expect(result.getByTestId('simple-rename-input')).toHaveValue('Night');
+  });
+
+  it('starts from the right name when the dialog opens for another mode or collection', async () => {
+    const user = userEvent.setup();
+    const result = renderSelector();
+
+    await user.pointer({ keys: '[MouseRight]', target: result.getByTestId('tokensetitem-Color-mode/Dark') });
+    await user.click(await result.findByText('rename'));
+    await user.type(result.getByTestId('simple-rename-input'), '-edited');
+    await user.click(result.getByText('cancel'));
+    await user.pointer({ keys: '[MouseRight]', target: result.getByTestId('tokensetitem-Color-mode') });
+    await user.click(await result.findByText('rename'));
+
+    expect(result.getByTestId('simple-rename-input')).toHaveValue('Color-mode');
   });
 
   it('waits for a pending write before it adds or renames', async () => {
