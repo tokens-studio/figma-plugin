@@ -126,6 +126,6 @@ describe('restApi timeout', () => {
     const error = await request;
 
     expect(error).toBeInstanceOf(RestTimeoutError);
-    expect(error.message).toBe('Tokens Studio didn\'t answer in time. Check your connection and try again.');
+    expect(error.message).toBe('Tokens Studio didn\'t answer in time, so the change may or may not have been saved. The project was reloaded to show what Tokens Studio has.');
   });
 });
