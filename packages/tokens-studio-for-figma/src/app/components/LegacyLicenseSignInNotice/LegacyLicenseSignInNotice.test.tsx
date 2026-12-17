@@ -1,5 +1,6 @@
 import React from 'react';
 import { Provider } from 'react-redux';
+import i18next from 'i18next';
 import {
   act, createMockStore, fireEvent, render, screen, waitFor,
 } from '../../../../tests/config/setupTest';
@@ -7,6 +8,8 @@ import { Tabs } from '@/constants/Tabs';
 import { useAuthStore } from '@/app/store/useAuthStore';
 import { track } from '@/utils/analytics';
 import type { LegacyOnlyLicense } from '@/utils/licenseApi';
+import { LEGACY_LICENSE_CUTOVER_DATE } from '@/constants/LegacyLicense';
+import enLicence from '@/i18n/lang/en/licence.json';
 import LegacyLicenseSignInNotice, { shouldShowLegacyLicenseNotice } from '.';
 
 jest.mock('@/utils/analytics', () => ({ track: jest.fn(), identify: jest.fn() }));
@@ -80,13 +83,26 @@ describe('LegacyLicenseSignInNotice', () => {
     renderNotice();
 
     expect(screen.getByText('legacySignIn.title')).toBeInTheDocument();
-    expect(screen.getByText('legacySignIn.body')).toBeInTheDocument();
+    // The switch-off date is set, so the dated sentence replaces "will stop working soon".
+    expect(screen.getByText('legacySignIn.bodyWithDate')).toBeInTheDocument();
+    expect(screen.queryByText('legacySignIn.body')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'legacySignIn.needHelp' })).toHaveAttribute('href', 'mailto:support@tokens.studio');
     expect(track).toHaveBeenCalledWith('Legacy license sign-in notice shown', {
       endpoint: 'validate-license',
       primaryStatus: 404,
       primaryReason: 'status',
     });
+  });
+
+  it('names the switch-off date in the English text', async () => {
+    // react-i18next is mocked to return keys, so interpolate the real English string here.
+    const i18n = i18next.createInstance();
+    await i18n.init({ lng: 'en', resources: { en: { licence: enLicence } } });
+
+    expect(i18n.t('licence:legacySignIn.bodyWithDate', { date: LEGACY_LICENSE_CUTOVER_DATE })).toBe(
+      'Your license key is moving to your Tokens Studio account and will stop working on December 31, 2026. '
+      + 'Sign in with the account your team uses to keep your Pro features.',
+    );
   });
 
   it('stays hidden when the key validated without the legacy-only path', () => {
