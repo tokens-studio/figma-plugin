@@ -243,6 +243,61 @@ describe('Tokens Studio writes are optimistic', () => {
     });
   });
 
+  describe('a write whose sign-in Studio no longer accepts', () => {
+    const { refreshTokens, logout } = useAuthStore.getState();
+    const unauthorized = () => answer({ status: 401, body: { errors: [{ detail: 'Unauthorized' }] } });
+    const tokenSent = (index: number) => (jest.mocked(global.fetch).mock.calls[index][1]?.headers as any)?.Authorization;
+
+    beforeEach(() => {
+      useAuthStore.setState({
+        refreshTokens: jest.fn(async () => {
+          useAuthStore.setState({
+            oauthTokens: {
+              accessToken: 'renewed', refreshToken: 'refresh-2', tokenType: 'Bearer', expiresAt: Date.now() + 60 * 60 * 1000,
+            },
+          });
+        }),
+        logout: jest.fn(async () => { useAuthStore.setState({ oauthTokens: null }); }),
+      } as any);
+    });
+
+    afterEach(() => {
+      useAuthStore.setState({ refreshTokens, logout } as any);
+    });
+
+    it('renews the sign-in and sends the write again, without a notice', async () => {
+      store.dispatch.tokenState.createToken(color('primary'));
+      await waiting(1);
+      unauthorized();
+      await waiting(1);
+
+      expect(requests()).toEqual(['POST /api/v1/projects/p1/tokens', 'POST /api/v1/projects/p1/tokens']);
+      expect(tokenSent(1)).toBe('Bearer renewed');
+      ok({ data: { id: 't-primary' } });
+      await whenStudioWritesIdle();
+
+      expect(tokens().global.map((token) => token.$extensions?.id)).toEqual(['t-existing', 't-primary']);
+      expect(notifyToUI).not.toHaveBeenCalledWith(expect.anything(), { error: true });
+    });
+
+    it('signs out and asks the user to sign in when Studio refuses the renewed sign-in too', async () => {
+      const before = tokens();
+      store.dispatch.tokenState.createToken(color('primary'));
+      await waiting(1);
+      unauthorized();
+      await waiting(1);
+      unauthorized();
+      await whenStudioWritesIdle();
+
+      expect(useAuthStore.getState().logout).toHaveBeenCalled();
+      expect(tokens()).toEqual(before);
+      expect(notifyToUI).toHaveBeenCalledWith(
+        'Couldn\'t create token "primary": Sign in to Tokens Studio again to keep syncing this file.',
+        { error: true },
+      );
+    });
+  });
+
   describe('importing while signed out', () => {
     const signInNotices = () => jest.mocked(notifyToUI).mock.calls
       .filter(([message]) => String(message).includes('Sign in to Tokens Studio again'));
