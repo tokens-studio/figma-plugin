@@ -1,5 +1,6 @@
 import { RefreshError } from '../../../services/RefreshError';
 import { StudioApiError } from '@/utils/tokensStudio/StudioApiError';
+import { RestApiError } from '@/utils/tokensStudio/restApi';
 import { ErrorCategory } from '@/types/ErrorCategory';
 
 // Errors from syncing with Tokens Studio, and how the plugin words them. Nothing here reads the plugin's stores,
@@ -17,6 +18,11 @@ export class StudioSignInRequiredError extends Error {
   }
 }
 
+/** Studio answered 401: it no longer accepts the access token. Reads throw StudioApiError, writes RestApiError. */
+export function isStudioUnauthorized(error: unknown): boolean {
+  return (error instanceof StudioApiError || error instanceof RestApiError) && error.status === 401;
+}
+
 export type StudioSyncErrorDescription = {
   type: ErrorCategory;
   header: string;
@@ -31,7 +37,7 @@ export function describeStudioSyncError(error: unknown): StudioSyncErrorDescript
   if (
     error instanceof StudioSignInRequiredError
     || (error instanceof RefreshError && error.kind === 'fatal')
-    || (error instanceof StudioApiError && error.status === 401)
+    || isStudioUnauthorized(error)
   ) {
     return {
       type: 'credential',
