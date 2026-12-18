@@ -116,6 +116,48 @@ describe('Tokens Studio pushes and Simple view refusals', () => {
     expect(tokenState.remoteData.metadata?.themeGroupsData).toEqual(simpleProject.themeGroups);
   });
 
+  it('selects the first mode when the project\'s themes arrive after the plugin opened with no stored choice', async () => {
+    store.dispatch.tokenState.setEmptyTokens();
+    store.dispatch.tokenState.setActiveTheme({ newActiveTheme: {}, shouldUpdateNodes: false });
+
+    await reloadStudioProject();
+
+    const { tokenState } = store.getState();
+    expect(tokenState.activeTheme).toEqual({ 'Color-mode': 'o-light' });
+    expect(tokenState.usedTokenSet).toEqual({ 'Color-mode/Light': 'enabled', 'Color-mode/Dark': 'disabled' });
+  });
+
+  it('activates the first mode of a new collection and keeps the active mode of the others', async () => {
+    store.dispatch.tokenState.setTokenData({
+      values: simpleProject.tokens as any,
+      themes: simpleProject.themes as any,
+      activeTheme: { 'Color-mode': 'o-dark' },
+      usedTokenSet: { 'Color-mode/Light': 'enabled', 'Color-mode/Dark': 'enabled' } as any,
+    });
+    jest.mocked(fetchProjectDataRest).mockResolvedValueOnce({
+      ...simpleProject,
+      tokens: { ...simpleProject.tokens, 'Brand/Default': [], 'Brand/Alt': [] },
+      themes: [
+        ...simpleProject.themes,
+        {
+          id: 'b-default', name: 'Default', group: 'Brand', selectedTokenSets: { 'Brand/Default': 'enabled' },
+        },
+        {
+          id: 'b-alt', name: 'Alt', group: 'Brand', selectedTokenSets: { 'Brand/Alt': 'enabled' },
+        },
+      ],
+      tokenSetOrder: [...simpleProject.tokenSetOrder, 'Brand/Default', 'Brand/Alt'],
+    } as any);
+
+    await reloadStudioProject();
+
+    const { tokenState } = store.getState();
+    expect(tokenState.activeTheme).toEqual({ 'Color-mode': 'o-dark', Brand: 'b-default' });
+    expect(tokenState.usedTokenSet).toEqual({
+      'Color-mode/Light': 'enabled', 'Color-mode/Dark': 'enabled', 'Brand/Default': 'enabled', 'Brand/Alt': 'disabled',
+    });
+  });
+
   it('follows a renamed collection: one active mode, its sets and the open set', async () => {
     store.dispatch.tokenState.setTokenData({
       values: { 'Old/Light': [], 'Old/Dark': [] } as any,

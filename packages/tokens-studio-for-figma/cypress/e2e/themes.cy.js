@@ -79,7 +79,7 @@ describe('Themes', () => {
     cy.get('[data-testid="singlethemeentry"]').should('have.length', 1)
   });
 
-  it('Can enable a previously created theme', () => {
+  it('Starts with the first theme active and can enable another one', () => {
     cy.startup({
       ...mockStartupParams,
       localTokenData: {
@@ -92,12 +92,20 @@ describe('Themes', () => {
               global: 'source',
             },
           },
+          {
+            id: 'my-second-theme',
+            name: 'My second theme',
+            selectedTokenSets: {
+              global: 'enabled',
+            },
+          },
         ],
       },
     });
-    cy.get('[data-testid="themeselector-dropdown"]').click()
-    cy.get('[data-testid="themeselector--themeoptions--my-first-theme"]').click()
     cy.get('[data-testid="themeselector-dropdown"]').should('have.text', 'Theme:My first theme')
+    cy.get('[data-testid="themeselector-dropdown"]').click()
+    cy.get('[data-testid="themeselector--themeoptions--my-second-theme"]').click()
+    cy.get('[data-testid="themeselector-dropdown"]').should('have.text', 'Theme:My second theme')
   });
 
   it('Can delete a theme', () => {

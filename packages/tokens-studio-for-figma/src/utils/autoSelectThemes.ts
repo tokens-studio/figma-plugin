@@ -1,47 +1,38 @@
 import { INTERNAL_THEMES_NO_GROUP } from '@/constants/InternalTokenGroup';
-
-/**
- * Auto-selects the first theme from each theme group if no themes are currently selected
- * This is used when loading a provider for the first time or when no previous theme selections exist
- *
- * @param availableThemes - Array of available themes with their groups
- * @param currentActiveTheme - Current active theme selection (may be empty)
- * @returns New theme selection object with first themes auto-selected per group
- */
-export type ThemeOption = {
-  value: string;
-  label: string;
-  group?: string;
-};
+import type { ThemeObjectsList } from '@/types';
+import {
+  buildChildrenMap, buildParentMap, collectAncestors, collectDescendants,
+} from './themeHierarchy';
 
 export type ActiveTheme = Record<string, string>;
 
+/**
+ * The active themes with every group that has none given its first theme, in list order. Groups that already
+ * have an active theme keep it. A theme is skipped when a theme it extends, or one that extends it, is selected,
+ * because the two cannot be active together. Returns `currentActiveTheme` itself when no group was added.
+ */
 export function autoSelectFirstThemesPerGroup(
-  availableThemes: ThemeOption[],
+  themes: ThemeObjectsList,
   currentActiveTheme: ActiveTheme = {},
 ): ActiveTheme {
-  // If there are already active themes, don't change anything
-  if (Object.keys(currentActiveTheme).length > 0) {
-    return currentActiveTheme;
-  }
+  const parentMap = buildParentMap(themes);
+  const childrenMap = buildChildrenMap(themes);
+  const selected: ActiveTheme = { ...currentActiveTheme };
+  const blocked = new Set<string>();
+  const block = (themeId: string) => {
+    collectAncestors(themeId, parentMap).forEach((id) => blocked.add(id));
+    collectDescendants(themeId, childrenMap).forEach((id) => blocked.add(id));
+  };
+  Object.values(currentActiveTheme).forEach(block);
 
-  // Group themes by their group name
-  const themesByGroup = availableThemes.reduce((acc, theme) => {
+  let added = false;
+  themes.forEach((theme) => {
     const groupName = theme.group || INTERNAL_THEMES_NO_GROUP;
-    if (!acc[groupName]) {
-      acc[groupName] = [];
-    }
-    acc[groupName].push(theme);
-    return acc;
-  }, {} as Record<string, ThemeOption[]>);
-
-  // Select the first theme from each group
-  const newActiveTheme: ActiveTheme = {};
-  Object.entries(themesByGroup).forEach(([groupName, themes]) => {
-    if (themes.length > 0) {
-      newActiveTheme[groupName] = themes[0].value;
-    }
+    if (groupName in selected || blocked.has(theme.id)) return;
+    selected[groupName] = theme.id;
+    block(theme.id);
+    added = true;
   });
 
-  return newActiveTheme;
+  return added ? selected : currentActiveTheme;
 }
