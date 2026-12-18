@@ -32,6 +32,9 @@ This is a monorepo using Turbo and Yarn workspaces. The main Figma plugin is in 
 - Test files follow `.test.ts` or `.test.tsx` naming
 - E2E tests use Cypress and are in `packages/tokens-studio-for-figma/cypress/`
 
+### Running the plugin in Figma
+Use **design-bridge** to run and test a build of this plugin in real Figma: build, open a scratch draft, `design-bridge plugin run`, then drive the plugin UI and check the document from the shell. Follow [`.claude/skills/design-bridge/SKILL.md`](.claude/skills/design-bridge/SKILL.md) for install, setup, the test loop and guardrails. `tools/figma-bridge/` is the old CDP tool; it no longer works with Figma 126.9 and newer.
+
 ## Architecture Overview
 
 ### Monorepo Structure
