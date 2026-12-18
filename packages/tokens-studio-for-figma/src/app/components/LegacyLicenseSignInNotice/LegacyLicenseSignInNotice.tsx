@@ -49,8 +49,15 @@ export function shouldShowLegacyLicenseNotice({
   return !!legacyOnlyLicense && !isAuthenticated && !dismissed && !blocked;
 }
 
+// UTC on both ends, so no time zone shifts the date by a day.
+export function formatCutoverDate(isoDate: string, language?: string): string {
+  return new Intl.DateTimeFormat(language, {
+    year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC',
+  }).format(new Date(isoDate));
+}
+
 export default function LegacyLicenseSignInNotice() {
-  const { t } = useTranslation(['licence']);
+  const { t, i18n } = useTranslation(['licence']);
   const legacyOnlyLicense = useSelector(legacyOnlyLicenseSelector);
   const activeTab = useSelector(activeTabSelector);
   // These users are Pro by key and get the terms update first; don't stack the two dialogs.
@@ -131,7 +138,7 @@ export default function LegacyLicenseSignInNotice() {
       <div style={{ lineHeight: 1.6 }}>
         <p>
           {LEGACY_LICENSE_CUTOVER_DATE
-            ? t('legacySignIn.bodyWithDate', { date: LEGACY_LICENSE_CUTOVER_DATE })
+            ? t('legacySignIn.bodyWithDate', { date: formatCutoverDate(LEGACY_LICENSE_CUTOVER_DATE, i18n.language) })
             : t('legacySignIn.body')}
         </p>
       </div>

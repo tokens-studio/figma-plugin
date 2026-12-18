@@ -8,5 +8,13 @@
   "addLicenseKey": "Agregar clave de licencia",
   "keepLicenseSafe": "Asegúrese de guardar una copia de la clave de licencia en algún lugar, ya que no se almacenará en este dispositivo después de que la elimine.",
   "confirmRemove": "¿Está seguro de que desea eliminar su clave de licencia?",
-  "removeLicenseKey": "Eliminar clave de licencia"
+  "removeLicenseKey": "Eliminar clave de licencia",
+  "legacySignIn": {
+    "title": "Inicie sesión para conservar Pro",
+    "body": "Su clave de licencia se está trasladando a su cuenta de Tokens Studio y pronto dejará de funcionar. Inicie sesión con la cuenta que usa su equipo para conservar las funciones Pro.",
+    "bodyWithDate": "Su clave de licencia se está trasladando a su cuenta de Tokens Studio y dejará de funcionar el {{date}}. Inicie sesión con la cuenta que usa su equipo para conservar las funciones Pro.",
+    "signIn": "Iniciar sesión",
+    "later": "Más tarde",
+    "needHelp": "¿Necesita ayuda?"
+  }
 }

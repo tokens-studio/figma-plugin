@@ -8,5 +8,13 @@
   "addLicenseKey": "Licentiesleutel toevoegen",
   "keepLicenseSafe": "Zorg ervoor dat je ergens een kopie van de licentiesleutel hebt opgeslagen, want deze wordt niet op dit apparaat opgeslagen nadat je deze hebt verwijderd.",
   "confirmRemove": "Weet u zeker dat u uw licentiesleutel wilt verwijderen?",
-  "removeLicenseKey": "Licentiesleutel verwijderen"
+  "removeLicenseKey": "Licentiesleutel verwijderen",
+  "legacySignIn": {
+    "title": "Meld u aan om Pro te behouden",
+    "body": "Uw licentiesleutel wordt overgezet naar uw Tokens Studio-account en werkt binnenkort niet meer. Meld u aan met het account dat uw team gebruikt om uw Pro-functies te behouden.",
+    "bodyWithDate": "Uw licentiesleutel wordt overgezet naar uw Tokens Studio-account en werkt vanaf {{date}} niet meer. Meld u aan met het account dat uw team gebruikt om uw Pro-functies te behouden.",
+    "signIn": "Aanmelden",
+    "later": "Later",
+    "needHelp": "Hulp nodig?"
+  }
 }
