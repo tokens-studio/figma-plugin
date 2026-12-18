@@ -1,7 +1,6 @@
 import { useAuthStore } from '../../useAuthStore';
 import { OAuthService } from '../../../services/OAuthService';
-import { StudioApiError } from '@/utils/tokensStudio/StudioApiError';
-import { StudioSignInRequiredError } from './studioSyncErrors';
+import { StudioSignInRequiredError, isStudioUnauthorized } from './studioSyncErrors';
 
 export {
   SIGN_IN_REQUIRED, VARIABLES_SOURCE_OF_TRUTH, StudioSignInRequiredError, describeStudioSyncError,
@@ -52,14 +51,14 @@ export async function withStudioAuth<T>(request: (accessToken: string) => Promis
   try {
     return await request(accessToken);
   } catch (error) {
-    if (!(error instanceof StudioApiError) || error.status !== 401) throw error;
+    if (!isStudioUnauthorized(error)) throw error;
   }
   try {
     return await request(await refreshedAccessToken(accessToken));
   } catch (error) {
     // A renewed token refused too means the server ended the sign-in: sign out here as well,
     // so the Subscription tab offers a fresh sign-in.
-    if (error instanceof StudioApiError && error.status === 401) await useAuthStore.getState().logout();
+    if (isStudioUnauthorized(error)) await useAuthStore.getState().logout();
     throw error;
   }
 }

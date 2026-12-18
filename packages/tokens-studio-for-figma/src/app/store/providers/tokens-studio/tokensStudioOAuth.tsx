@@ -140,43 +140,44 @@ async function sendToTokensStudioOAuth({
       store.dispatch.uiState.setApiData({ ...context, changeSetId });
     }
   }
-  let result: any;
-
-  try {
+  const resolvedChangeSetId = changeSetId;
+  // Sends the change with `token`. Null when there is nothing more to do: a theme group that already exists.
+  const send = async (token: string): Promise<{ result: any } | null> => {
+    let result: any;
     switch (action) {
       case 'BATCH_CREATE_TOKENS':
-        result = await batchCreateTokensRest(accessToken, apiBaseUrl, projectId, data.map(convertTokenValueForStudio), changeSetId);
+        result = await batchCreateTokensRest(token, apiBaseUrl, projectId, data.map(convertTokenValueForStudio), resolvedChangeSetId);
         break;
       case 'CREATE_TOKEN':
-        result = await createTokenRest(accessToken, apiBaseUrl, projectId, convertTokenValueForStudio(data), branch, changeSetId);
+        result = await createTokenRest(token, apiBaseUrl, projectId, convertTokenValueForStudio(data), branch, resolvedChangeSetId);
         break;
       case 'EDIT_TOKEN': {
         if (!data?.id) break;
-        result = await updateTokenRest(accessToken, apiBaseUrl, projectId, data.id, convertTokenValueForStudio(data), branch, changeSetId);
+        result = await updateTokenRest(token, apiBaseUrl, projectId, data.id, convertTokenValueForStudio(data), branch, resolvedChangeSetId);
         break;
       }
       case 'DELETE_TOKEN': {
         if (!data?.id) break;
-        result = await deleteTokenRest(accessToken, apiBaseUrl, projectId, data.id, branch, changeSetId);
+        result = await deleteTokenRest(token, apiBaseUrl, projectId, data.id, branch, resolvedChangeSetId);
         break;
       }
       case 'CREATE_TOKEN_SET':
-        result = await createTokenSetRest(accessToken, apiBaseUrl, projectId, data, branch, changeSetId);
+        result = await createTokenSetRest(token, apiBaseUrl, projectId, data, branch, resolvedChangeSetId);
         break;
       case 'UPDATE_TOKEN_SET': {
         if (data.id) {
-          result = await updateTokenSetRest(accessToken, apiBaseUrl, projectId, data.id, data, branch, changeSetId);
+          result = await updateTokenSetRest(token, apiBaseUrl, projectId, data.id, data, branch, resolvedChangeSetId);
         }
         break;
       }
       case 'DELETE_TOKEN_SET':
         if (data.id) {
-          result = await deleteTokenSetRest(accessToken, apiBaseUrl, projectId, data.id, branch, changeSetId);
+          result = await deleteTokenSetRest(token, apiBaseUrl, projectId, data.id, branch, resolvedChangeSetId);
         }
         break;
       case 'CREATE_THEME_GROUP':
         try {
-          result = await createThemeGroupRest(accessToken, apiBaseUrl, projectId, data, branch, changeSetId);
+          result = await createThemeGroupRest(token, apiBaseUrl, projectId, data, branch, resolvedChangeSetId);
         } catch (err) {
           // A name clash means the group was already created (e.g. in a previous session). Return null so
           // the caller can fall back to fetching the existing group's id. Every other refusal — a plan's
@@ -188,58 +189,67 @@ async function sendToTokensStudioOAuth({
       case 'UPDATE_THEME_GROUP': {
         const { id, ...themeGroupData } = data;
         if (id) {
-          result = await updateThemeGroupRest(accessToken, apiBaseUrl, projectId, id, themeGroupData, branch, changeSetId);
+          result = await updateThemeGroupRest(token, apiBaseUrl, projectId, id, themeGroupData, branch, resolvedChangeSetId);
         }
         break;
       }
       case 'DELETE_THEME_GROUP':
         if (data.id) {
-          result = await deleteThemeGroupRest(accessToken, apiBaseUrl, projectId, data.id, branch, changeSetId);
+          result = await deleteThemeGroupRest(token, apiBaseUrl, projectId, data.id, branch, resolvedChangeSetId);
         }
         break;
       case 'DELETE_THEME_GROUP_IF_EMPTY': {
         // Studio deletes a group's options along with it, so only remove a group that has none left.
         if (!data.id) break;
-        const options = await listThemeOptionsRest(accessToken, apiBaseUrl, projectId, data.id, changeSetId);
+        const options = await listThemeOptionsRest(token, apiBaseUrl, projectId, data.id, resolvedChangeSetId);
         if (options.length === 0) {
-          result = await deleteThemeGroupRest(accessToken, apiBaseUrl, projectId, data.id, branch, changeSetId);
+          result = await deleteThemeGroupRest(token, apiBaseUrl, projectId, data.id, branch, resolvedChangeSetId);
         }
         break;
       }
       case 'CREATE_THEME':
-        result = await createThemeOptionRest(accessToken, apiBaseUrl, projectId, data, branch, changeSetId);
+        result = await createThemeOptionRest(token, apiBaseUrl, projectId, data, branch, resolvedChangeSetId);
         break;
       case 'UPDATE_THEME': {
         const { id, ...themeOptionData } = data;
         if (id) {
-          result = await updateThemeOptionRest(accessToken, apiBaseUrl, projectId, id, themeOptionData, branch, changeSetId);
+          result = await updateThemeOptionRest(token, apiBaseUrl, projectId, id, themeOptionData, branch, resolvedChangeSetId);
         }
         break;
       }
       case 'DELETE_THEME':
         if (data.id) {
-          result = await deleteThemeOptionRest(accessToken, apiBaseUrl, projectId, data.id, branch, changeSetId);
+          result = await deleteThemeOptionRest(token, apiBaseUrl, projectId, data.id, branch, resolvedChangeSetId);
         }
         break;
-      // Simple view (Studio ADR-182): Studio writes each collection and mode together with its sets.
+        // Simple view (Studio ADR-182): Studio writes each collection and mode together with its sets.
       case 'SIMPLE_CREATE_COLLECTION':
-        result = await createThemeGroupRest(accessToken, apiBaseUrl, projectId, { name: data.name }, branch, changeSetId);
+        result = await createThemeGroupRest(token, apiBaseUrl, projectId, { name: data.name }, branch, resolvedChangeSetId);
         break;
       case 'SIMPLE_CREATE_MODE':
-        result = await createSimpleModeRest(accessToken, apiBaseUrl, projectId, { theme_group_id: data.collectionId, name: data.name }, changeSetId);
+        result = await createSimpleModeRest(token, apiBaseUrl, projectId, { theme_group_id: data.collectionId, name: data.name }, resolvedChangeSetId);
         break;
       case 'SIMPLE_SET_DEFAULT_MODE':
-        result = await setDefaultModeRest(accessToken, apiBaseUrl, projectId, data.collectionId, data.modeId, changeSetId);
+        result = await setDefaultModeRest(token, apiBaseUrl, projectId, data.collectionId, data.modeId, resolvedChangeSetId);
         break;
       case 'SIMPLE_REORDER_MODES':
-        result = await reorderThemeOptionsRest(accessToken, apiBaseUrl, projectId, data.collectionId, data.orderedIds, changeSetId);
+        result = await reorderThemeOptionsRest(token, apiBaseUrl, projectId, data.collectionId, data.orderedIds, resolvedChangeSetId);
         break;
       case 'SIMPLE_COPY_MODE_VALUES':
-        result = await copyModeValuesRest(accessToken, apiBaseUrl, projectId, data.modeId, data.fromModeId, changeSetId);
+        result = await copyModeValuesRest(token, apiBaseUrl, projectId, data.modeId, data.fromModeId, resolvedChangeSetId);
         break;
       default:
         console.warn('Unknown REST action', action);
     }
+    return { result };
+  };
+  let result: any;
+
+  try {
+    // Studio refusing the access token renews the sign-in and sends the change again, as reads do.
+    const sent = await withStudioAuth(send);
+    if (!sent) return null;
+    ({ result } = sent);
     // Removing an empty group is housekeeping after another change; it gets no message of its own.
     if (result && notifyOnSuccess && action !== 'DELETE_THEME_GROUP_IF_EMPTY') {
       const actionLabel = ACTION_LABELS[action] || 'Synced change';
