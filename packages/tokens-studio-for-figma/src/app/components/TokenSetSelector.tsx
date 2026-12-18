@@ -52,7 +52,7 @@ export default function TokenSetSelector({ saveScrollPositionSet }: { saveScroll
 
   const handleNewTokenSetSubmit = React.useCallback((e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    track('Created token set', { name: newTokenSetName });
+    track('Created token set');
     dispatch.tokenState.addTokenSet(newTokenSetName.trim());
     dispatch.tokenState.setActiveTokenSet(newTokenSetName.trim());
     handleNewTokenSetNameChange('');
@@ -89,7 +89,7 @@ export default function TokenSetSelector({ saveScrollPositionSet }: { saveScroll
   const handleRenameTokenSetSubmit = React.useCallback((e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (isDuplicate) {
-      track('Duplicate token set', { name: newTokenSetName });
+      track('Duplicate token set');
       dispatch.tokenState.duplicateTokenSet(newTokenSetName, oldTokenSetName);
     } else if (tokens.hasOwnProperty(oldTokenSetName)) {
       dispatch.tokenState.renameTokenSet({ oldName: oldTokenSetName, newName: newTokenSetName.trim() });

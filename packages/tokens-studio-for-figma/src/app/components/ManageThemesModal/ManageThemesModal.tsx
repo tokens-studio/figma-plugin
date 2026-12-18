@@ -125,7 +125,7 @@ export const ManageThemesModal: React.FC<React.PropsWithChildren<React.PropsWith
         : t('confirmDeleteTheme');
       const confirmDelete = await confirm({ text, confirmAction: t('delete'), variant: 'danger' });
       if (confirmDelete) {
-        track('Delete theme', { id: themeEditorOpen });
+        track('Delete theme');
         dispatch.tokenState.deleteTheme(themeEditorOpen);
         setThemeEditorOpen(false);
       }
@@ -155,7 +155,7 @@ export const ManageThemesModal: React.FC<React.PropsWithChildren<React.PropsWith
     });
 
     if (confirmDelete) {
-      track('Delete theme group', { groupName, themeCount: themesInGroup.length });
+      track('Delete theme group', { themeCount: themesInGroup.length });
       dispatch.tokenState.deleteThemeGroup(groupName);
     }
   }, [themes, confirm, dispatch, t]);
@@ -187,7 +187,7 @@ export const ManageThemesModal: React.FC<React.PropsWithChildren<React.PropsWith
 
     if (id) {
       // EDITING EXISTING THEME
-      track('Edit theme', { id, values });
+      track('Edit theme', { hasGroup: !!values.group });
 
       // If this is an extended theme with mirror enabled, use parent's token sets
       const currentTheme = themes.find((t) => t.id === id);
@@ -232,7 +232,7 @@ export const ManageThemesModal: React.FC<React.PropsWithChildren<React.PropsWith
       }
     }
 
-    track('Create theme', { values });
+    track('Create theme', { hasGroup: !!values.group });
 
     const parentThemes = parentGroupName
       ? themes.filter((t) => t.group === parentGroupName) // Include all themes in the parent group, even if already extended
@@ -256,11 +256,7 @@ export const ManageThemesModal: React.FC<React.PropsWithChildren<React.PropsWith
         dispatch.tokenState.saveTheme(themeData);
       });
 
-      track('Extended theme group created', {
-        parentGroup: parentGroupName,
-        newGroup: newGroupName,
-        themesCreated: parentThemes.length,
-      });
+      track('Extended theme group created', { themesCreated: parentThemes.length });
     } else {
       // REGULAR THEME: Create single theme
       // Tokens Studio refuses a theme without a group or without a set in use. Say so here, keeping the form open,

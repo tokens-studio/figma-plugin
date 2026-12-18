@@ -105,7 +105,7 @@ export const ThemeStyleManagementForm: React.FC<React.PropsWithChildren<React.Pr
 
   const handleDisconnectStyle = useCallback((token: string) => {
     if (theme) {
-      track('Disconnect style', { token });
+      track('Disconnect style');
       dispatch.tokenState.disconnectStyleFromTheme({
         id: theme.id,
         key: token,
@@ -115,7 +115,7 @@ export const ThemeStyleManagementForm: React.FC<React.PropsWithChildren<React.Pr
 
   const handleDisconnectSelectedStyle = useCallback((tokens: string[]) => {
     if (theme) {
-      track('Disconnect selected styles', { tokens });
+      track('Disconnect selected styles', { count: tokens.length });
       dispatch.tokenState.disconnectStyleFromTheme({
         id: theme.id,
         key: tokens,
