@@ -247,6 +247,29 @@ describe('ConfirmDialog', () => {
       expect(result.getByTestId(studioRow('project-image'))).not.toHaveTextContent('active');
     });
 
+    it.each([
+      ['its own name', 'Unlisted project', 'Unlisted project'],
+      ['the org\'s name when the file stores none', undefined, 'Org paid'],
+    ])('keeps an active card for the file\'s project when the org does not list it, under %s', (_, name, expected) => {
+      signIn(paidOrg);
+      const connected = {
+        provider: StorageProviderType.TOKENS_STUDIO_OAUTH,
+        internalId: 'tokens-studio-paid',
+        name,
+        orgId: 'paid',
+        id: 'project-unlisted',
+      };
+      const result = renderSettings(createMockStore({
+        uiState: { ...defaultStore.uiState, storageType: connected, localApiState: connected } as any,
+      }));
+
+      const card = result.getByTestId(studioRow('project-unlisted'));
+      expect(card).toHaveTextContent(expected);
+      expect(card).toHaveTextContent('active');
+      expect(result.getByTestId(studioRow('project-seeded'))).not.toHaveTextContent('active');
+      expect(result.getByTestId(studioRow('project-image'))).not.toHaveTextContent('active');
+    });
+
     it('lists no Studio orgs when signed out', () => {
       useAuthStore.setState({
         isAuthenticated: false, organizations: [paidOrg], activeOrganization: paidOrg, activeOrganizationId: 'paid',
