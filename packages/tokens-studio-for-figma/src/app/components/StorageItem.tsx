@@ -17,7 +17,7 @@ import useStorage from '../store/useStorage';
 import { Dispatch } from '../store';
 import { TokenFormatBadge } from './TokenFormatBadge';
 import { isUsingAppPassword } from '@/utils/bitbucketMigration';
-import { StudioProjectSelector } from './Subscription/StudioProjectSelector';
+import { StudioAvatar, projectAvatarSeed } from './StudioAvatar';
 import { useAuthStore } from '@/app/store/useAuthStore';
 import { useTokensStudioOAuth } from '../store/providers/tokens-studio/tokensStudioOAuth';
 import { canSyncWithStudio, getPlanDisplayName } from '@/utils/tokensStudio/organizationAccess';
@@ -27,11 +27,10 @@ type Props = {
   item: StorageTypeCredentials;
   onEdit: () => void;
   onMigrate?: () => void;
-  isOAuthApp?: boolean;
 };
 
 const StorageItem = ({
-  item, onEdit, onMigrate, isOAuthApp,
+  item, onEdit, onMigrate,
 }: Props) => {
   const [hasErrored, setHasErrored] = React.useState(false);
   const [errorMessage, setErrorMessage] = React.useState<string>();
@@ -45,7 +44,7 @@ const StorageItem = ({
 
   const { t } = useTranslation(['storage']);
   const {
-    activeProject, setActiveOrganization, setActiveProject, organizations, fetchProjects,
+    setActiveOrganization, setActiveProject, organizations, fetchProjects,
   } = useAuthStore();
   const { loadProjectTokens } = useTokensStudioOAuth();
   const isOAuth = React.useMemo(() => isTokensStudioOAuthType(item), [item]);
@@ -56,13 +55,17 @@ const StorageItem = ({
     ? organizations.find((o) => o.id === oauthItem.orgId)
     : null), [oauthItem, organizations]);
 
+  // A Studio card stands for one project of the org, or for the org itself while its projects aren't loaded.
+  const project = React.useMemo(() => (oauthItem?.id
+    ? org?.projects?.data?.find((p) => p.id === oauthItem.id) ?? null
+    : null), [oauthItem, org]);
+
   const isSyncBlocked = oauthItem ? !canSyncWithStudio(org) : false;
   const planName = getPlanDisplayName(org?.subscription);
-  const isActive = React.useCallback(() => isSameCredentials(item, storageType), [item, storageType]);
-
-  const [selectedProjectId, setSelectedProjectId] = React.useState<string | undefined>(
-    isActive() && oauthItem ? oauthItem.id : undefined,
-  );
+  // Every card of an org shares its internalId, so a Studio card is active only for the file's own project.
+  const isActive = React.useCallback(() => isSameCredentials(item, storageType) && (
+    !oauthItem?.id || !isTokensStudioOAuthType(storageType) || storageType.id === oauthItem.id
+  ), [item, oauthItem, storageType]);
 
   // Check if this is a Bitbucket item using app password
   const isBitbucketWithAppPassword = React.useMemo(() => (
@@ -90,13 +93,7 @@ const StorageItem = ({
   const handleRestore = React.useCallback(async () => {
     if (isSyncBlocked) return;
     if (oauthItem) {
-      let fallbackId = oauthItem.id;
-      const isCurrentlyActiveOrg = !oauthItem.orgId || oauthItem.orgId === useAuthStore.getState().activeOrganizationId;
-      if (isCurrentlyActiveOrg && activeProject) {
-        fallbackId = activeProject.id;
-      }
-
-      let idToLoad = selectedProjectId || fallbackId;
+      let idToLoad = oauthItem.id;
       if (!idToLoad && oauthItem.orgId) {
         // Projects are only fetched up front for the active org. Load this org's now so Apply has one to open.
         await fetchProjects(oauthItem.orgId);
@@ -144,7 +141,7 @@ const StorageItem = ({
       setHasErrored(true);
       setErrorMessage(response?.errorMessage);
     }
-  }, [item, restoreStoredProvider, fetchBranches, isOAuthApp, activeProject, loadProjectTokens, dispatch.uiState, dispatch.branchState, setStorageType, selectedProjectId, isOAuth, setActiveOrganization, setActiveProject, isSyncBlocked, fetchProjects, t]);
+  }, [item, oauthItem, restoreStoredProvider, fetchBranches, loadProjectTokens, dispatch.uiState, dispatch.branchState, setStorageType, setActiveOrganization, setActiveProject, isSyncBlocked, fetchProjects, t]);
 
   return (
     <StyledStorageItem data-testid={`storageitem-${provider}-${id}`} key={`${provider}-${item.internalId || id}`} active={isActive()} hasError={isBitbucketWithAppPassword} css={isSyncBlocked && !isActive() ? { opacity: 0.6 } : {}}>
@@ -169,7 +166,11 @@ const StorageItem = ({
               maxWidth: 'stretch',
             }}
           >
-            <Box css={{ color: '$fgDefault' }}>{getProviderIcon(provider)}</Box>
+            {oauthItem && oauthItem.id ? (
+              <StudioAvatar src={project?.imageUrl} seed={project ? projectAvatarSeed(project) : oauthItem.id.replace(/-/g, '')} size={24} />
+            ) : (
+              <Box css={{ color: '$fgDefault' }}>{getProviderIcon(provider)}</Box>
+            )}
             <Stack direction="column" gap={0} css={{ overflow: 'hidden' }}>
               <Box
                 css={{
@@ -194,7 +195,14 @@ const StorageItem = ({
               >
                 {(() => {
                   if (isOAuth) {
-                    return planName;
+                    // A project card names its org; the org's own row already does.
+                    return oauthItem?.id && org ? (
+                      <>
+                        <span>{org.name}</span>
+                        {' · '}
+                        <span>{planName}</span>
+                      </>
+                    ) : planName;
                   }
                   return (
                     <>
@@ -234,18 +242,10 @@ const StorageItem = ({
               {storageType.provider !== StorageProviderType.TOKENS_STUDIO_OAUTH && (
                 <TokenFormatBadge extended />
               )}
-              {isOAuth ? (
-                <>
-                  <StudioProjectSelector orgId={oauthItem?.orgId} />
-                  <Badge>{t('active')}</Badge>
-                </>
-              ) : (
-                <Badge>{t('active')}</Badge>
-              )}
+              <Badge>{t('active')}</Badge>
             </Stack>
           ) : (
             <Stack gap={2} align="center">
-              {isOAuth && <StudioProjectSelector orgId={oauthItem?.orgId} value={selectedProjectId} onChange={setSelectedProjectId} />}
               <Button data-testid="button-storage-item-apply" variant="secondary" size="small" onClick={handleRestore} disabled={isSyncBlocked}>
                 {t('apply')}
               </Button>

@@ -72,11 +72,15 @@ export type Project = {
   id: string;
   name: string;
   slug?: string;
+  // Studio's generated avatar for a project without an image is drawn from this seed.
+  avatarSeed?: string;
+  imageUrl?: string;
 };
 
 export type Organization = {
   name: string;
   avatarUrl?: string;
+  avatarSeed?: string;
   id: string;
   slug?: string;
   current_user_seat_type?: string;

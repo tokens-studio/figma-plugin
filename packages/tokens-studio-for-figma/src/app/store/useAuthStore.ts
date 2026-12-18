@@ -337,6 +337,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
               slug: org.type && org.attributes ? (org.attributes.slug || '') : (org.slug || ''),
               current_user_seat_type: org.type && org.attributes ? (org.attributes.current_user_seat_type || '') : (org.current_user_seat_type || ''),
               avatarUrl: org.type && org.attributes ? (org.attributes.logo_url || org.attributes.avatar_url || '') : (org.avatar_url || org.avatar || org.logo_url || ''),
+              avatarSeed: (org.type && org.attributes ? org.attributes.avatar_seed : org.avatar_seed) || undefined,
               subscription: {
                 ...sub,
                 plan: {
@@ -440,6 +441,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           id: p.id || p.uuid || '',
           name: p.name || (p.attributes?.name) || '',
           slug: p.slug || (p.attributes?.slug) || '',
+          avatarSeed: p.avatar_seed || p.attributes?.avatar_seed || undefined,
+          imageUrl: p.image_url || p.attributes?.image_url || undefined,
         }));
 
         set((state) => {
