@@ -1,4 +1,4 @@
-import { DesignSystem, DesignSystemVersion, Supernova } from '@supernovaio/supernova-sdk';
+import { RemoteVersionIdentifier, Supernova, SupernovaError } from '@supernovaio/sdk';
 import * as Sentry from '@sentry/react';
 import { AnyTokenSet } from '@/types/tokens';
 import { RemoteTokenStorage, RemoteTokenstorageErrorMessage, RemoteTokenStorageFile } from './RemoteTokenStorage';
@@ -11,19 +11,14 @@ export type SupernovaStorageSaveOptions = {
 };
 
 export class SupernovaTokenStorage extends RemoteTokenStorage<SupernovaStorageSaveOptions, SaveOption> {
-  private workspaceHandle: string;
-
   private designSystemId: string;
 
   private mapping: string;
-
-  private secret: string;
 
   private sdkInstance: Supernova;
 
   constructor(url: string, mapping: string, secret: string) {
     super();
-    // Deconstruct url to WS ID / DS ID
     const parsedURL = new URL(url);
     const fragments = parsedURL.pathname.split('/');
     const isCloud = url.match(/\/\/(cloud|app).(dev\.|demo\.|staging\.|)supernova.io/)?.[1] === 'cloud';
@@ -31,30 +26,19 @@ export class SupernovaTokenStorage extends RemoteTokenStorage<SupernovaStorageSa
       throw new Error(
         'Design system URL is not properly formatted. Please copy URL from the cloud without modifying it and try again.',
       );
-    } else {
-      // eslint-disable-next-line prefer-destructuring
-      this.workspaceHandle = isCloud ? fragments[2] : fragments[1].split('-')[0];
-      // eslint-disable-next-line prefer-destructuring
-      this.designSystemId = isCloud ? fragments[4].split('-')[0] : fragments[2].split('-')[0];
-      this.secret = secret;
-      this.mapping = mapping;
-      this.sdkInstance = new Supernova(this.secret, this.networkInstanceFromURL(url), null);
     }
+
+    [this.designSystemId] = fragments[isCloud ? 4 : 2].split('-');
+    this.mapping = mapping;
+    this.sdkInstance = new Supernova(secret, { apiUrl: this.networkInstanceFromURL(url) });
   }
 
   public async read(): Promise<RemoteTokenStorageFile[] | RemoteTokenstorageErrorMessage> {
     try {
-      // Create Supernova instance, fetch design system and version, checking if this is possible
-      const accessor = await this.readWriteInstance();
-      let payload: any;
-
-      try {
-        const data: any = await accessor.version.getTokenStudioData();
-        payload = data.payload; // Discard all the other data that we get from the API and only focus on payload
-      } catch (error) {
-        // There is nothing to read, design system didn't have any tokens pushed before.
-        return [];
-      }
+      const version = await this.getActiveVersion();
+      const data: any = await this.sdkInstance.versions.getTokenStudioData(version);
+      if (!data) return [];
+      const { payload } = data;
       return [
         {
           type: 'themes',
@@ -83,7 +67,8 @@ export class SupernovaTokenStorage extends RemoteTokenStorage<SupernovaStorageSa
         })),
       ];
     } catch (error) {
-      console.error(error);
+      // The active version may not have received a Tokens Studio push yet.
+      if (error instanceof SupernovaError && error.status === 404) return [];
       return {
         errorMessage: ErrorMessages.SUPERNOVA_CREDENTIAL_ERROR,
       };
@@ -91,9 +76,7 @@ export class SupernovaTokenStorage extends RemoteTokenStorage<SupernovaStorageSa
   }
 
   public async write(files: Array<RemoteTokenStorageFile<any>>): Promise<boolean> {
-    // Create Supernova instance, fetch design system and version
-    // Create writable Supernova instance
-    const accessor = await this.readWriteInstance();
+    const version = await this.getActiveVersion();
     const dataObject = {
       $themes: [],
     } as any;
@@ -124,45 +107,34 @@ export class SupernovaTokenStorage extends RemoteTokenStorage<SupernovaStorageSa
       payload: dataObject,
     };
 
-    const writer = accessor.version.writer();
-    await writer.writeTokenStudioData(object);
+    await this.sdkInstance.versions.writeTokenStudioData(version, object);
     return true;
   }
 
   private networkInstanceFromURL(url: string): string {
     if (url.includes('cloud.supernova.io') || url.includes('app.supernova.io')) {
-      return 'https://api.supernova.io/api';
+      return 'https://api.supernova.io/api/v2';
     }
     if (url.includes('cloud.dev.supernova.io') || url.includes('app.dev.supernova.io')) {
-      return 'https://api.dev.supernova.io/api';
+      return 'https://api.dev.supernova.io/api/v2';
     }
     if (url.includes('cloud.demo.supernova.io') || url.includes('app.demo.supernova.io')) {
-      return 'https://api.demo.supernova.io/api';
+      return 'https://api.demo.supernova.io/api/v2';
     }
     if (url.includes('cloud.staging.supernova.io') || url.includes('app.staging.supernova.io')) {
-      return 'https://api.staging.supernova.io/api';
+      return 'https://api.staging.supernova.io/api/v2';
     }
     throw new Error('Unsupported Supernova URL');
   }
 
-  private async readWriteInstance(): Promise<{
-    version: DesignSystemVersion;
-    ds: DesignSystem;
-  }> {
-    // Create Supernova instance, fetch design system and version
+  private async getActiveVersion(): Promise<RemoteVersionIdentifier> {
     try {
-      const designSystem = await this.sdkInstance.designSystem(this.designSystemId);
-      const designSystemVersion = await designSystem!.activeVersion();
-      if (designSystem && designSystemVersion) {
-        return {
-          ds: designSystem,
-          version: designSystemVersion,
-        };
+      const version = await this.sdkInstance.versions.getActiveVersion(this.designSystemId);
+      if (version) {
+        return { designSystemId: this.designSystemId, versionId: version.id };
       }
     } catch (error) {
-      // Will throw always when something goes wrong
       Sentry.captureException(error);
-      console.log(error);
     }
     throw new Error(ErrorMessages.SUPERNOVA_CREDENTIAL_ERROR);
   }

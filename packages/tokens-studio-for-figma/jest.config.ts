@@ -136,7 +136,6 @@ export default {
     './tests/__mocks__/octokitRestMock.js',
     './tests/__mocks__/figmaMock.js',
     './tests/__mocks__/mixpanelMock.js',
-    './tests/__mocks__/supernovaMock.js',
     './tests/__mocks__/domRect.js',
     './tests/__mocks__/i18nMock.js',
   ],
