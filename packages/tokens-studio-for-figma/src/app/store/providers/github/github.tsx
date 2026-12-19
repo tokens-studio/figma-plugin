@@ -7,10 +7,11 @@ import usePushDialog from '@/app/hooks/usePushDialog';
 import { notifyToUI } from '@/plugin/notifiers';
 import {
   activeThemeSelector,
+  remoteDataSelector,
   storeTokenIdInJsonEditorSelector,
   localApiStateSelector, themesListSelector, tokensSelector, usedTokenSetSelector,
 } from '@/selectors';
-import { useChangedState } from '@/hooks/useChangedState';
+import { findDifferentState } from '@/utils/findDifferentState';
 import { GithubTokenStorage } from '@/storage/GithubTokenStorage';
 import { isEqual } from '@/utils/isEqual';
 import { AsyncMessageTypes } from '@/types/AsyncMessages';
@@ -35,7 +36,7 @@ export function useGitHub() {
   const localApiState = useSelector(localApiStateSelector);
   const usedTokenSet = useSelector(usedTokenSetSelector);
   const storeTokenIdInJsonEditor = useSelector(storeTokenIdInJsonEditorSelector);
-  const { changedPushState } = useChangedState();
+  const remoteData = useSelector(remoteDataSelector);
   const isProUser = useIsProUser();
   const dispatch = useDispatch<Dispatch>();
   const { confirm } = useConfirm();
@@ -75,12 +76,23 @@ export function useGitHub() {
 
         // Check if we should use optimized multi-file sync
         const isMultiFileMode = isProUser && context.filePath && !context.filePath.endsWith('.json');
-        const hasChanges = Object.keys(changedPushState.tokens).length > 0
-          || changedPushState.themes.length > 0
-          || !!changedPushState.metadata
-          || !!changedPushState.tokenSetChanges;
+        const changedPushState = isMultiFileMode
+          ? findDifferentState(remoteData, {
+            tokens,
+            themes,
+            metadata,
+          })
+          : null;
+        const hasChanges = changedPushState
+          ? (
+            Object.keys(changedPushState.tokens).length > 0
+            || changedPushState.themes.length > 0
+            || !!changedPushState.metadata
+            || !!changedPushState.tokenSetChanges
+          )
+          : false;
 
-        if (isMultiFileMode && hasChanges) {
+        if (isMultiFileMode && changedPushState && hasChanges) {
           // Use the optimized save method for multi-file mode
           await (storage as GithubTokenStorage).saveOptimized({
             themes,
@@ -167,7 +179,7 @@ export function useGitHub() {
     localApiState,
     usedTokenSet,
     activeTheme,
-    changedPushState,
+    remoteData,
     isProUser,
     storeTokenIdInJsonEditor,
   ]);
