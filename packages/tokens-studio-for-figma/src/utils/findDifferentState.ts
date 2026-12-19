@@ -28,39 +28,57 @@ export function findDifferentState(baseState: CompareStateType, compareState: Co
     if (typeof baseState.tokens[tokenSet] === 'undefined' && values.length === 0) {
       tokenSetChanges[tokenSet] = 'NEW';
     }
+    const baseTokens = baseState.tokens[tokenSet];
+    const baseTokensByName = baseTokens ? new Map<string, ImportToken>() : null;
+    if (baseTokens && baseTokensByName) {
+      for (let i = 0; i < baseTokens.length; i += 1) {
+        const baseToken = baseTokens[i];
+        // Preserve Array.prototype.find first-match semantics on duplicate names
+        if (!baseTokensByName.has(baseToken.name)) {
+          baseTokensByName.set(baseToken.name, baseToken);
+        }
+      }
+    }
+    const compareTokenNames = baseTokens && baseTokens.length > 0 ? new Set<string>() : null;
     const newTokens: ImportToken[] = [];
     const updatedTokens: ImportToken[] = [];
     const removedTokens: ImportToken[] = [];
     // Find different tokens and new tokens in compareState
     values.forEach((token) => {
-      const oldValue = baseState.tokens[tokenSet]?.find((t) => t.name === token.name);
+      if (compareTokenNames) {
+        compareTokenNames.add(token.name);
+      }
+      const oldValue = baseTokensByName?.get(token.name);
       if (oldValue) {
-        const valueChanged = !isEqual(oldValue.value, token.value);
-        const extensionsChanged = !isEqual(oldValue.$extensions, token.$extensions);
-        if (valueChanged || extensionsChanged) {
-          const updatedToken: ImportToken = { ...token };
-          if (valueChanged) updatedToken.oldValue = oldValue.value;
-          updatedToken.importType = 'UPDATE';
-          updatedTokens.push(updatedToken);
-        }
-        if (!isEqual(oldValue.description, token.description)) {
-          updatedTokens.push({
-            ...token,
-            oldDescription: oldValue.description,
-            importType: 'UPDATE',
-          });
+        if (oldValue !== token) {
+          const valueChanged = !isEqual(oldValue.value, token.value);
+          const extensionsChanged = !isEqual(oldValue.$extensions, token.$extensions);
+          if (valueChanged || extensionsChanged) {
+            const updatedToken: ImportToken = { ...token };
+            if (valueChanged) updatedToken.oldValue = oldValue.value;
+            updatedToken.importType = 'UPDATE';
+            updatedTokens.push(updatedToken);
+          }
+          if (!isEqual(oldValue.description, token.description)) {
+            updatedTokens.push({
+              ...token,
+              oldDescription: oldValue.description,
+              importType: 'UPDATE',
+            });
+          }
         }
       } else {
         newTokens.push({ ...token, importType: 'NEW' });
       }
     });
     // Find the new tokens in baseState
-    baseState.tokens[tokenSet]?.forEach((token) => {
-      const oldValue = compareState.tokens[tokenSet]?.find((t) => t.name === token.name);
-      if (!oldValue) {
-        removedTokens.push({ ...token, importType: 'REMOVE' });
-      }
-    });
+    if (baseTokens && compareTokenNames) {
+      baseTokens.forEach((token) => {
+        if (!compareTokenNames.has(token.name)) {
+          removedTokens.push({ ...token, importType: 'REMOVE' });
+        }
+      });
+    }
     const totalUpdatedTokens = [...newTokens, ...updatedTokens, ...removedTokens];
     entries.push([tokenSet, totalUpdatedTokens]);
   });
@@ -78,13 +96,22 @@ export function findDifferentState(baseState: CompareStateType, compareState: Co
     }
   });
 
+  const baseThemesById = new Map<string, ImportTheme>();
+  for (let i = 0; i < baseState.themes.length; i += 1) {
+    const baseTheme = baseState.themes[i];
+    if (!baseThemesById.has(baseTheme.id)) {
+      baseThemesById.set(baseTheme.id, baseTheme);
+    }
+  }
+  const compareThemeIds = new Set<string>();
   const changedThemes: ImportTheme[] = [];
   const newThemes: ImportTheme[] = [];
   const removedThemes: ImportTheme[] = [];
   compareState.themes.forEach((theme) => {
-    const oldTheme = baseState.themes.find((t) => t.id === theme.id);
+    compareThemeIds.add(theme.id);
+    const oldTheme = baseThemesById.get(theme.id);
     if (oldTheme) {
-      if (!isEqual(theme, oldTheme)) {
+      if (oldTheme !== theme && !isEqual(theme, oldTheme)) {
         changedThemes.push({ ...theme, importType: 'UPDATE' });
       }
     } else {
@@ -93,7 +120,7 @@ export function findDifferentState(baseState: CompareStateType, compareState: Co
   });
 
   baseState.themes.forEach((theme) => {
-    if (!compareState.themes.find((t) => t.id === theme.id)) {
+    if (!compareThemeIds.has(theme.id)) {
       removedThemes.push({ ...theme, importType: 'REMOVE' });
     }
   });

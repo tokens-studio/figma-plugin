@@ -4,15 +4,13 @@ import { Box, Stack, Text } from '@tokens-studio/ui';
 import ChangeStateListingHeading from './ChangeStateListingHeading';
 import ChangedTokenItem from './ChangedTokenItem';
 import { StyledDiff } from './StyledDiff';
-import { useChangedState } from '@/hooks/useChangedState';
+import { useChangedStateDiff } from '@/hooks/useChangedState';
 
 function ChangedStateList({ type }: { type: 'push' | 'pull' }) {
-  const { changedPullState, changedPushState } = useChangedState();
+  const changedState = useChangedStateDiff(type);
   const [collapsed, setCollapsed] = React.useState(false);
   const { t } = useTranslation(['tokens']);
   const [collapsedChangedStateList, setCollapsedChangedStateList] = React.useState<Array<string>>([]);
-
-  const changedState = type === 'push' ? changedPushState : changedPullState;
 
   const handleSetIntCollapsed = React.useCallback((e: React.MouseEvent<HTMLButtonElement>, tokenSet: string) => {
     e.stopPropagation();

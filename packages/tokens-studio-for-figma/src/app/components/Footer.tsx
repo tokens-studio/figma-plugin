@@ -30,7 +30,7 @@ import IconLibrary from '@/icons/library.svg';
 import ProBadge from './ProBadge';
 import { transformProviderName } from '@/utils/transformProviderName';
 import { DirtyStateBadgeWrapper } from './DirtyStateBadgeWrapper';
-import { useChangedState } from '@/hooks/useChangedState';
+import { useHasChanges } from '@/hooks/useChangedState';
 import { docUrls } from '@/constants/docUrls';
 import { TokenFormatBadge } from './TokenFormatBadge';
 import { isEqual } from '@/utils/isEqual';
@@ -48,7 +48,7 @@ export default function Footer() {
   const { pullTokens, pushTokens, checkRemoteChange } = useRemoteTokens();
   const { t } = useTranslation(['footer', 'licence']);
   const activeTheme = useSelector(activeThemeSelector);
-  const { hasChanges: hasLocalChange } = useChangedState();
+  const hasLocalChange = useHasChanges();
   const { hasRemoteChange } = uiState;
 
   React.useEffect(() => {

@@ -12,7 +12,7 @@ import { GitBranchIcon } from '@primer/octicons-react';
 import { useTranslation } from 'react-i18next';
 import { useDebouncedCallback } from 'use-debounce';
 import { useIsProUser } from '../hooks/useIsProUser';
-import { useChangedState } from '@/hooks/useChangedState';
+import { useHasChanges } from '@/hooks/useChangedState';
 import UpgradeToProModal from './UpgradeToProModal';
 import branchingImage from '@/app/assets/hints/branchselector.png';
 import { track } from '@/utils/analytics';
@@ -46,7 +46,7 @@ export const BranchSelectorPopover: React.FC<BranchSelectorPopoverProps> = ({
   const [searchValue, setSearchValue] = React.useState('');
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const isProUser = useIsProUser();
-  const { hasChanges } = useChangedState();
+  const hasChanges = useHasChanges();
   const { t } = useTranslation(['branch']);
 
   // Auto-focus search input when popover opens

@@ -17,6 +17,12 @@ import { ConvertToDTCGModal } from './ConvertToDTCGModal';
 import Subscription from './Subscription';
 import { OAuthDeviceCodeModal } from './Login/OAuthDeviceCodeModal';
 import { useServerTokenResolver } from '@/app/hooks/useServerTokenResolver';
+import { useSyncCheckForChanges } from '@/hooks/useChangedState';
+
+function CheckForChangesSync() {
+  useSyncCheckForChanges();
+  return null;
+}
 
 function App() {
   const activeTab = useSelector(activeTabSelector);
@@ -26,6 +32,7 @@ function App() {
 
   return (
     <Box css={{ isolation: 'isolate' }}>
+      <CheckForChangesSync />
       <IconoirProvider
         iconProps={{
           color: '$fgDefault',

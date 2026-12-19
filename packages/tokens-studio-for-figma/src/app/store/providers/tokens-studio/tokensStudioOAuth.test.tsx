@@ -15,6 +15,15 @@ import { RefreshError } from '@/app/services/RefreshError';
 import { SIGN_IN_REQUIRED, VARIABLES_SOURCE_OF_TRUTH } from './studioAuth';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 
+const mockConfirm = jest.fn();
+
+jest.mock('@/app/hooks/useConfirm', () => ({
+  __esModule: true,
+  default: () => ({
+    confirm: mockConfirm,
+  }),
+}));
+
 jest.mock('@/utils/tokensStudio/fetchProjectDataRest', () => ({
   fetchProjectDataRest: jest.fn(),
 }));
@@ -54,6 +63,10 @@ describe('useTokensStudioOAuth loadProjectTokens', () => {
       tokens: {}, themes: [], tokenSetOrder: [], changeSetId: 'change-set',
     } as any);
     jest.mocked(notifyToUI).mockReset();
+    mockConfirm.mockReset();
+    store.dispatch.tokenState.updateCheckForChanges(false);
+    store.dispatch.tokenState.setEditProhibited(false);
+    store.dispatch.uiState.setLocalApiState({ provider: StorageProviderType.LOCAL });
     useAuthStore.setState({
       oauthTokens: {
         accessToken: 'token', refreshToken: 'refresh', tokenType: 'Bearer', expiresAt: Date.now() + 60 * 60 * 1000,
@@ -68,6 +81,38 @@ describe('useTokensStudioOAuth loadProjectTokens', () => {
 
   it('loads a project of an org that can sync', async () => {
     await loadProjectTokens()('project-1', 'main', 'free');
+    expect(fetchProjectDataRest).toHaveBeenCalledWith('token', expect.any(String), 'project-1', 'main');
+  });
+
+  it('prompts for confirmation when checkForChanges is true on remote storage and cancels if declined', async () => {
+    store.dispatch.tokenState.updateCheckForChanges(true);
+    store.dispatch.uiState.setLocalApiState({
+      provider: StorageProviderType.GITHUB,
+      id: 'owner/repo',
+      name: 'repo',
+      secret: 'secret',
+      internalId: 'gh-1',
+    });
+    mockConfirm.mockResolvedValueOnce(false);
+
+    await expect(loadProjectTokens()('project-1', 'main', 'free')).rejects.toThrow('User cancelled pull');
+    expect(mockConfirm).toHaveBeenCalledTimes(1);
+    expect(fetchProjectDataRest).not.toHaveBeenCalled();
+  });
+
+  it('loads project tokens after user confirms discarding unsaved remote changes', async () => {
+    store.dispatch.tokenState.updateCheckForChanges(true);
+    store.dispatch.uiState.setLocalApiState({
+      provider: StorageProviderType.GITHUB,
+      id: 'owner/repo',
+      name: 'repo',
+      secret: 'secret',
+      internalId: 'gh-1',
+    });
+    mockConfirm.mockResolvedValueOnce(true);
+
+    await loadProjectTokens()('project-1', 'main', 'free');
+    expect(mockConfirm).toHaveBeenCalledTimes(1);
     expect(fetchProjectDataRest).toHaveBeenCalledWith('token', expect.any(String), 'project-1', 'main');
   });
 
