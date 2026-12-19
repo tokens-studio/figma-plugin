@@ -2,6 +2,7 @@ import { MapValuesToTokensResult } from '@/types';
 import { NodeTokenRefMap } from '@/types/NodeTokenRefMap';
 import { isPrimitiveValue } from '@/utils/is';
 import { tryApplyVariableId } from '@/utils/tryApplyVariableId';
+import { setNumberIfChanged, resizeIfChanged } from '@/utils/setNumberIfChanged';
 import { transformValue } from './helpers';
 import { isAutoLayout } from '@/utils/isAutoLayout';
 import { isPartOfInstance } from '@/utils/is/isPartOfInstance';
@@ -33,17 +34,17 @@ function handleFullSizeValue(
     const { parent } = node;
 
     if (dimension === 'both' && 'width' in parent && 'height' in parent) {
-      node.resize(parent.width, parent.height);
+      resizeIfChanged(node, parent.width, parent.height);
       return true;
     }
 
     if (dimension === 'width' && 'width' in parent) {
-      node.resize(parent.width, node.height);
+      resizeIfChanged(node, parent.width, node.height);
       return true;
     }
 
     if (dimension === 'height' && 'height' in parent) {
-      node.resize(node.width, parent.height);
+      resizeIfChanged(node, node.width, parent.height);
       return true;
     }
   }
@@ -52,11 +53,11 @@ function handleFullSizeValue(
   if ('resize' in node) {
     const transformedValue = transformValue(value, 'sizing', baseFontSize);
     if (dimension === 'both') {
-      node.resize(transformedValue, transformedValue);
+      resizeIfChanged(node, transformedValue, transformedValue);
     } else if (dimension === 'width') {
-      node.resize(transformedValue, node.height);
+      resizeIfChanged(node, transformedValue, node.height);
     } else if (dimension === 'height') {
-      node.resize(node.width, transformedValue);
+      resizeIfChanged(node, node.width, transformedValue);
     }
     return true;
   }
@@ -87,7 +88,7 @@ export async function applySizingValuesOnNode(
     if (!handleFullSizeValue(node, 'both', sizingValue, baseFontSize)) {
       // Regular sizing handling for non-100% values
       const transformedSize = transformValue(sizingValue, 'sizing', baseFontSize);
-      node.resize(transformedSize, transformedSize);
+      resizeIfChanged(node, transformedSize, transformedSize);
     }
   }
 
@@ -104,7 +105,7 @@ export async function applySizingValuesOnNode(
     if (!handleFullSizeValue(node, 'width', widthValue, baseFontSize)) {
       // Regular width handling for non-100% values
       const transformedWidth = transformValue(widthValue, 'sizing', baseFontSize);
-      node.resize(transformedWidth, node.height);
+      resizeIfChanged(node, transformedWidth, node.height);
     }
   }
 
@@ -121,7 +122,7 @@ export async function applySizingValuesOnNode(
     if (!handleFullSizeValue(node, 'height', heightValue, baseFontSize)) {
       // Regular height handling for non-100% values
       const transformedHeight = transformValue(heightValue, 'sizing', baseFontSize);
-      node.resize(node.width, transformedHeight);
+      resizeIfChanged(node, node.width, transformedHeight);
     }
   }
 
@@ -141,7 +142,7 @@ export async function applySizingValuesOnNode(
       && isPrimitiveValue(values.minWidth)
       && !(await tryApplyVariableId(node, 'minWidth', data.minWidth))
     ) {
-      node.minWidth = transformValue(String(values.minWidth), 'sizing', baseFontSize);
+      setNumberIfChanged(node, 'minWidth', transformValue(String(values.minWidth), 'sizing', baseFontSize));
     }
 
     // SIZING: MAX WIDTH
@@ -152,7 +153,7 @@ export async function applySizingValuesOnNode(
       && isPrimitiveValue(values.maxWidth)
       && !(await tryApplyVariableId(node, 'maxWidth', data.maxWidth))
     ) {
-      node.maxWidth = transformValue(String(values.maxWidth), 'sizing', baseFontSize);
+      setNumberIfChanged(node, 'maxWidth', transformValue(String(values.maxWidth), 'sizing', baseFontSize));
     }
 
     // SIZING: MIN HEIGHT
@@ -163,7 +164,7 @@ export async function applySizingValuesOnNode(
       && isPrimitiveValue(values.minHeight)
       && !(await tryApplyVariableId(node, 'minHeight', data.minHeight))
     ) {
-      node.minHeight = transformValue(String(values.minHeight), 'sizing', baseFontSize);
+      setNumberIfChanged(node, 'minHeight', transformValue(String(values.minHeight), 'sizing', baseFontSize));
     }
 
     // SIZING: MAX HEIGHT
@@ -174,7 +175,7 @@ export async function applySizingValuesOnNode(
       && isPrimitiveValue(values.maxHeight)
       && !(await tryApplyVariableId(node, 'maxHeight', data.maxHeight))
     ) {
-      node.maxHeight = transformValue(String(values.maxHeight), 'sizing', baseFontSize);
+      setNumberIfChanged(node, 'maxHeight', transformValue(String(values.maxHeight), 'sizing', baseFontSize));
     }
   }
 }
