@@ -2,6 +2,7 @@ import { MapValuesToTokensResult } from '@/types';
 import { NodeTokenRefMap } from '@/types/NodeTokenRefMap';
 import { isPrimitiveValue } from '@/utils/is';
 import { tryApplyVariableId } from '@/utils/tryApplyVariableId';
+import { setNumberIfChanged } from '@/utils/setNumberIfChanged';
 import { transformValue } from './helpers';
 
 export async function applySpacingValuesOnNode(
@@ -29,29 +30,29 @@ export async function applySpacingValuesOnNode(
             && (await tryApplyVariableId(node, 'paddingBottom', data.spacing))
           )
         ) {
-          node.paddingLeft = spacing;
-          node.paddingRight = spacing;
-          node.paddingTop = spacing;
-          node.paddingBottom = spacing;
+          setNumberIfChanged(node, 'paddingLeft', spacing);
+          setNumberIfChanged(node, 'paddingRight', spacing);
+          setNumberIfChanged(node, 'paddingTop', spacing);
+          setNumberIfChanged(node, 'paddingBottom', spacing);
         }
         break;
       case 2:
-        node.paddingTop = transformValue(String(individualSpacing[0]), 'spacing', baseFontSize);
-        node.paddingRight = transformValue(String(individualSpacing[1]), 'spacing', baseFontSize);
-        node.paddingBottom = transformValue(String(individualSpacing[0]), 'spacing', baseFontSize);
-        node.paddingLeft = transformValue(String(individualSpacing[1]), 'spacing', baseFontSize);
+        setNumberIfChanged(node, 'paddingTop', transformValue(String(individualSpacing[0]), 'spacing', baseFontSize));
+        setNumberIfChanged(node, 'paddingRight', transformValue(String(individualSpacing[1]), 'spacing', baseFontSize));
+        setNumberIfChanged(node, 'paddingBottom', transformValue(String(individualSpacing[0]), 'spacing', baseFontSize));
+        setNumberIfChanged(node, 'paddingLeft', transformValue(String(individualSpacing[1]), 'spacing', baseFontSize));
         break;
       case 3:
-        node.paddingTop = transformValue(String(individualSpacing[0]), 'spacing', baseFontSize);
-        node.paddingRight = transformValue(String(individualSpacing[1]), 'spacing', baseFontSize);
-        node.paddingBottom = transformValue(String(individualSpacing[2]), 'spacing', baseFontSize);
-        node.paddingLeft = transformValue(String(individualSpacing[1]), 'spacing', baseFontSize);
+        setNumberIfChanged(node, 'paddingTop', transformValue(String(individualSpacing[0]), 'spacing', baseFontSize));
+        setNumberIfChanged(node, 'paddingRight', transformValue(String(individualSpacing[1]), 'spacing', baseFontSize));
+        setNumberIfChanged(node, 'paddingBottom', transformValue(String(individualSpacing[2]), 'spacing', baseFontSize));
+        setNumberIfChanged(node, 'paddingLeft', transformValue(String(individualSpacing[1]), 'spacing', baseFontSize));
         break;
       case 4:
-        node.paddingTop = transformValue(String(individualSpacing[0]), 'spacing', baseFontSize);
-        node.paddingRight = transformValue(String(individualSpacing[1]), 'spacing', baseFontSize);
-        node.paddingBottom = transformValue(String(individualSpacing[2]), 'spacing', baseFontSize);
-        node.paddingLeft = transformValue(String(individualSpacing[3]), 'spacing', baseFontSize);
+        setNumberIfChanged(node, 'paddingTop', transformValue(String(individualSpacing[0]), 'spacing', baseFontSize));
+        setNumberIfChanged(node, 'paddingRight', transformValue(String(individualSpacing[1]), 'spacing', baseFontSize));
+        setNumberIfChanged(node, 'paddingBottom', transformValue(String(individualSpacing[2]), 'spacing', baseFontSize));
+        setNumberIfChanged(node, 'paddingLeft', transformValue(String(individualSpacing[3]), 'spacing', baseFontSize));
         break;
       default:
         break;
@@ -70,8 +71,8 @@ export async function applySpacingValuesOnNode(
       )
     ) {
       const horizontalPadding = transformValue(String(values.horizontalPadding), 'spacing', baseFontSize);
-      node.paddingLeft = horizontalPadding;
-      node.paddingRight = horizontalPadding;
+      setNumberIfChanged(node, 'paddingLeft', horizontalPadding);
+      setNumberIfChanged(node, 'paddingRight', horizontalPadding);
     }
   }
   if (
@@ -87,8 +88,8 @@ export async function applySpacingValuesOnNode(
       )
     ) {
       const verticalPadding = transformValue(String(values.verticalPadding), 'spacing', baseFontSize);
-      node.paddingTop = verticalPadding;
-      node.paddingBottom = verticalPadding;
+      setNumberIfChanged(node, 'paddingTop', verticalPadding);
+      setNumberIfChanged(node, 'paddingBottom', verticalPadding);
     }
   }
 
@@ -112,7 +113,7 @@ export async function applySpacingValuesOnNode(
 
       // Apply the actual spacing value
       if (!(await tryApplyVariableId(node, 'itemSpacing', data.itemSpacing))) {
-        node.itemSpacing = transformValue(itemSpacingValue, 'spacing', baseFontSize);
+        setNumberIfChanged(node, 'itemSpacing', transformValue(itemSpacingValue, 'spacing', baseFontSize));
       }
     }
   }
@@ -124,7 +125,7 @@ export async function applySpacingValuesOnNode(
     && isPrimitiveValue(values.counterAxisSpacing)
   ) {
     if (!(await tryApplyVariableId(node, 'counterAxisSpacing', data.counterAxisSpacing))) {
-      node.counterAxisSpacing = transformValue(String(values.counterAxisSpacing), 'spacing', baseFontSize);
+      setNumberIfChanged(node, 'counterAxisSpacing', transformValue(String(values.counterAxisSpacing), 'spacing', baseFontSize));
     }
   }
 
@@ -135,7 +136,7 @@ export async function applySpacingValuesOnNode(
     && isPrimitiveValue(values.paddingTop)
   ) {
     if (!(await tryApplyVariableId(node, 'paddingTop', data.paddingTop))) {
-      node.paddingTop = transformValue(String(values.paddingTop), 'spacing', baseFontSize);
+      setNumberIfChanged(node, 'paddingTop', transformValue(String(values.paddingTop), 'spacing', baseFontSize));
     }
   }
   if (
@@ -145,7 +146,7 @@ export async function applySpacingValuesOnNode(
     && isPrimitiveValue(values.paddingRight)
   ) {
     if (!(await tryApplyVariableId(node, 'paddingRight', data.paddingRight))) {
-      node.paddingRight = transformValue(String(values.paddingRight), 'spacing', baseFontSize);
+      setNumberIfChanged(node, 'paddingRight', transformValue(String(values.paddingRight), 'spacing', baseFontSize));
     }
   }
 
@@ -156,7 +157,7 @@ export async function applySpacingValuesOnNode(
     && isPrimitiveValue(values.paddingBottom)
   ) {
     if (!(await tryApplyVariableId(node, 'paddingBottom', data.paddingBottom))) {
-      node.paddingBottom = transformValue(String(values.paddingBottom), 'spacing', baseFontSize);
+      setNumberIfChanged(node, 'paddingBottom', transformValue(String(values.paddingBottom), 'spacing', baseFontSize));
     }
   }
 
@@ -167,7 +168,7 @@ export async function applySpacingValuesOnNode(
     && isPrimitiveValue(values.paddingLeft)
   ) {
     if (!(await tryApplyVariableId(node, 'paddingLeft', data.paddingLeft))) {
-      node.paddingLeft = transformValue(String(values.paddingLeft), 'spacing', baseFontSize);
+      setNumberIfChanged(node, 'paddingLeft', transformValue(String(values.paddingLeft), 'spacing', baseFontSize));
     }
   }
 }
