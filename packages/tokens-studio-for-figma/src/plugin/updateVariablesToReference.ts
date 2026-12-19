@@ -25,8 +25,8 @@ export default async function updateVariablesToReference(figmaVariables: Map<str
     normalizedVariableMap.set(normalizedName, existing);
   });
 
-  // Cache for importVariableByKeyAsync to avoid redundant API calls
-  const importedVariableCache = new Map<string, Variable>();
+  // Share pending imports across candidates in the same batch.
+  const variableImports = new Map<string, Promise<Variable>>();
 
   // Phase split: regular/parent-collection candidates must be FULLY processed
   // before extended-collection candidates. Extended candidates compare the child
@@ -71,29 +71,30 @@ export default async function updateVariablesToReference(figmaVariables: Map<str
       return undefined;
     }
 
-    // Check cache first before calling importVariableByKeyAsync
-    let variable = importedVariableCache.get(referenceVariableKey);
-    if (!variable) {
-      try {
-        variable = await figma.variables.importVariableByKeyAsync(referenceVariableKey);
-        if (variable) {
-          importedVariableCache.set(referenceVariableKey, variable);
-        }
-      } catch (e) {
-        console.log('error importing variable', e);
+    let request = variableImports.get(referenceVariableKey);
+    let importedVariable: Variable | undefined;
+    try {
+      if (!request) {
+        request = figma.variables.importVariableByKeyAsync(referenceVariableKey);
+        variableImports.set(referenceVariableKey, request);
+      }
+      importedVariable = await request;
+      return importedVariable;
+    } catch (e) {
+      console.log('error importing variable', e);
 
-        // Fallback: If import fails, try to find by name in candidate variables
-        // This handles cases where remote library variables are already imported but
-        // can't be re-imported via key (e.g., library not enabled, permissions issues)
-        if (candidateVariables.length > 0) {
-          // Try to use the first available variable with this name as a fallback
-          [variable] = candidateVariables;
-          console.log(`Using fallback variable by name: ${variable.name} (id: ${variable.id})`);
-        }
+      // An already imported library variable can still be available by name.
+      const [fallback] = candidateVariables;
+      if (fallback) {
+        console.log(`Using fallback variable by name: ${fallback.name} (id: ${fallback.id})`);
+      }
+      return fallback;
+    } finally {
+      // Let later candidates retry failures without clearing a newer request.
+      if (!importedVariable && variableImports.get(referenceVariableKey) === request) {
+        variableImports.delete(referenceVariableKey);
       }
     }
-
-    return variable;
   };
 
   const processCandidate = async (aliasVariable: ReferenceVariableType) => {
