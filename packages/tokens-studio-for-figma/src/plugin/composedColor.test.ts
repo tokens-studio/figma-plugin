@@ -6,11 +6,39 @@ import {
   findOpaqueRoot,
   flatColorValue,
   getComposedColorCandidates,
+  getComposedColorForToken,
   isVariableComposedColor,
   parseComposedColorReference,
 } from './composedColor';
+import { ColorModifierTypes } from '@/constants/ColorModifierTypes';
+import { ColorSpaceTypes } from '@/constants/ColorSpaceTypes';
+import { ColorModifier } from '@/types/Modifier';
 
 const alias = (id: string) => ({ type: 'VARIABLE_ALIAS', id });
+
+describe('getComposedColorForToken', () => {
+  const modifier = (type: ColorModifierTypes, value: string) => ({ type, value, space: ColorSpaceTypes.SRGB } as ColorModifier);
+
+  it('reads tokens without a modifier from their value', () => {
+    expect(getComposedColorForToken('rgba({base}, 0.5)')).toEqual(parseComposedColorReference('rgba({base}, 0.5)'));
+    expect(getComposedColorForToken('{base}')).toBeNull();
+  });
+
+  it.each([
+    ['0.5', { opacityLiteral: 0.5 }],
+    ['50%', { opacityLiteral: 0.5 }],
+    ['{opacity.half}', { opacityReference: 'opacity.half' }],
+  ])('links an alpha modifier of %s', (value, expected) => {
+    expect(getComposedColorForToken('{base}', modifier(ColorModifierTypes.ALPHA, value))).toEqual({
+      mode: 'replace', colorExpression: '{base}', colorReference: 'base', ...expected,
+    });
+  });
+
+  it.each([ColorModifierTypes.LIGHTEN, ColorModifierTypes.DARKEN, ColorModifierTypes.MIX])('does not link a %s modifier', (type) => {
+    expect(getComposedColorForToken('{base}', modifier(type, '0.5'))).toBeNull();
+    expect(getComposedColorForToken('rgba({base}, 0.5)', modifier(type, '0.5'))).toBeNull();
+  });
+});
 
 describe('parseComposedColorReference', () => {
   it.each([
