@@ -100,10 +100,25 @@ export default async function setValuesOnVariable(
   // a collection, so we never map a token.path to a variable from a different collection.
   const variablesByName = new Map<string, Variable>();
   const variablesById = new Set<string>();
+  // Current names of the variables a token may fall back to when its variableId is unknown. Follows renames and
+  // re-creations, and includes inherited variables for extended collections. Every property read on a variable is a
+  // call into Figma, so searching variablesInFigma for each token gets very slow in files with many variables.
+  const fallbackVariablesByName = new Map<string, Variable>();
+  const addFallbackVariable = (v: Variable) => {
+    const { name } = v;
+    if (!fallbackVariablesByName.has(name) && (isExtendedCollection || v.variableCollectionId === collection.id)) {
+      fallbackVariablesByName.set(name, v);
+    }
+  };
+  const removeFallbackVariable = (v: Variable) => {
+    const { name } = v;
+    if (fallbackVariablesByName.get(name) === v) fallbackVariablesByName.delete(name);
+  };
   variablesInFigma.forEach((v) => {
     if (!v.remote) variablesByKey.set(v.key, v);
     if (v.variableCollectionId === collection.id) variablesByName.set(v.name, v);
     variablesById.add(v.id);
+    addFallbackVariable(v);
   });
 
   // Names an alias can resolve to. Targets often live in another collection (e.g.
@@ -121,6 +136,7 @@ export default async function setValuesOnVariable(
     if (!variablesById.has(v.id)) {
       variablesById.add(v.id);
       variablesInFigma.push(v);
+      addFallbackVariable(v);
     }
   };
 
@@ -130,7 +146,8 @@ export default async function setValuesOnVariable(
   const variableIdsToFetch = new Set<string>();
 
   tokens.forEach((token) => {
-    if (token.variableId) {
+    // Variables that are found by key don't need to be fetched
+    if (token.variableId && !variablesByKey.has(token.variableId)) {
       variableIdsToFetch.add(token.variableId);
     }
   });
@@ -146,8 +163,10 @@ export default async function setValuesOnVariable(
           if (belongsToCollection) {
             variableIdCache.set(variableId, variable);
             // Add to local cache if not already present
-            if (!variablesInFigma.some((v) => v.id === variable.id)) {
+            if (!variablesById.has(variable.id)) {
+              variablesById.add(variable.id);
               variablesInFigma.push(variable);
+              addFallbackVariable(variable);
             }
           }
         }
@@ -180,13 +199,9 @@ export default async function setValuesOnVariable(
             variable = variableIdCache.get(token.variableId);
           }
 
-          // If still no variable, try one more time to find by name in case it was just created
-          // (variablesByName is already collection-scoped, so no extra check needed).
+          // If still no variable, try one more time to find by name in case the saved id is outdated
           if (!variable) {
-            // For extended collections, don't check collection ID since variables belong to parent
-            variable = isExtendedCollection
-              ? variablesInFigma.find((v) => v.name === token.path)
-              : variablesInFigma.find((v) => v.name === token.path && v.variableCollectionId === collection.id);
+            variable = fallbackVariablesByName.get(token.path);
           }
 
           if (!variable) {
@@ -225,7 +240,9 @@ export default async function setValuesOnVariable(
 
             if (variable.name !== token.path && shouldRename) {
               renamedVariableKeys.push(variable.key);
+              removeFallbackVariable(variable);
               variable.name = token.path;
+              addFallbackVariable(variable);
             }
             if (variableType !== variable?.resolvedType) {
               // Figma disallows changing an existing variable's resolvedType.
@@ -246,6 +263,7 @@ export default async function setValuesOnVariable(
                 const idx = variablesInFigma.indexOf(variable);
                 let recreated: Variable | null = null;
                 try {
+                  removeFallbackVariable(variable);
                   variable.remove();
                   if (idx >= 0) variablesInFigma.splice(idx, 1);
                   recreated = figma.variables.createVariable(token.path, collection, variableType);
@@ -266,6 +284,7 @@ export default async function setValuesOnVariable(
                     console.error('Failed to restore metadata on recreated variable', e);
                   }
                   variablesInFigma.push(recreated);
+                  addFallbackVariable(recreated);
                   variable = recreated;
                   variableKeyMap[token.name] = variable.key;
                 } else {
