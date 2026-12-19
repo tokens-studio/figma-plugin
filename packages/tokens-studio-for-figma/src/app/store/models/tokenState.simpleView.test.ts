@@ -5,6 +5,7 @@ import { StorageProviderType } from '@/constants/StorageProviderType';
 import { pushToTokensStudioOAuth, reloadStudioProject } from '../providers/tokens-studio/tokensStudioOAuth';
 import { renameSimpleMode } from '../providers/tokens-studio/simpleViewActions';
 import { notifyToUI } from '@/plugin/notifiers';
+import { whenStudioWritesIdle } from '../providers/tokens-studio/studioWrites';
 
 jest.mock('../updateSources', () => jest.fn());
 jest.mock('../providers/tokens-studio/tokensStudioOAuth', () => ({
@@ -55,7 +56,11 @@ function setup({ simple, provider = StorageProviderType.TOKENS_STUDIO_OAUTH }: {
   return store;
 }
 
-const flush = () => new Promise((resolve) => { setTimeout(resolve, 0); });
+// Writes to Studio go one after the other: wait until all are sent.
+const flush = async () => {
+  await new Promise((resolve) => { setTimeout(resolve, 0); });
+  await whenStudioWritesIdle();
+};
 
 describe('token set writes in a Tokens Studio project in Simple view', () => {
   beforeEach(() => {
