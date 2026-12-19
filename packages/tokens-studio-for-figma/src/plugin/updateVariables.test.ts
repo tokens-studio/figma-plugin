@@ -575,4 +575,190 @@ describe('updateVariables', () => {
       r: 1, g: 0, b: 0, a: 1,
     });
   });
+
+  it('reuses shared localVariables and syncs creations, type-change recreations, and orphan removals with aliasLookupCache', async () => {
+    const getLocalVarsSpy = jest.fn().mockReturnValue([]);
+    figma.variables.getLocalVariables = getLocalVarsSpy;
+
+    const orphanRemove = jest.fn();
+    const orphanVar: any = {
+      id: 'VariableID:orphan:1',
+      key: 'key-orphan',
+      name: 'old/orphan',
+      resolvedType: 'COLOR',
+      variableCollectionId: 'VariableCollectionId:1:0',
+      valuesByMode: {},
+      setValueForMode: jest.fn(),
+      remove: orphanRemove,
+      description: '',
+      scopes: [],
+      hiddenFromPublishing: false,
+      setVariableCodeSyntax: jest.fn(),
+      removeVariableCodeSyntax: jest.fn(),
+    };
+
+    const wrongTypeRemove = jest.fn();
+    const wrongTypeVar: any = {
+      id: 'VariableID:wrongtype:1',
+      key: 'key-wrongtype',
+      name: 'motion/fast',
+      resolvedType: 'FLOAT',
+      variableCollectionId: 'VariableCollectionId:1:0',
+      valuesByMode: { '1:2': 200 },
+      setValueForMode: jest.fn(),
+      remove: wrongTypeRemove,
+      description: '',
+      scopes: [],
+      hiddenFromPublishing: false,
+      codeSyntax: {},
+      setVariableCodeSyntax: jest.fn(),
+      removeVariableCodeSyntax: jest.fn(),
+    };
+
+    const recreatedVar: any = {
+      id: 'VariableID:recreated:1',
+      key: 'key-recreated',
+      name: 'motion/fast',
+      resolvedType: 'TIMING',
+      variableCollectionId: 'VariableCollectionId:1:0',
+      valuesByMode: {},
+      setValueForMode: jest.fn(),
+      remove: jest.fn(),
+      description: '',
+      scopes: [],
+      hiddenFromPublishing: false,
+      codeSyntax: {},
+      setVariableCodeSyntax: jest.fn(),
+      removeVariableCodeSyntax: jest.fn(),
+    };
+
+    const createdVar: any = {
+      id: 'VariableID:created:2',
+      key: 'key-created',
+      name: 'secondary/500',
+      resolvedType: 'COLOR',
+      variableCollectionId: 'VariableCollectionId:1:0',
+      valuesByMode: {},
+      setValueForMode: jest.fn(),
+      remove: jest.fn(),
+      description: '',
+      scopes: [],
+      hiddenFromPublishing: false,
+      codeSyntax: {},
+      setVariableCodeSyntax: jest.fn(),
+      removeVariableCodeSyntax: jest.fn(),
+    };
+
+    figma.variables.createVariable = jest.fn().mockImplementation((name) => {
+      if (name === '__ts_motion_probe__') return { remove: jest.fn() };
+      return name === 'motion/fast' ? recreatedVar : createdVar;
+    });
+
+    const sharedLocalVariables: Variable[] = [orphanVar, wrongTypeVar];
+    const aliasLookupCache = new Map<string, Variable | null>([
+      [orphanVar.id, orphanVar],
+      [wrongTypeVar.id, wrongTypeVar],
+    ]);
+
+    const result = await updateVariables({
+      collection: collection as unknown as VariableCollection,
+      mode: '1:2',
+      theme,
+      tokens: {
+        core: [
+          { name: 'motion.fast', value: '200ms', type: TokenTypes.DURATION },
+          { name: 'secondary.500', value: '#00ff00', type: TokenTypes.COLOR },
+        ],
+      },
+      settings: {
+        ...settings,
+        variablesMotion: true,
+      },
+      overallConfig: { core: TokenSetStatus.ENABLED },
+      localVariables: sharedLocalVariables,
+      aliasLookupCache,
+    });
+
+    // Reused shared localVariables instead of calling figma.variables.getLocalVariables()
+    expect(getLocalVarsSpy).not.toHaveBeenCalled();
+    expect(wrongTypeRemove).toHaveBeenCalledTimes(1);
+    expect(orphanRemove).toHaveBeenCalledTimes(1);
+    expect(result.removedVariables).toEqual(['key-orphan']);
+    // sharedLocalVariables synced: orphan + wrongType removed, recreated + created added
+    expect(sharedLocalVariables.map((v) => v.id)).toEqual(['VariableID:recreated:1', 'VariableID:created:2']);
+    expect(aliasLookupCache.has('VariableID:orphan:1')).toBe(false);
+  });
+
+  it('reuses shared localVariables for extended collections including child overrides', async () => {
+    const childSetValue = jest.fn();
+    const parentVar: any = {
+      id: 'parent-var-1',
+      key: 'parent-key-1',
+      name: 'colors/brand',
+      resolvedType: 'COLOR',
+      description: '',
+      scopes: [],
+      variableCollectionId: 'parent-coll',
+      valuesByMode: {
+        'parent-mode': {
+          r: 0, g: 0, b: 0, a: 1,
+        },
+      },
+      setValueForMode: jest.fn(),
+      setVariableCodeSyntax: jest.fn(),
+      removeVariableCodeSyntax: jest.fn(),
+    };
+    const childOwnVar: any = {
+      id: 'child-var-1',
+      key: 'child-key-1',
+      name: 'colors/brand',
+      resolvedType: 'COLOR',
+      description: '',
+      scopes: [],
+      variableCollectionId: 'child-coll',
+      valuesByMode: {
+        'child-mode': {
+          r: 0, g: 0, b: 0, a: 1,
+        },
+      },
+      setValueForMode: childSetValue,
+      setVariableCodeSyntax: jest.fn(),
+      removeVariableCodeSyntax: jest.fn(),
+    };
+
+    const sharedLocalVariables: Variable[] = [parentVar, childOwnVar];
+    const childCollection = {
+      id: 'child-coll',
+      name: 'Brand',
+      isExtension: true,
+      parentVariableCollectionId: 'parent-coll',
+      variableOverrides: {},
+      modes: [{ name: 'Light', modeId: 'child-mode', parentModeId: 'parent-mode' }],
+    } as unknown as VariableCollection;
+
+    await updateVariables({
+      collection: childCollection,
+      mode: 'child-mode',
+      theme: {
+        id: 'brand-light',
+        name: 'Light',
+        group: 'Brand',
+        selectedTokenSets: { brand: TokenSetStatus.ENABLED },
+        $figmaStyleReferences: {},
+        $figmaIsExtension: true,
+      } as ThemeObject,
+      tokens: {
+        brand: [
+          { name: 'colors.brand', value: '#00ff00', type: TokenTypes.COLOR },
+        ],
+      },
+      settings: { variablesColor: true, baseFontSize: '16' } as any,
+      overallConfig: { brand: TokenSetStatus.ENABLED },
+      localVariables: sharedLocalVariables,
+    });
+
+    expect(childSetValue).toHaveBeenCalledWith('child-mode', {
+      r: 0, g: 1, b: 0, a: 1,
+    });
+  });
 });

@@ -905,6 +905,45 @@ describe('resolve tokens with multiple nested references', () => {
         type: TokenTypes.TYPOGRAPHY,
         value: '{typo.good}',
       },
+      {
+        name: 'empty.text',
+        type: TokenTypes.TEXT,
+        value: '',
+      },
+      {
+        name: 'shadow.arrayBroken',
+        type: TokenTypes.BOX_SHADOW,
+        value: [
+          {
+            x: '0',
+            y: '2',
+            blur: '{missing.blur}',
+            spread: '0',
+            color: '#000000',
+            type: 'dropShadow',
+          },
+        ],
+      },
+      {
+        name: 'shadow.aliasBroken',
+        type: TokenTypes.BOX_SHADOW,
+        value: '{shadow.arrayBroken}',
+      },
+      {
+        name: 'nested.missingKey',
+        type: TokenTypes.COLOR,
+        value: '{colors.{unknownKey}.500}',
+      },
+      {
+        name: 'nested.key',
+        type: TokenTypes.OTHER,
+        value: 'self',
+      },
+      {
+        name: 'nested.self',
+        type: TokenTypes.COLOR,
+        value: '{nested.{nested.key}}',
+      },
     ]);
 
     const byName = new Map(resolvedTokens.map((t) => [t.name, t]));
@@ -913,5 +952,9 @@ describe('resolve tokens with multiple nested references', () => {
     expect(byName.get('typo.aliasBroken')?.failedToResolve).toBe(true);
     expect(byName.get('typo.aliasGood')?.failedToResolve).toBeUndefined();
     expect(byName.get('typo.aliasGood')?.value).toEqual({ fontFamily: 'Inter', fontSize: '16px' });
+    expect(byName.get('empty.text')?.value).toEqual('');
+    expect(byName.get('shadow.aliasBroken')?.failedToResolve).toBe(true);
+    expect(byName.get('nested.missingKey')?.failedToResolve).toBe(true);
+    expect(byName.get('nested.self')?.failedToResolve).toBe(true);
   });
 });

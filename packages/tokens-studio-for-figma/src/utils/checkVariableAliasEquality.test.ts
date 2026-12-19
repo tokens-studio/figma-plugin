@@ -155,5 +155,16 @@ describe('checkVariableAliasEquality', () => {
       checkVariableAliasEquality({ type: 'VARIABLE_ALIAS', id: 'VariableID:remote:2' }, '{brand.primary}', cache),
     ).toBe(true);
     expect(mockGetVariableById).toHaveBeenCalledTimes(1);
+
+    // Null miss: caches null so missing IDs are not looked up repeatedly
+    mockGetVariableById.mockReturnValueOnce(null);
+    expect(
+      checkVariableAliasEquality({ type: 'VARIABLE_ALIAS', id: 'VariableID:missing:3' }, '{brand.missing}', cache),
+    ).toBe(false);
+    expect(
+      checkVariableAliasEquality({ type: 'VARIABLE_ALIAS', id: 'VariableID:missing:3' }, '{brand.missing}', cache),
+    ).toBe(false);
+    expect(cache.get('VariableID:missing:3')).toBeNull();
+    expect(mockGetVariableById).toHaveBeenCalledTimes(2);
   });
 });

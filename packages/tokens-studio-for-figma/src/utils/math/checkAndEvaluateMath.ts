@@ -92,10 +92,7 @@ export function checkAndEvaluateMath(expr: string) {
 
   // Fast-path plain numbers (e.g. "16", "-4", "0.5") without invoking parsers
   if (PLAIN_NUMBER_RE.test(trimmed)) {
-    const num = Number(trimmed);
-    if (!Number.isNaN(num)) {
-      return Number.parseFloat(num.toFixed(3));
-    }
+    return Number.parseFloat(Number(trimmed).toFixed(3));
   }
 
   // Fast-path canonical plain dimensions (e.g. "16px", "1.5rem", "40%", "200ms")

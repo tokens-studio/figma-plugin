@@ -194,16 +194,11 @@ class TokenResolver {
 
         // Users can nest references, so we need to make sure to resolve any nested references first.
         let resolvedPath = path;
-        let matches: boolean = true;
 
         // As long as we have matches, we need to resolve them. This is needed for multiple levels of nesting. Performance will suffer, but that's the user's choice.
-        while (matches !== false) {
-          if (!hasAliasInString(resolvedPath)) break;
+        while (hasAliasInString(resolvedPath)) {
           const match = resolvedPath.match(AliasRegex);
-          matches = Boolean(match?.length);
-          if (!match?.length) break;
-
-          const nestedTokenName = getPathName(match[0]);
+          const nestedTokenName = getPathName(match![0]);
           const nestedToken = this.tokenMap.get(nestedTokenName);
 
           if (nestedToken && nestedToken.value) {
@@ -214,7 +209,7 @@ class TokenResolver {
               );
 
             if (typeof resolvedNestedToken.value === 'string' || typeof resolvedNestedToken.value === 'number') {
-              resolvedPath = resolvedPath.replace(match[0], String(resolvedNestedToken.value));
+              resolvedPath = resolvedPath.replace(match![0], String(resolvedNestedToken.value));
             } else {
               break;
             }

@@ -1081,4 +1081,41 @@ describe('pullStyles', () => {
     // Distinct shallow copies per mode so mutating one theme does not mutate another
     expect(themesArg[1].$figmaVariableReferences).not.toBe(themesArg[0].$figmaVariableReferences);
   });
+
+  it('detects additional renamed token sets mapped to the same collection and mode', async () => {
+    const renamedCollection = {
+      id: 'VariableID:1:0',
+      name: 'Collection 1',
+      modes: [
+        { name: 'Default', modeId: '1:0' },
+      ],
+    };
+    global.figma.variables.getLocalVariableCollectionsAsync = jest.fn().mockResolvedValueOnce([renamedCollection]);
+    global.figma.variables.getVariableCollectionByIdAsync = jest.fn().mockResolvedValueOnce(renamedCollection);
+    (AsyncMessageChannel.PluginInstance.message as jest.Mock).mockResolvedValueOnce({
+      themes: [
+        {
+          id: 'multi-set-theme',
+          name: 'Default',
+          group: 'Old Group',
+          selectedTokenSets: {
+            'Old Group/Default': 'enabled',
+            'Legacy Group/Default': 'enabled',
+          },
+          $figmaStyleReferences: {},
+          $figmaModeId: '1:0',
+          $figmaCollectionId: 'VariableID:1:0',
+        },
+      ],
+    });
+
+    await pullVariables({ useDimensions: false, useRem: false }, [], true);
+
+    expect(notifyRenamedCollectionsSpy).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        ['Old Group/Default', 'Collection 1/Default'],
+        ['Legacy Group/Default', 'Collection 1/Default'],
+      ]),
+    );
+  });
 });

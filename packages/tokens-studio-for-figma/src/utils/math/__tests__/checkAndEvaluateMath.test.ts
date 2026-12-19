@@ -75,5 +75,11 @@ describe('checkAndEvaluateMath', () => {
     expect(checkAndEvaluateMath('16.0px')).toEqual('16px');
     expect(checkAndEvaluateMath('PI')).toEqual(3.142);
     expect(checkAndEvaluateMath('E')).toEqual(2.718);
+    expect(checkAndEvaluateMath('')).toEqual('');
+    expect(checkAndEvaluateMath('   ')).toEqual('   ');
+    expect(checkAndEvaluateMath('0.4, 0, 0.2, 1')).toEqual('0.4, 0, 0.2, 1');
+    expect(checkAndEvaluateMath('10 + (')).toEqual('10 + (');
+    expect(checkAndEvaluateMath('(max)')).toEqual('(max)');
+    expect(checkAndEvaluateMath(123 as unknown as string)).toEqual(123);
   });
 });
