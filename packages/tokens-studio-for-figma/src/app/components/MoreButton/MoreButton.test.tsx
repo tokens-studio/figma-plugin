@@ -553,4 +553,54 @@ describe('MoreButton', () => {
     await fireEvent.click(result.getByText('Gap'));
     expect(mockSetNodeData).toHaveBeenCalledTimes(0);
   });
+
+  it('falls back to resolvedTokens array when resolvedTokensMap is omitted', async () => {
+    const aliasedMultiSpacing: SingleToken = {
+      value: '{spacing.multi}',
+      name: 'aliased-fallback-spacing',
+      type: TokenTypes.SPACING,
+    };
+    const resolvedTokens: ResolveTokenValuesResult[] = [
+      {
+        name: 'spacing.multi',
+        value: '16 20',
+        rawValue: '16 20',
+        type: TokenTypes.SPACING,
+      } as ResolveTokenValuesResult,
+    ];
+    const mockStore = createMockStore({});
+    mockSetNodeData.mockClear();
+
+    const result = render(
+      <Provider store={mockStore}>
+        <TokensContext.Provider value={{ resolvedTokens }}>
+          <MoreButton
+            type={TokenTypes.SPACING}
+            showForm={mockShowForm}
+            token={aliasedMultiSpacing}
+          />
+        </TokensContext.Provider>
+      </Provider>,
+    );
+    await fireEvent.contextMenu(result.getByText(aliasedMultiSpacing.name));
+    await fireEvent.click(result.getByText('Gap'));
+    expect(mockSetNodeData).toHaveBeenCalledTimes(0);
+  });
+
+  it('skips alias value resolution for non-numeric token types like color', async () => {
+    const colorToken: SingleToken = {
+      value: '#ff0000',
+      name: 'color.primary',
+      type: TokenTypes.COLOR,
+    };
+    const { getByRole, getByText } = render(
+      <MoreButton
+        type={TokenTypes.COLOR}
+        showForm={mockShowForm}
+        token={colorToken}
+      />,
+    );
+    await fireEvent.contextMenu(getByRole('button'));
+    expect(getByText('Fill')).toBeInTheDocument();
+  });
 });
