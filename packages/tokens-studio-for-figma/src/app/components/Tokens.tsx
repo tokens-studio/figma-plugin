@@ -21,7 +21,7 @@ import useTokens from '../store/useTokens';
 import AttentionIcon from '@/icons/attention.svg';
 import { TokensContext } from '@/context';
 import {
-  activeTokenSetSelector, aliasBaseFontSizeSelector, manageThemesModalOpenSelector, scrollPositionSetSelector, showEditFormSelector, tokenFilterSelector, tokensSelector, tokenTypeSelector, usedTokenSetSelector, hideDeprecatedTokensSelector,
+  activeTokenSetSelector, aliasBaseFontSizeSelector, baseFontSizeSelector, hasUnsavedChangesSelector, manageThemesModalOpenSelector, scrollPositionSetSelector, showEditFormSelector, tokenFilterSelector, tokensSelector, tokenTypeSelector, usedTokenSetSelector, hideDeprecatedTokensSelector,
 } from '@/selectors';
 import { ThemeSelector } from './ThemeSelector';
 import { ManageThemesModal } from './ManageThemesModal';
@@ -99,6 +99,8 @@ function Tokens({ isActive }: { isActive: boolean }) {
   const hideDeprecatedTokens = useSelector(hideDeprecatedTokensSelector);
   const tokenFilter = useSelector(tokenFilterSelector);
   const aliasBaseFontSize = useSelector(aliasBaseFontSizeSelector);
+  const baseFontSize = useSelector(baseFontSizeSelector);
+  const hasUnsavedChanges = useSelector(hasUnsavedChangesSelector);
   const serverResolvedTokens = useSelector((state: RootState) => state.tokenState.serverResolvedTokens);
   const storageType = useSelector(storageTypeSelector);
   const dispatch = useDispatch<Dispatch>();
@@ -187,27 +189,77 @@ function Tokens({ isActive }: { isActive: boolean }) {
     resolvedTokens,
   }), [resolvedTokens]);
 
-  React.useEffect(() => {
-    // @README these dependencies aren't exhaustive
-    // because of specific logic requirements
-    setError(null);
-    dispatch.tokenState.setStringTokens(getStringTokens());
-  }, [tokens, activeTokenSet, tokenFormat, tokenType, dispatch.tokenState]); // getStringTokens removed to fix bug around first paste/edit (useEffect was being triggered)
-
-  React.useEffect(() => {
-    // @README these dependencies aren't exhaustive
-    // because of specific logic requirements
-    if (getStringTokens() !== stringTokens) {
-      dispatch.tokenState.setHasUnsavedChanges(true);
-    } else {
-      dispatch.tokenState.setHasUnsavedChanges(false);
+  const serializedTokens = React.useMemo(() => {
+    if (activeTokensTab !== 'json') {
+      return null;
     }
-  }, [dispatch, tokens, stringTokens, activeTokenSet, getStringTokens]);
+    return getStringTokens();
+    // @README getStringTokens intentionally omitted to avoid re-running on unrelated hook identity changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTokensTab, tokens, activeTokenSet, tokenFormat, tokenType]);
+
+  const lastSyncedSourceRef = React.useRef<{
+    tokens: typeof tokens;
+    activeTokenSet: typeof activeTokenSet;
+    tokenFormat: typeof tokenFormat;
+    tokenType: typeof tokenType;
+  } | null>(null);
 
   React.useEffect(() => {
-    const newBaseFontSize = getAliasValue(aliasBaseFontSize, resolvedTokens);
-    dispatch.settings.setBaseFontSize(String(newBaseFontSize));
-  }, [resolvedTokens, aliasBaseFontSize]);
+    const sourceChanged = !lastSyncedSourceRef.current
+      || lastSyncedSourceRef.current.tokens !== tokens
+      || lastSyncedSourceRef.current.activeTokenSet !== activeTokenSet
+      || lastSyncedSourceRef.current.tokenFormat !== tokenFormat
+      || lastSyncedSourceRef.current.tokenType !== tokenType;
+
+    if (activeTokensTab !== 'json') {
+      if (sourceChanged && hasUnsavedChanges) {
+        dispatch.tokenState.setHasUnsavedChanges(false);
+      }
+      return;
+    }
+
+    if (sourceChanged && serializedTokens !== null) {
+      lastSyncedSourceRef.current = {
+        tokens,
+        activeTokenSet,
+        tokenFormat,
+        tokenType,
+      };
+      setError(null);
+      if (stringTokens !== serializedTokens) {
+        dispatch.tokenState.setStringTokens(serializedTokens);
+      }
+      if (hasUnsavedChanges) {
+        dispatch.tokenState.setHasUnsavedChanges(false);
+      }
+      return;
+    }
+
+    if (serializedTokens !== null) {
+      const nextHasUnsavedChanges = serializedTokens !== stringTokens;
+      if (nextHasUnsavedChanges !== hasUnsavedChanges) {
+        dispatch.tokenState.setHasUnsavedChanges(nextHasUnsavedChanges);
+      }
+    }
+  }, [
+    activeTokensTab,
+    tokens,
+    activeTokenSet,
+    tokenFormat,
+    tokenType,
+    serializedTokens,
+    stringTokens,
+    hasUnsavedChanges,
+    dispatch.tokenState,
+  ]);
+
+  React.useEffect(() => {
+    const newBaseFontSize = String(getAliasValue(aliasBaseFontSize, resolvedTokens));
+    if (newBaseFontSize !== baseFontSize) {
+      dispatch.settings.setBaseFontSize(newBaseFontSize);
+    }
+  }, [resolvedTokens, aliasBaseFontSize, baseFontSize, dispatch.settings]);
 
   const saveScrollPositionSet = React.useCallback((tokenSet: string) => {
     if (tokenDiv.current) {

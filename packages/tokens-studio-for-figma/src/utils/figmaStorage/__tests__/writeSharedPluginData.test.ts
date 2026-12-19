@@ -104,4 +104,66 @@ describe('writeSharedPluginData', () => {
     // Should clean up the obsolete chunk
     expect(mockNode.setSharedPluginData).toHaveBeenCalledWith('namespace', 'values_chunk_1', '');
   });
+
+  describe('stateful node stale-chunk cleanup', () => {
+    function createStatefulNode() {
+      const store = new Map<string, string>();
+      const node = {
+        setSharedPluginData: jest.fn((ns: string, key: string, value: string) => {
+          store.set(`${ns}:${key}`, value);
+        }),
+        getSharedPluginData: jest.fn((ns: string, key: string) => store.get(`${ns}:${key}`) ?? ''),
+      };
+      return { node, store };
+    }
+
+    it('removes obsolete chunks when shrinking from 3 chunks to 1 chunk', async () => {
+      const { node, store } = createStatefulNode();
+      (getUTF16StringSize as jest.Mock).mockReturnValueOnce(300 * 1024);
+      (splitIntoChunks as jest.Mock).mockReturnValueOnce(['c0', 'c1', 'c2']);
+      await writeSharedPluginData('tokens', 'values', 'large-v1', node as unknown as BaseNode);
+
+      expect(store.get('tokens:values_chunk_0')).toBe('c0');
+      expect(store.get('tokens:values_chunk_1')).toBe('c1');
+      expect(store.get('tokens:values_chunk_2')).toBe('c2');
+
+      (getUTF16StringSize as jest.Mock).mockReturnValueOnce(100 * 1024);
+      (splitIntoChunks as jest.Mock).mockReturnValueOnce(['c0-new']);
+      await writeSharedPluginData('tokens', 'values', 'large-v2', node as unknown as BaseNode);
+
+      expect(store.get('tokens:values_meta')).toBe(JSON.stringify({ type: 'chunked', count: 1 }));
+      expect(store.get('tokens:values_chunk_0')).toBe('c0-new');
+      expect(store.get('tokens:values_chunk_1')).toBe('');
+      expect(store.get('tokens:values_chunk_2')).toBe('');
+    });
+
+    it('removes all old chunks when transitioning from chunked storage to single storage', async () => {
+      const { node, store } = createStatefulNode();
+      (getUTF16StringSize as jest.Mock).mockReturnValueOnce(200 * 1024);
+      (splitIntoChunks as jest.Mock).mockReturnValueOnce(['c0', 'c1']);
+      await writeSharedPluginData('tokens', 'values', 'large', node as unknown as BaseNode);
+
+      (getUTF16StringSize as jest.Mock).mockReturnValueOnce(1000);
+      await writeSharedPluginData('tokens', 'values', 'small', node as unknown as BaseNode);
+
+      expect(store.get('tokens:values_meta')).toBe(JSON.stringify({ type: 'single' }));
+      expect(store.get('tokens:values')).toBe('small');
+      expect(store.get('tokens:values_chunk_0')).toBe('');
+      expect(store.get('tokens:values_chunk_1')).toBe('');
+    });
+
+    it('removes all old chunks when clearing chunked data with null', async () => {
+      const { node, store } = createStatefulNode();
+      (getUTF16StringSize as jest.Mock).mockReturnValueOnce(200 * 1024);
+      (splitIntoChunks as jest.Mock).mockReturnValueOnce(['c0', 'c1']);
+      await writeSharedPluginData('tokens', 'values', 'large', node as unknown as BaseNode);
+
+      await writeSharedPluginData('tokens', 'values', null, node as unknown as BaseNode);
+
+      expect(store.get('tokens:values')).toBe('');
+      expect(store.get('tokens:values_meta')).toBe('');
+      expect(store.get('tokens:values_chunk_0')).toBe('');
+      expect(store.get('tokens:values_chunk_1')).toBe('');
+    });
+  });
 });

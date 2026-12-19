@@ -5,20 +5,32 @@ import { getUTF16StringSize } from '@/utils/getUTF16StringSize';
 
 const MAX_SIZE_LIMIT = 5 * 1024 * 1024; // 5MB in bytes, same as Figma's limit
 
+type ClientStorageWriteOptions = {
+  skipSizeCheck?: boolean;
+  currentSize?: number;
+};
+
 export const ClientStorageProperty = {
-  async write(key: string, fileKey: string, value: string) {
+  async write(key: string, fileKey: string, value: string, options?: ClientStorageWriteOptions) {
     const prefixedKey = key.includes(fileKey) ? key : `${fileKey}/tokens/${key}`;
 
-    const newSize = getUTF16StringSize(value);
+    const newSize = typeof value === 'string' ? getUTF16StringSize(value) : 0;
     if (newSize > MAX_SIZE_LIMIT) {
       const sizeInMB = (newSize / (1024 * 1024)).toFixed(2);
       console.error(`Cannot write to client storage: Data size (${sizeInMB} MB) exceeds maximum limit in Figma of 5MB`);
       return false;
     }
-    const currentSize = await getStorageSize();
 
-    if (currentSize + newSize > SAFE_STORAGE_LIMIT) {
-      await cleanupOldTokenPrefixes(fileKey);
+    const shouldSkipSizeCheck = options?.skipSizeCheck
+      || key === 'checkForChanges'
+      || prefixedKey.endsWith('/checkForChanges');
+
+    if (!shouldSkipSizeCheck) {
+      const currentSize = options?.currentSize ?? await getStorageSize();
+
+      if (currentSize + newSize > SAFE_STORAGE_LIMIT) {
+        await cleanupOldTokenPrefixes(fileKey);
+      }
     }
 
     try {
