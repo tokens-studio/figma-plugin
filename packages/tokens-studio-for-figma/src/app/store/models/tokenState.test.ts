@@ -1,4 +1,5 @@
 import { init, RematchStore } from '@rematch/core';
+import { compressToUTF16 } from 'lz-string';
 import { RootModel } from '@/types/RootModel';
 import { models } from './index';
 import { TokenTypes } from '@/constants/TokenTypes';
@@ -9,6 +10,14 @@ import * as notifiers from '@/plugin/notifiers';
 import updateTokensOnSources from '../updateSources';
 import { INTERNAL_THEMES_NO_GROUP } from '@/constants/InternalTokenGroup';
 import { StorageProviderType } from '@/constants/StorageProviderType';
+
+jest.mock('lz-string', () => {
+  const actual = jest.requireActual('lz-string');
+  return {
+    ...actual,
+    compressToUTF16: jest.fn(actual.compressToUTF16),
+  };
+});
 
 const mockedUpdateTokensOnSources = updateTokensOnSources as jest.MockedFunction<typeof updateTokensOnSources>;
 
@@ -2547,5 +2556,133 @@ describe('pushThemesToStudio', () => {
     await dispatchPush(StorageProviderType.GITHUB);
 
     expect(mockPushThemes).not.toHaveBeenCalled();
+  });
+});
+
+describe('updateDocument compression deduplication and caching', () => {
+  it('compresses tokens and themes at most once per unique object reference across updateDocument calls', async () => {
+    const compressMock = compressToUTF16 as jest.Mock;
+    const freshTokens = {
+      global: [
+        { name: 'color.primary', value: '#ff0000', type: TokenTypes.COLOR },
+      ],
+      secondary: [
+        { name: 'color.secondary', value: '#00ff00', type: TokenTypes.COLOR },
+      ],
+    };
+    const freshThemes = [
+      { id: 'light', name: 'Light', selectedTokenSets: { global: TokenSetStatus.ENABLED } },
+    ];
+    const store: Store = init<RootModel>({
+      redux: {
+        initialState: {
+          tokenState: {
+            tokens: freshTokens,
+            themes: freshThemes,
+            usedTokenSet: { global: TokenSetStatus.ENABLED, secondary: TokenSetStatus.DISABLED },
+            activeTheme: {},
+            activeTokenSet: 'global',
+            collapsedTokenSets: [],
+            collapsedTokens: [],
+            lastSyncedState: '[]',
+            tokenFormat: 'legacy',
+            tokensSize: 0,
+            themesSize: 0,
+            compressedTokens: '',
+            compressedThemes: '',
+          },
+          uiState: {
+            storageType: { provider: StorageProviderType.LOCAL },
+          },
+          settings: {
+            updateRemote: false,
+            updateOnChange: false,
+            shouldSwapStyles: false,
+            storeTokenIdInJsonEditor: false,
+          },
+        },
+      },
+      models,
+    });
+
+    mockedUpdateTokensOnSources.mockClear();
+    compressMock.mockClear();
+
+    // First updateDocument: compresses tokens once and themes once (not twice each!)
+    await store.dispatch.tokenState.updateDocument({ shouldUpdateNodes: false });
+    expect(compressMock).toHaveBeenCalledTimes(2);
+    const actualCompress = jest.requireActual('lz-string').compressToUTF16;
+    expect(store.getState().tokenState.compressedTokens).toBe(actualCompress(JSON.stringify(freshTokens)));
+    expect(store.getState().tokenState.compressedThemes).toBe(actualCompress(JSON.stringify(freshThemes)));
+
+    compressMock.mockClear();
+
+    // Toggling used token set does not change tokens or themes references -> 0 compressions!
+    await store.dispatch.tokenState.toggleUsedTokenSet('secondary');
+    expect(compressMock).toHaveBeenCalledTimes(0);
+
+    // Changing active theme does not change tokens or themes references -> 0 compressions!
+    await store.dispatch.tokenState.setActiveTheme({ newActiveTheme: { [INTERNAL_THEMES_NO_GROUP]: 'light' }, shouldUpdateNodes: false });
+    expect(compressMock).toHaveBeenCalledTimes(0);
+
+    // Editing a token changes tokens reference only -> compresses tokens once, reuses cached themes (1 call total)
+    await store.dispatch.tokenState.editToken({
+      parent: 'global',
+      name: 'color.primary',
+      value: '#0000ff',
+      type: TokenTypes.COLOR,
+      shouldUpdate: true,
+    } as UpdateTokenPayload);
+    expect(compressMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('batches multiple duplicate deletions into a single updateDocument call', async () => {
+    const store: Store = init<RootModel>({
+      redux: {
+        initialState: {
+          tokenState: {
+            tokens: {
+              global: [
+                { name: 'dup.a', value: '1', type: TokenTypes.OTHER },
+                { name: 'dup.a', value: '2', type: TokenTypes.OTHER },
+                { name: 'dup.b', value: '3', type: TokenTypes.OTHER },
+                { name: 'dup.b', value: '4', type: TokenTypes.OTHER },
+              ],
+            },
+            themes: [],
+            usedTokenSet: { global: TokenSetStatus.ENABLED },
+            activeTheme: {},
+            activeTokenSet: 'global',
+            collapsedTokenSets: [],
+            collapsedTokens: [],
+            lastSyncedState: '[]',
+            tokensSize: 0,
+            themesSize: 0,
+          },
+          uiState: {
+            storageType: { provider: StorageProviderType.LOCAL },
+          },
+          settings: {
+            updateRemote: false,
+            updateOnChange: false,
+            storeTokenIdInJsonEditor: false,
+          },
+        },
+      },
+      models,
+    });
+
+    mockedUpdateTokensOnSources.mockClear();
+
+    await store.dispatch.tokenState.deleteDuplicateTokens([
+      { parent: 'global', path: 'dup.a', index: 1 },
+      { parent: 'global', path: 'dup.b', index: 0 },
+    ]);
+
+    expect(store.getState().tokenState.tokens.global).toEqual([
+      { name: 'dup.a', value: '2', type: TokenTypes.OTHER },
+      { name: 'dup.b', value: '3', type: TokenTypes.OTHER },
+    ]);
+    expect(mockedUpdateTokensOnSources).toHaveBeenCalledTimes(1);
   });
 });

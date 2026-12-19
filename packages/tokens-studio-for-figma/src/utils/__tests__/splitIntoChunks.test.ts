@@ -51,4 +51,17 @@ describe('splitIntoChunks', () => {
     expect(chunks[1].length).toBe(25);
     expect(chunks[2].length).toBe(1);
   });
+
+  it('should return empty array when maxBytes is smaller than one UTF-16 character', () => {
+    expect(splitIntoChunks('abc', 0)).toEqual([]);
+    expect(splitIntoChunks('abc', 1)).toEqual([]);
+  });
+
+  it('should round-trip large strings identically when joined', () => {
+    const testString = Array.from({ length: 120000 }, (_, i) => String.fromCharCode(65 + (i % 26))).join('');
+    const chunks = splitIntoChunks(testString, 95 * 1024);
+
+    expect(chunks.length).toBe(3);
+    expect(chunks.join('')).toBe(testString);
+  });
 });

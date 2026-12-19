@@ -5,29 +5,18 @@
  * @returns Array of string chunks
  */
 export function splitIntoChunks(str: string, maxBytes: number): string[] {
-  const chunks: string[] = [];
-  let currentChunk = '';
-  let currentLength = 0;
-  const maxChars = Math.floor(maxBytes / 2); // Convert bytes to character count for UTF-16
-
-  // Process the string character by character
-  for (let i = 0; i < str.length; i += 1) {
-    const char = str[i];
-
-    // If adding this character would exceed the limit, start a new chunk
-    if (currentLength + 1 > maxChars) {
-      chunks.push(currentChunk);
-      currentChunk = char;
-      currentLength = 1;
-    } else {
-      currentChunk += char;
-      currentLength += 1;
-    }
+  if (!str) {
+    return [];
   }
 
-  // Add the last chunk if it's not empty
-  if (currentChunk) {
-    chunks.push(currentChunk);
+  const maxChars = Math.floor(maxBytes / 2); // Convert bytes to character count for UTF-16
+  if (maxChars <= 0) {
+    return [];
+  }
+
+  const chunks: string[] = [];
+  for (let i = 0; i < str.length; i += maxChars) {
+    chunks.push(str.slice(i, i + maxChars));
   }
 
   return chunks;

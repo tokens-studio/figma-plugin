@@ -72,4 +72,42 @@ export class FigmaStorageProperty<V = string> {
       await writeSharedPluginData(namespace, key, stringValue, node);
     }
   }
+
+  /**
+   * Reads raw serialized data from storage without parsing or decompressing
+   */
+  public async readRaw(node: BaseNode = figma.root): Promise<string | null> {
+    if (this.storageType === FigmaStorageType.CLIENT_STORAGE) {
+      const value = await figma.clientStorage.getAsync(this.key);
+      return value ?? null;
+    }
+
+    if (this.storageType === FigmaStorageType.SHARED_PLUGIN_DATA) {
+      const keyParts = this.key.split('/');
+      const namespace = keyParts[0];
+      const key = keyParts.slice(1).join('/');
+
+      return readSharedPluginData(namespace, key, node);
+    }
+
+    return null;
+  }
+
+  /**
+   * Writes raw pre-serialized/pre-compressed data directly to storage
+   */
+  public async writeRaw(value: string | null, node: BaseNode = figma.root) {
+    if (this.storageType === FigmaStorageType.CLIENT_STORAGE) {
+      await figma.clientStorage.setAsync(this.key, value);
+      return;
+    }
+
+    if (this.storageType === FigmaStorageType.SHARED_PLUGIN_DATA) {
+      const keyParts = this.key.split('/');
+      const namespace = keyParts[0];
+      const key = keyParts.slice(1).join('/');
+
+      await writeSharedPluginData(namespace, key, value, node);
+    }
+  }
 }
