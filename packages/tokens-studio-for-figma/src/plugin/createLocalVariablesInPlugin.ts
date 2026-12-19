@@ -52,7 +52,8 @@ export default async function createLocalVariablesInPlugin(tokens: Record<string
   let referenceVariableCandidates: ReferenceVariableType[] = [];
   const updatedVariableCollections: VariableCollection[] = [];
   let updatedVariables: Variable[] = [];
-  const figmaVariablesBeforeCreate = (await getVariablesWithoutZombies())?.length;
+  const sharedLocalVariables: Variable[] = [...((await getVariablesWithoutZombies()) ?? [])];
+  const figmaVariablesBeforeCreate = sharedLocalVariables.length;
   const figmaVariableCollectionsBeforeCreate = figma.variables.getLocalVariableCollections()?.length;
 
   let figmaVariablesAfterCreate = 0;
@@ -71,14 +72,36 @@ export default async function createLocalVariablesInPlugin(tokens: Record<string
     const overallConfig = getOverallConfig(themeInfo.themes, selectedThemes);
     const collections = await createNecessaryVariableCollections(themeInfo.themes, selectedThemes, settings);
 
-    // Calculate total number of variables for progress tracking
-    const totalVariableTokens = selectedThemeObjects.reduce((total, theme) => {
-      const { tokensToCreate } = generateTokensToCreate({
+    // Precompute generateTokensToCreate ONCE per theme (instead of 3x: progress count,
+    // codeSyntax pre-flight scan, and updateVariables) and collect both totalVariableTokens
+    // and providedPlatformsByVariable in a single pass.
+    const generatedByThemeId = new Map<string, ReturnType<typeof generateTokensToCreate>>();
+    const providedPlatformsByVariable: Record<string, Set<string>> = {};
+    let totalVariableTokens = 0;
+
+    selectedThemeObjects.forEach((theme) => {
+      const generated = generateTokensToCreate({
         theme, tokens, overallConfig, serverResolvedTokens: deltaFor(serverResolvedTokens, theme.id),
       });
-      const variableTokenCount = tokensToCreate.filter((token) => checkIfTokenCanCreateVariable(token, settings)).length;
-      return total + variableTokenCount;
-    }, 0);
+      generatedByThemeId.set(theme.id, generated);
+
+      generated.tokensToCreate.forEach((token) => {
+        if (checkIfTokenCanCreateVariable(token, settings)) {
+          totalVariableTokens += 1;
+        }
+        const figmaExtensions = token.$extensions?.['com.figma'] as FigmaExtensions;
+        if (figmaExtensions?.codeSyntax) {
+          const platforms = providedPlatformsByVariable[token.name] || new Set();
+          Object.keys(figmaExtensions.codeSyntax).forEach((key) => {
+            const syntax = getCodeSyntaxValue(figmaExtensions.codeSyntax as CodeSyntax, key);
+            if (syntax !== undefined) {
+              platforms.add(key.toLowerCase());
+            }
+          });
+          providedPlatformsByVariable[token.name] = platforms;
+        }
+      });
+    });
 
     // Complete preparation phase
     postToUI({
@@ -89,7 +112,9 @@ export default async function createLocalVariablesInPlugin(tokens: Record<string
     // Create a single global progress tracker for all variable creation
     let globalProgressTracker: ProgressTracker | null = null;
     const metadataUpdateTracker: Record<string, boolean> = {};
-    const providedPlatformsByVariable: Record<string, Set<string>> = {};
+    const aliasLookupCache = new Map<string, Variable | null>(
+      sharedLocalVariables.map((v) => [v.id, v]),
+    );
 
     if (totalVariableTokens > 10) {
       // First, ensure any previous job is completed to avoid UI counter accumulation
@@ -123,38 +148,11 @@ export default async function createLocalVariablesInPlugin(tokens: Record<string
       return 0;
     });
 
-    /**
-     * We perform a pre-flight scan across ALL selected themes. We build a global map
-     * (`providedPlatformsByVariable`) of every platform that HAS a value defined
-     * for a given variable name.
-     * During the actual update (in setValuesOnVariable), we use this map:
-     * 1. If a platform is missing in the current mode BUT exists globally, we skip it (Aggregation mode).
-     * 2. If a platform is missing in the current mode AND doesn't exist anywhere, we safely remove it from Figma (Orphan Purging).
-     */
-    selectedThemeObjects.forEach((theme) => {
-      const { tokensToCreate } = generateTokensToCreate({
-        theme, tokens, overallConfig, serverResolvedTokens: deltaFor(serverResolvedTokens, theme.id),
-      });
-      tokensToCreate.forEach((token) => {
-        const figmaExtensions = token.$extensions?.['com.figma'] as FigmaExtensions;
-        if (figmaExtensions?.codeSyntax) {
-          const platforms = providedPlatformsByVariable[token.name] || new Set();
-          Object.keys(figmaExtensions.codeSyntax).forEach((key) => {
-            const syntax = getCodeSyntaxValue(figmaExtensions.codeSyntax as CodeSyntax, key);
-            if (syntax !== undefined) {
-              platforms.add(key.toLowerCase());
-            }
-          });
-          providedPlatformsByVariable[token.name] = platforms;
-        }
-      });
-    });
-
     // Process themes sequentially
     for (const theme of sortedThemeObjects) {
-      const lookup = findCollectionAndModeIdForTheme(theme.group ?? theme.name, theme.name, collections);
-      let collection: VariableCollection | undefined = lookup.collection;
-      let modeId: string | undefined = lookup.modeId;
+      const { collection: foundCollection, modeId: foundModeId } = findCollectionAndModeIdForTheme(theme.group ?? theme.name, theme.name, collections);
+      let collection: VariableCollection | undefined = foundCollection;
+      let modeId: string | undefined = foundModeId;
 
       // Extended (child) collections are named WITHOUT the parent-group prefix
       // ("Brand", not "Colors/Brand"), so the name-based lookup misses themes
@@ -182,6 +180,9 @@ export default async function createLocalVariablesInPlugin(tokens: Record<string
           metadataUpdateTracker,
           providedPlatformsByVariable,
           serverResolvedTokens: deltaFor(serverResolvedTokens, theme.id),
+          preGeneratedTokens: generatedByThemeId.get(theme.id),
+          localVariables: sharedLocalVariables,
+          aliasLookupCache,
         });
 
         figmaVariablesAfterCreate += allVariableObj.removedVariables.length;
@@ -197,7 +198,11 @@ export default async function createLocalVariablesInPlugin(tokens: Record<string
       }
     }
     // Gather references that we should use. Merge current theme references with the ones from all themes as well as local variables
-    const existingVariables = await mergeVariableReferencesWithLocalVariables(selectedThemeObjects, themeInfo.themes);
+    const existingVariables = await mergeVariableReferencesWithLocalVariables(
+      selectedThemeObjects,
+      themeInfo.themes,
+      sharedLocalVariables,
+    );
 
     // Complete the variable creation job before starting reference updates
     if (totalVariableTokens > 10) {
@@ -222,7 +227,11 @@ export default async function createLocalVariablesInPlugin(tokens: Record<string
       });
     }
 
-    updatedVariables = await updateVariablesToReference(existingVariables, referenceVariableCandidates);
+    updatedVariables = await updateVariablesToReference(
+      existingVariables,
+      referenceVariableCandidates,
+      sharedLocalVariables,
+    );
 
     // Complete reference update job
     if (referenceVariableCandidates.length > 10) {
@@ -233,7 +242,7 @@ export default async function createLocalVariablesInPlugin(tokens: Record<string
     }
   }
 
-  figmaVariablesAfterCreate += (await getVariablesWithoutZombies())?.length ?? 0;
+  figmaVariablesAfterCreate += sharedLocalVariables.length;
   const figmaVariableCollectionsAfterCreate = figma.variables.getLocalVariableCollections()?.length;
 
   if (figmaVariablesAfterCreate === figmaVariablesBeforeCreate) {

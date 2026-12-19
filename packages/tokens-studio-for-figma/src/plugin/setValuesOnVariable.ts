@@ -81,6 +81,8 @@ export default async function setValuesOnVariable(
   resolvedTokensByName?: Map<string, ComposedColorTokenInfo>,
   // Names of all live local variables, across collections
   localVariableNames?: Iterable<string>,
+  // Optional shared Variable-by-id lookup cache to avoid repeated getVariableById calls across themes
+  aliasLookupCache?: Map<string, Variable | null>,
 ) {
   const variableKeyMap: Record<string, string> = {};
   const referenceVariableCandidates: ReferenceVariableType[] = [];
@@ -96,14 +98,21 @@ export default async function setValuesOnVariable(
   // variablesInFigma with `.find()` for every token (mirrors the pattern used in
   // consumer-plugins/create-variables/operateFromCollections.ts).
   const variablesByKey = new Map<string, Variable>();
-  // Name index is deliberately collection-scoped: variable names are only unique within
-  // a collection, so we never map a token.path to a variable from a different collection.
+  // Name index is collection-scoped for regular collections (variable names are only
+  // unique within a collection). For extended collections, child variables take
+  // priority over inherited parent variables, both indexed here for O(1) lookup.
   const variablesByName = new Map<string, Variable>();
-  const variablesById = new Set<string>();
+  const variablesById = new Map<string, Variable>();
+  const aliasVariableLookup = aliasLookupCache ?? new Map<string, Variable | null>();
   variablesInFigma.forEach((v) => {
     if (!v.remote) variablesByKey.set(v.key, v);
-    if (v.variableCollectionId === collection.id) variablesByName.set(v.name, v);
-    variablesById.add(v.id);
+    if (v.variableCollectionId === collection.id) {
+      variablesByName.set(v.name, v);
+    } else if (isExtendedCollection && !variablesByName.has(v.name)) {
+      variablesByName.set(v.name, v);
+    }
+    variablesById.set(v.id, v);
+    aliasVariableLookup.set(v.id, v);
   });
 
   // Names an alias can resolve to. Targets often live in another collection (e.g.
@@ -115,47 +124,58 @@ export default async function setValuesOnVariable(
   const indexVariable = (v: Variable) => {
     allVariableNames.add(v.name);
     if (!v.remote && !variablesByKey.has(v.key)) variablesByKey.set(v.key, v);
-    if (v.variableCollectionId === collection.id && !variablesByName.has(v.name)) {
+    if (v.variableCollectionId === collection.id) {
+      if (!variablesByName.has(v.name)) {
+        variablesByName.set(v.name, v);
+      }
+    } else if (isExtendedCollection && !variablesByName.has(v.name)) {
       variablesByName.set(v.name, v);
     }
+    aliasVariableLookup.set(v.id, v);
     if (!variablesById.has(v.id)) {
-      variablesById.add(v.id);
+      variablesById.set(v.id, v);
       variablesInFigma.push(v);
     }
   };
 
-  // Pre-fetch all variables referenced by variableId to avoid individual async lookups
-  // This is much more efficient than fetching one-by-one during token processing
+  // Pre-fetch only variables referenced by an actual Figma VariableID that aren't
+  // already present in our local indexes. theme.$figmaVariableReferences stores
+  // 40-char variable keys (not VariableIDs), so skipping already-indexed keys and
+  // non-VariableID strings avoids thousands of bogus getVariableByIdAsync calls.
   const variableIdCache = new Map<string, Variable>();
   const variableIdsToFetch = new Set<string>();
 
   tokens.forEach((token) => {
-    if (token.variableId) {
+    if (
+      token.variableId
+      && !variablesByKey.has(token.variableId)
+      && !variablesById.has(token.variableId)
+      && token.variableId.startsWith('VariableID:')
+    ) {
       variableIdsToFetch.add(token.variableId);
     }
   });
 
-  // Fetch all referenced variables in parallel
-  await Promise.all(
-    Array.from(variableIdsToFetch).map(async (variableId) => {
-      try {
-        const variable = await figma.variables.getVariableByIdAsync(variableId);
-        if (variable) {
-          // For extended collections, skip collection ID check since inherited variables belong to parent
-          const belongsToCollection = isExtendedCollection || variable.variableCollectionId === collection.id;
-          if (belongsToCollection) {
-            variableIdCache.set(variableId, variable);
-            // Add to local cache if not already present
-            if (!variablesInFigma.some((v) => v.id === variable.id)) {
-              variablesInFigma.push(variable);
+  // Fetch all remaining referenced variables in parallel
+  if (variableIdsToFetch.size > 0) {
+    await Promise.all(
+      Array.from(variableIdsToFetch).map(async (variableId) => {
+        try {
+          const variable = await figma.variables.getVariableByIdAsync(variableId);
+          if (variable) {
+            // For extended collections, skip collection ID check since inherited variables belong to parent
+            const belongsToCollection = isExtendedCollection || variable.variableCollectionId === collection.id;
+            if (belongsToCollection) {
+              variableIdCache.set(variableId, variable);
+              indexVariable(variable);
             }
           }
+        } catch (e) {
+          // Variable doesn't exist or can't be accessed - skip it
         }
-      } catch (e) {
-        // Variable doesn't exist or can't be accessed - skip it
-      }
-    }),
-  );
+      }),
+    );
+  }
 
   try {
     // Process tokens using variableWorker with higher batch size for better performance
@@ -170,23 +190,15 @@ export default async function setValuesOnVariable(
             }
           }
           // If id matches the variableId, or name matches the token path, we can use it to update the variable instead of re-creating.
-          // Prioritize finding by variableId (key) when present, otherwise fall back to name matching
+          // Prioritize finding by variableId (key/id) when present, otherwise fall back to O(1) name matching.
           // This has the nasty side-effect that if font weight changes from string to number, it will not update the variable given we cannot change type.
           // In that case, we should delete the variable and re-create it.
-          let variable = token.variableId ? variablesByKey.get(token.variableId) : variablesByName.get(token.path);
+          let variable = token.variableId
+            ? (variablesByKey.get(token.variableId) ?? variablesById.get(token.variableId) ?? variableIdCache.get(token.variableId))
+            : undefined;
 
-          // If not found in local collection, check the pre-fetched cache
-          if (!variable && token.variableId) {
-            variable = variableIdCache.get(token.variableId);
-          }
-
-          // If still no variable, try one more time to find by name in case it was just created
-          // (variablesByName is already collection-scoped, so no extra check needed).
           if (!variable) {
-            // For extended collections, don't check collection ID since variables belong to parent
-            variable = isExtendedCollection
-              ? variablesInFigma.find((v) => v.name === token.path)
-              : variablesInFigma.find((v) => v.name === token.path && v.variableCollectionId === collection.id);
+            variable = variablesByName.get(token.path);
           }
 
           if (!variable) {
@@ -224,8 +236,16 @@ export default async function setValuesOnVariable(
             variableKeyMap[token.name] = variable.key;
 
             if (variable.name !== token.path && shouldRename) {
+              const previousName = variable.name;
               renamedVariableKeys.push(variable.key);
               variable.name = token.path;
+              if (variablesByName.get(previousName) === variable) {
+                variablesByName.delete(previousName);
+              }
+              if (isExtendedCollection || variable.variableCollectionId === collection.id) {
+                variablesByName.set(token.path, variable);
+              }
+              allVariableNames.add(token.path);
             }
             if (variableType !== variable?.resolvedType) {
               // Figma disallows changing an existing variable's resolvedType.
@@ -243,11 +263,19 @@ export default async function setValuesOnVariable(
                 const carriedHiddenFromPublishing = variable.hiddenFromPublishing;
                 const carriedCodeSyntax = { ...(variable.codeSyntax || {}) };
                 const staleKey = variable.key;
+                const staleId = variable.id;
+                const staleName = variable.name;
                 const idx = variablesInFigma.indexOf(variable);
                 let recreated: Variable | null = null;
                 try {
                   variable.remove();
                   if (idx >= 0) variablesInFigma.splice(idx, 1);
+                  variablesByKey.delete(staleKey);
+                  variablesById.delete(staleId);
+                  aliasVariableLookup.delete(staleId);
+                  if (variablesByName.get(staleName) === variable) {
+                    variablesByName.delete(staleName);
+                  }
                   recreated = figma.variables.createVariable(token.path, collection, variableType);
                 } catch (e) {
                   console.error('Failed to recreate variable for type change:', e);
@@ -265,7 +293,7 @@ export default async function setValuesOnVariable(
                   } catch (e) {
                     console.error('Failed to restore metadata on recreated variable', e);
                   }
-                  variablesInFigma.push(recreated);
+                  indexVariable(recreated);
                   variable = recreated;
                   variableKeyMap[token.name] = variable.key;
                 } else {
@@ -351,7 +379,7 @@ export default async function setValuesOnVariable(
             const rawValue = typeof token.rawValue === 'string' ? token.rawValue : undefined;
 
             // Check if the variable already has the correct alias reference before updating
-            if (!hasMetadataChanged && checkVariableAliasEquality(existingVariableValue, rawValue)) {
+            if (!hasMetadataChanged && checkVariableAliasEquality(existingVariableValue, rawValue, aliasVariableLookup)) {
               return;
             }
 

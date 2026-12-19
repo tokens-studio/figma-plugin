@@ -44,4 +44,33 @@ describe('convertModifiedColorToHex', () => {
     } as ColorModifier;
     expect(convertModifiedColorToHex(baseColor, lightenModifier)).toEqual('#c2143d');
   });
+
+  it('preserves exact precision: 3 hex parity on sRGB mix, out-of-gamut colors, and invalid input fallback', () => {
+    expect(
+      convertModifiedColorToHex('#ff2277', {
+        type: ColorModifierTypes.MIX,
+        space: ColorSpaceTypes.SRGB,
+        value: '0.5',
+        color: '#ff0000',
+      } as ColorModifier),
+    ).toEqual('#ff113b');
+
+    // Out-of-gamut P3 color triggers toGamut() clamping before rounding
+    expect(
+      convertModifiedColorToHex('color(display-p3 1.2 -0.1 0.5)', {
+        type: ColorModifierTypes.LIGHTEN,
+        space: ColorSpaceTypes.P3,
+        value: '0',
+      } as ColorModifier),
+    ).toMatch(/^#[0-9a-f]{6}$/);
+
+    // Invalid base color falls back to returning baseColor unchanged
+    expect(
+      convertModifiedColorToHex('not-a-color', {
+        type: ColorModifierTypes.LIGHTEN,
+        space: ColorSpaceTypes.SRGB,
+        value: '0.2',
+      } as ColorModifier),
+    ).toEqual('not-a-color');
+  });
 });

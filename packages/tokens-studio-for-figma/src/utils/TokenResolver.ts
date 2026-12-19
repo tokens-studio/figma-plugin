@@ -1,4 +1,3 @@
-import { dump } from 'js-yaml';
 import { SingleToken } from '@/types/tokens';
 import { TokenMap } from '../types/TokenMap';
 
@@ -9,6 +8,48 @@ import { ColorModifierTypes } from '@/constants/ColorModifierTypes';
 import { convertModifiedColorToHex } from './convertModifiedColorToHex';
 import { getPathName } from './getPathName';
 import { ResolveTokenValuesResult } from './tokenHelpers';
+
+// Non-global alias test regex so `.test()` never mutates `lastIndex`
+const ALIAS_TEST_REGEX = /\{((?:[^{}]|{[^{}]*})*)\}|(?:\$([^\s,]+\w))/;
+const EXPONENTIAL_REGEX = /^[+-]?\d*\.?\d+([eE][+-]?\d+)?$/;
+const NUMERIC_REGEX = /^[+-]?\d*\.?\d+$/;
+// Needs to be more than a single zero otherwise "0" will get evaluated incorrectly
+const ALL_ZEROS_REGEX = /^00+$/;
+const LEADING_ZEROS_REGEX = /^0+[1-9]\d*$/;
+
+function hasAliasInString(str: string): boolean {
+  if (str.indexOf('{') === -1 && str.indexOf('$') === -1) {
+    return false;
+  }
+  return ALIAS_TEST_REGEX.test(str);
+}
+
+// Fast recursive check for unresolved alias syntax in composite values
+// (replaces serializing entire objects via js-yaml `dump()`).
+function hasAliasReference(value: unknown): boolean {
+  if (typeof value === 'string') {
+    return hasAliasInString(value);
+  }
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i += 1) {
+      if (hasAliasReference(value[i])) {
+        return true;
+      }
+    }
+    return false;
+  }
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    const keys = Object.keys(record);
+    for (let i = 0; i < keys.length; i += 1) {
+      const key = keys[i];
+      if (hasAliasInString(key) || hasAliasReference(record[key])) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
 
 class TokenResolver {
   public tokens: SingleToken[];
@@ -48,7 +89,7 @@ class TokenResolver {
 
     for (const token of this.tokens) {
       const resolvedValue = this.resolveReferences(token);
-      if (typeof resolvedValue.value === 'string' && AliasRegex.test(resolvedValue.value)) {
+      if (typeof resolvedValue.value === 'string' && hasAliasInString(resolvedValue.value)) {
         resolvedValue.failedToResolve = true;
       }
       resolvedTokens.push({
@@ -61,14 +102,16 @@ class TokenResolver {
   }
 
   private isExponentialAndZero(str: string): boolean {
-    const regex = /^[+-]?\d*\.?\d+([eE][+-]?\d+)?$/;
-    const numericRegex = /^[+-]?\d*\.?\d+$/;
+    if (str.length === 0) return false;
+    const first = str.charCodeAt(0);
+    // Must start with '0'-'9', '+', '-', or '.'
+    if (!((first >= 48 && first <= 57) || first === 43 || first === 45 || first === 46)) {
+      return false;
+    }
 
-    // Needs to be more than a single zero otherwise "0" will get evaluated incorrectly
-    const allZerosRegex = /^00+$/;
-    const leadingZerosRegex = /^0+[1-9]\d*$/;
-
-    return (regex.test(str) && !numericRegex.test(str)) || (allZerosRegex.test(str) || leadingZerosRegex.test(str));
+    return (EXPONENTIAL_REGEX.test(str) && !NUMERIC_REGEX.test(str))
+      || ALL_ZEROS_REGEX.test(str)
+      || LEADING_ZEROS_REGEX.test(str);
   }
 
   // When we resolve references, we also need to calculate the value of the token, meaning color and math transformations
@@ -129,7 +172,9 @@ class TokenResolver {
 
     // For strings, we need to check if there are any references, as those can only occur in strings
     if (typeof token.value === 'string') {
-      const references = token.value.toString().match(AliasRegex) || [];
+      const references = hasAliasInString(token.value)
+        ? (token.value.match(AliasRegex) || [])
+        : [];
 
       let finalValue: SingleToken['value'] = token.value;
       let resolvedValueWithReferences: SingleToken['value'] | undefined;
@@ -149,35 +194,42 @@ class TokenResolver {
 
         // Users can nest references, so we need to make sure to resolve any nested references first.
         let resolvedPath = path;
-        let matches: boolean = true;
 
         // As long as we have matches, we need to resolve them. This is needed for multiple levels of nesting. Performance will suffer, but that's the user's choice.
-        while (matches !== false) {
+        while (hasAliasInString(resolvedPath)) {
           const match = resolvedPath.match(AliasRegex);
-          matches = Boolean(match?.length);
-          if (!match?.length) break;
-
-          const nestedTokenName = getPathName(match[0]);
+          const nestedTokenName = getPathName(match![0]);
           const nestedToken = this.tokenMap.get(nestedTokenName);
 
           if (nestedToken && nestedToken.value) {
-            const resolvedNestedToken = this.resolveReferences({ ...nestedToken, name: nestedTokenName } as SingleToken, new Set(resolvedReferences));
+            const resolvedNestedToken = this.memo.get(nestedTokenName)
+              ?? this.resolveReferences(
+                nestedToken.name === nestedTokenName ? nestedToken : { ...nestedToken, name: nestedTokenName } as SingleToken,
+                new Set(resolvedReferences),
+              );
 
             if (typeof resolvedNestedToken.value === 'string' || typeof resolvedNestedToken.value === 'number') {
-              resolvedPath = resolvedPath.replace(match[0], String(resolvedNestedToken.value));
+              resolvedPath = resolvedPath.replace(match![0], String(resolvedNestedToken.value));
+            } else {
+              break;
             }
           } else {
             break;
           }
         }
 
+        if (resolvedPath !== path && resolvedReferences.has(resolvedPath)) {
+          return {
+            ...token,
+            rawValue: token.value,
+            failedToResolve: true,
+          } as ResolveTokenValuesResult;
+        }
+
         // We have the special case of deep references where we can reference the .fontFamily property of a typography token.
         // For that case, we need to split the path and get the last part, which might be the property name.
         // However, it might not be. If we have a token called "color.primary" and we reference "color.primary.fontFamily", we need to check if "color.primary" exists. If it does, we prefer to return that one.
         // If it doesn't it might be a composite token where we want to return the atomic property
-        const propertyPath = resolvedPath.split('.');
-        const propertyName = propertyPath.pop() as string;
-        const tokenNameWithoutLastPart = propertyPath.join('.');
         foundToken = this.tokenMap.get(resolvedPath);
 
         if (foundToken) {
@@ -185,11 +237,18 @@ class TokenResolver {
           if (typeof token.value === 'string' && (typeof foundToken.value === 'object' || Array.isArray(foundToken.value))) {
             resolvedValueWithReferences = foundToken.value;
           }
-          // We add the already resolved references to the new set, so we can check for circular references
-          const newResolvedReferences = new Set(resolvedReferences);
-          newResolvedReferences.add(resolvedPath);
-          // We initiate a new resolveReferences call, as we need to resolve the references of the reference
-          const resolvedTokenValue = this.resolveReferences({ ...foundToken, name: resolvedPath } as SingleToken, newResolvedReferences);
+          // Check memo before cloning resolvedReferences Set or foundToken object
+          let resolvedTokenValue = this.memo.get(resolvedPath);
+          if (!resolvedTokenValue) {
+            // We add the already resolved references to the new set, so we can check for circular references
+            const newResolvedReferences = new Set(resolvedReferences);
+            newResolvedReferences.add(resolvedPath);
+            // We initiate a new resolveReferences call, as we need to resolve the references of the reference
+            resolvedTokenValue = this.resolveReferences(
+              foundToken.name === resolvedPath ? foundToken : { ...foundToken, name: resolvedPath } as SingleToken,
+              newResolvedReferences,
+            );
+          }
           if (resolvedTokenValue.resolvedValueWithReferences) {
             resolvedValueWithReferences = resolvedTokenValue.resolvedValueWithReferences;
           }
@@ -209,8 +268,11 @@ class TokenResolver {
           }
         } else {
           // If we didn't find a value, we need to check if we have a composite token
+          const lastDotIdx = resolvedPath.lastIndexOf('.');
+          const tokenNameWithoutLastPart = lastDotIdx >= 0 ? resolvedPath.slice(0, lastDotIdx) : '';
+          const propertyName = lastDotIdx >= 0 ? resolvedPath.slice(lastDotIdx + 1) : resolvedPath;
           const tokenValueWithoutProperty = this.tokenMap.get(tokenNameWithoutLastPart)?.value;
-          if (tokenValueWithoutProperty && tokenValueWithoutProperty.hasOwnProperty(propertyName)) {
+          if (tokenValueWithoutProperty && Object.prototype.hasOwnProperty.call(tokenValueWithoutProperty, propertyName)) {
             const propertyTokenValue = (tokenValueWithoutProperty as Record<string, unknown>)[propertyName];
             const parsedValue = this.calculateTokenValue({ value: propertyTokenValue } as SingleToken, resolvedReferences);
 
@@ -220,30 +282,36 @@ class TokenResolver {
               finalValue = (typeof finalValue === 'string' && (typeof parsedValue === 'string' || typeof parsedValue === 'number')) ? finalValue.replace(reference, String(parsedValue)) : parsedValue;
             }
           } else {
-            // Otherwise, we return the token as is, but mark it as failed to resolve
-            return {
+            // Otherwise, we return the token as is, but mark it as failed to resolve.
+            // Memoize missing-target failures so broken alias DAGs stay O(V) instead of O(2^D).
+            const failedResult = {
               ...token, value: token.value, rawValue: token.value, failedToResolve: true,
             } as ResolveTokenValuesResult;
+            if (typeof memoKey === 'string') {
+              this.memo.set(memoKey, failedResult);
+            }
+            return failedResult;
           }
         }
       }
 
       let resolvedToken: ResolveTokenValuesResult;
       // When we have a string or number, we need to check if it's a valid token value.
-      if ((typeof finalValue === 'string' || typeof finalValue === 'number') && !AliasRegex.test(String(finalValue))) {
+      if (typeof finalValue === 'number' || (typeof finalValue === 'string' && !hasAliasInString(finalValue))) {
         // We need to calculate the value of the token, as it might be a color or math transformation
         // eslint-disable-next-line @typescript-eslint/no-use-before-define
-        const calculated = this.calculateTokenValue({ ...token, value: finalValue } as SingleToken, resolvedReferences);
+        const calculated = this.calculateTokenValue(
+          finalValue === token.value ? token : { ...token, value: finalValue } as SingleToken,
+          resolvedReferences,
+        );
         if (calculated === undefined) {
           resolvedToken = token;
         } else {
           resolvedToken = { ...token, value: calculated } as ResolveTokenValuesResult;
         }
       } else {
-        // If it's not, we mark it as failed to resolve
-        const yamlString = dump(finalValue);
-
-        const hasFailingReferences = AliasRegex.test(yamlString);
+        // If it's not, check whether any nested property/item still has unresolved alias syntax
+        const hasFailingReferences = hasAliasReference(finalValue);
 
         // We combine the values, add the failing reference indicator.
         // Also, if the originating reference is a string but the resolved value is a composite, we need to add the specific value of the composite token

@@ -68,9 +68,41 @@ function hasTopLevelComma(input: string): boolean {
   return false;
 }
 
+// Fast-path patterns for common non-math token values so we skip
+// postcss-calc-ast-parser + expr-eval (and exception throwing on non-math strings).
+const PLAIN_NUMBER_RE = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/;
+const PLAIN_DIMENSION_RE = /^-?(?:0|[1-9]\d*)(?:\.\d*[1-9])?(?:px|rem|em|%|pt|vw|vh|vmin|vmax|ch|ex|cm|mm|in|pc|ms|s|deg|rad|grad|turn)$/i;
+const CSS_NON_MATH_FN_RE = /^(?:rgba?|hsla?|oklch|oklab|lch|lab|color|linear-gradient|radial-gradient|conic-gradient|var|url|cubic-bezier)\s*\(/i;
+// Plain alphabetic words (font names, keywords like "Inter", "SemiBold", "sans-serif", "none")
+// with no digits or math operators. Excludes expr-eval constants PI and E.
+const PLAIN_WORDS_RE = /^[a-zA-Z_][a-zA-Z_\s-]*$/;
+const EXPR_EVAL_CONST_RE = /\b(?:PI|E)\b/;
+
 export function checkAndEvaluateMath(expr: string) {
+  if (typeof expr !== 'string') return expr;
+
+  const trimmed = expr.trim();
+  if (trimmed.length === 0) return expr;
+
+  // Hex colors (#fff, #ff0000, #ff000080) are never math expressions
+  if (trimmed.charCodeAt(0) === 35 /* '#' */) return expr;
+
   // Bail out for tuple-shaped inputs — see hasTopLevelComma for why.
-  if (typeof expr === 'string' && hasTopLevelComma(expr)) return expr;
+  if (hasTopLevelComma(trimmed)) return expr;
+
+  // Fast-path plain numbers (e.g. "16", "-4", "0.5") without invoking parsers
+  if (PLAIN_NUMBER_RE.test(trimmed)) {
+    return Number.parseFloat(Number(trimmed).toFixed(3));
+  }
+
+  // Fast-path canonical plain dimensions (e.g. "16px", "1.5rem", "40%", "200ms")
+  if (PLAIN_DIMENSION_RE.test(trimmed)) {
+    return trimmed;
+  }
+
+  // Fast-path CSS color/gradient/var/url functions and plain word strings
+  if (CSS_NON_MATH_FN_RE.test(trimmed)) return expr;
+  if (PLAIN_WORDS_RE.test(trimmed) && !EXPR_EVAL_CONST_RE.test(trimmed)) return expr;
 
   let calcParsed: Root;
 
