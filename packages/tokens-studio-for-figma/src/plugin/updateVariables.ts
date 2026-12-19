@@ -6,6 +6,7 @@ import checkIfTokenCanCreateVariable from '@/utils/checkIfTokenCanCreateVariable
 import setValuesOnVariable from './setValuesOnVariable';
 import { mapTokensToVariableInfo } from '@/utils/mapTokensToVariableInfo';
 import { TokenResolver } from '@/utils/TokenResolver';
+import { ResolveTokenValuesResult } from '@/utils/tokenHelpers';
 import { getAliasValue } from '@/utils/alias';
 import { resolveCollectionContext } from './extendedCollections/collectionContext';
 import { getVariablesWithoutZombies } from './getVariablesWithoutZombies';
@@ -24,6 +25,12 @@ export type CreateVariableTypes = {
   metadataUpdateTracker?: Record<string, boolean>;
   providedPlatformsByVariable?: Record<string, Set<string>>;
   serverResolvedTokens?: Record<string, string> | null;
+  preGeneratedTokens?: {
+    tokensToCreate: ResolveTokenValuesResult[];
+    resolvedTokens: ResolveTokenValuesResult[];
+  };
+  localVariables?: Variable[];
+  aliasLookupCache?: Map<string, Variable | null>;
 };
 
 export type VariableToken = SingleToken<true, { path: string; variableId: string }>;
@@ -40,17 +47,18 @@ export default async function updateVariables({
   metadataUpdateTracker,
   providedPlatformsByVariable,
   serverResolvedTokens,
+  preGeneratedTokens,
+  localVariables,
+  aliasLookupCache,
 }: CreateVariableTypes) {
-  // Create a separate TokenResolver instance for this theme to avoid interference
-  // when multiple themes are processed concurrently
-  const themeTokenResolver = new TokenResolver([]);
-
-  const { tokensToCreate, resolvedTokens } = generateTokensToCreate({
+  const { tokensToCreate, resolvedTokens } = preGeneratedTokens ?? generateTokensToCreate({
     theme,
     tokens,
     filterByTokenSet,
     overallConfig,
-    themeTokenResolver,
+    // Create a separate TokenResolver instance for this theme to avoid interference
+    // when multiple themes are processed concurrently
+    themeTokenResolver: new TokenResolver([]),
     serverResolvedTokens,
   });
 
@@ -74,7 +82,7 @@ export default async function updateVariables({
 
   // For extended collections, variables are inherited from the parent collection
   let variablesInCollection: Variable[];
-  let allLocalVariables: Variable[] | undefined;
+  let allLocalVariables: Variable[] | undefined = localVariables;
 
   if (isExtendedCollection) {
     // Union of the extended collection's own variables and the parent's variables,
@@ -82,7 +90,9 @@ export default async function updateVariables({
     // one source drops inherited-only variables as soon as the child has any own
     // variable of its own.
     const parentCollectionId = (collection as any).parentVariableCollectionId;
-    allLocalVariables = await getVariablesWithoutZombies();
+    if (!allLocalVariables) {
+      allLocalVariables = await getVariablesWithoutZombies();
+    }
     const extendedVars = allLocalVariables.filter((v) => v.variableCollectionId === collection.id);
     const parentVars = parentCollectionId
       ? allLocalVariables.filter((v) => v.variableCollectionId === parentCollectionId)
@@ -92,9 +102,15 @@ export default async function updateVariables({
     extendedVars.forEach((v) => byName.set(v.name, v));
     variablesInCollection = Array.from(byName.values());
   } else {
-    // Regular collection: get variables from this collection
-    variablesInCollection = figma.variables.getLocalVariables().filter((v) => v.variableCollectionId === collection.id);
+    // Regular collection: reuse shared localVariables when provided to avoid
+    // calling figma.variables.getLocalVariables() on every theme.
+    const sourceVariables = localVariables ?? figma.variables.getLocalVariables();
+    variablesInCollection = sourceVariables.filter((v) => v.variableCollectionId === collection.id);
   }
+
+  const initialCollectionVarIds = localVariables
+    ? new Set(variablesInCollection.map((v) => v.id))
+    : undefined;
 
   const variablesToCreate: VariableToken[] = [];
   // Reverse iterate to keep the last occurrence (override)
@@ -129,7 +145,33 @@ export default async function updateVariables({
     isExtendedCollection,
     new Map(resolvedTokens.map((token) => [token.name, { value: token.value, rawValue: token.rawValue, type: token.type }])),
     allLocalVariables?.map((v) => v.name),
+    aliasLookupCache,
   );
+
+  // Keep shared localVariables in sync with any variables created or recreated in setValuesOnVariable
+  if (localVariables && initialCollectionVarIds) {
+    const postCollectionVarIds = new Set(variablesInCollection.map((v) => v.id));
+    const removedDuringSet = new Set<string>();
+    initialCollectionVarIds.forEach((id) => {
+      if (!postCollectionVarIds.has(id)) {
+        removedDuringSet.add(id);
+      }
+    });
+    if (removedDuringSet.size > 0) {
+      for (let i = localVariables.length - 1; i >= 0; i -= 1) {
+        if (removedDuringSet.has(localVariables[i].id)) {
+          localVariables.splice(i, 1);
+        }
+      }
+    }
+    const existingLocalIds = new Set(localVariables.map((v) => v.id));
+    variablesInCollection.forEach((v) => {
+      if (!existingLocalIds.has(v.id)) {
+        localVariables.push(v);
+        existingLocalIds.add(v.id);
+      }
+    });
+  }
 
   const removedVariables: string[] = [];
 
@@ -140,12 +182,22 @@ export default async function updateVariables({
   if (!isExtendedCollection && settings.removeStylesAndVariablesWithoutConnection) {
     // O(1) membership check — previous Array.includes was O(N*M) for N tokens x M variables.
     const handledKeys = new Set(Object.values(variableObj.variableKeyMap));
+    const removedIds = new Set<string>();
     variablesInCollection.forEach((variable) => {
       if (!handledKeys.has(variable.key)) {
         removedVariables.push(variable.key);
+        removedIds.add(variable.id);
+        aliasLookupCache?.delete(variable.id);
         variable.remove();
       }
     });
+    if (localVariables && removedIds.size > 0) {
+      for (let i = localVariables.length - 1; i >= 0; i -= 1) {
+        if (removedIds.has(localVariables[i].id)) {
+          localVariables.splice(i, 1);
+        }
+      }
+    }
   }
 
   return {

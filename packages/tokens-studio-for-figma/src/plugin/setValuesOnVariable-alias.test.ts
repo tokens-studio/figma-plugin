@@ -240,10 +240,11 @@ describe('SetValuesOnVariable - Alias Reference Testing', () => {
 
     await setValuesOnVariable(variablesInFigma, tokens, collection, mode, baseFontSize);
 
-    // Should call checkVariableAliasEquality with undefined rawValue
+    // Should call checkVariableAliasEquality with rawValue and alias lookup map
     expect(mockCheckVariableAliasEquality).toHaveBeenCalledWith(
       { type: 'VARIABLE_ALIAS', id: 'VariableID:referenced:color' },
       '#FF0000',
+      expect.any(Map),
     );
   });
   describe('composed colors', () => {

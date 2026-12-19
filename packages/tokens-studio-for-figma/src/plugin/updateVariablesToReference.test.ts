@@ -168,6 +168,7 @@ describe('updateVariablesToReference', () => {
       key: libraryVariableKey,
       id: 'VariableID:remote:123',
       variableCollectionId: libraryCollectionId,
+      remote: true,
     };
 
     // Mock getVariablesWithoutZombies to return the library variable
@@ -360,6 +361,89 @@ describe('updateVariablesToReference', () => {
       expect(target.setValueForMode).toHaveBeenCalledWith('mode1', expect.objectContaining({
         r: 1, g: 0, b: 0, a: 0.4,
       }));
+    });
+  });
+
+  describe('local variable reuse and remote import deduplication', () => {
+    it('reuses local same-collection and cross-collection variables directly without calling importVariableByKeyAsync', async () => {
+      const sameCollTarget = {
+        id: 'VariableID:local:same',
+        name: 'color/primary',
+        key: 'K:local-same',
+        variableCollectionId: 'coll1',
+        remote: false,
+      };
+      const crossCollTarget = {
+        id: 'VariableID:local:cross',
+        name: 'primitive/blue',
+        key: 'K:local-cross',
+        variableCollectionId: 'coll-primitives',
+        remote: false,
+      };
+      mockGetVariablesWithoutZombies.mockResolvedValue([sameCollTarget as any, crossCollTarget as any]);
+
+      const alias1 = { variableCollectionId: 'coll1', valuesByMode: {}, setValueForMode: jest.fn() };
+      const alias2 = { variableCollectionId: 'coll1', valuesByMode: {}, setValueForMode: jest.fn() };
+
+      const figmaVariables = new Map([
+        ['color.primary', 'K:other-key'],
+        ['primitive.blue', 'K:local-cross'],
+      ]);
+
+      const result = await updateVariablesToReference(figmaVariables, [
+        { variable: alias1 as any, modeId: 'm1', referenceVariable: 'color.primary' },
+        { variable: alias2 as any, modeId: 'm1', referenceVariable: 'primitive.blue' },
+      ]);
+
+      expect(figma.variables.importVariableByKeyAsync).not.toHaveBeenCalled();
+      expect(alias1.setValueForMode).toHaveBeenCalledWith('m1', { type: 'VARIABLE_ALIAS', id: 'VariableID:local:same' });
+      expect(alias2.setValueForMode).toHaveBeenCalledWith('m1', { type: 'VARIABLE_ALIAS', id: 'VariableID:local:cross' });
+      expect(result).toHaveLength(2);
+    });
+
+    it('deduplicates concurrent in-flight importVariableByKeyAsync calls for remote variables and avoids retrying failed keys', async () => {
+      mockGetVariablesWithoutZombies.mockResolvedValue([]);
+
+      let resolveRemote!: (v: any) => void;
+      const pendingRemote = new Promise((resolve) => {
+        resolveRemote = resolve;
+      });
+      (figma.variables.importVariableByKeyAsync as jest.Mock).mockImplementation((key: string) => {
+        if (key === 'K:remote-ok') return pendingRemote;
+        return Promise.reject(new Error('not found'));
+      });
+
+      const okTargets = Array.from({ length: 3 }, () => ({
+        variableCollectionId: 'coll1',
+        valuesByMode: {},
+        setValueForMode: jest.fn(),
+      }));
+      // > 100 failed candidates span 2 batches to prove failed key isn't retried across batches
+      const failTargets = Array.from({ length: 105 }, () => ({
+        variableCollectionId: 'coll1',
+        valuesByMode: {},
+        setValueForMode: jest.fn(),
+      }));
+
+      const figmaVariables = new Map([
+        ['remote.ok', 'K:remote-ok'],
+        ['remote.missing', 'K:remote-missing'],
+      ]);
+
+      const runPromise = updateVariablesToReference(figmaVariables, [
+        ...okTargets.map((v) => ({ variable: v as any, modeId: 'm1', referenceVariable: 'remote.ok' })),
+        ...failTargets.map((v) => ({ variable: v as any, modeId: 'm1', referenceVariable: 'remote.missing' })),
+      ]);
+
+      resolveRemote({ id: 'VariableID:remote:ok', name: 'remote/ok', key: 'K:remote-ok' });
+      await runPromise;
+
+      const calls = (figma.variables.importVariableByKeyAsync as jest.Mock).mock.calls.map(([k]) => k);
+      expect(calls.filter((k) => k === 'K:remote-ok')).toHaveLength(1);
+      expect(calls.filter((k) => k === 'K:remote-missing')).toHaveLength(1);
+      okTargets.forEach((v) => {
+        expect(v.setValueForMode).toHaveBeenCalledWith('m1', { type: 'VARIABLE_ALIAS', id: 'VariableID:remote:ok' });
+      });
     });
   });
 });

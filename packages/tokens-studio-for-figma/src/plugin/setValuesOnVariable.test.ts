@@ -830,5 +830,99 @@ describe('SetValuesOnVariable', () => {
         collection: childCollection,
       }));
     });
+
+    it('matches inherited parent variables by name without variableId in O(1) for extended collections', async () => {
+      const inherited = makeVariable('fg/default', 'fg-key');
+      const tokens = [{
+        name: 'fg.default',
+        path: 'fg/default',
+        rawValue: '#00ff00',
+        value: '#00ff00',
+        type: TokenTypes.COLOR,
+        variableId: '',
+      }] as SingleToken<true, { path: string; variableId: string }>[];
+
+      const result = await setValuesOnVariable(
+        [inherited],
+        tokens,
+        childCollection,
+        CHILD_MODE,
+        baseFontSize,
+        false,
+        null,
+        undefined,
+        undefined,
+        true,
+      );
+
+      expect(result.variableKeyMap['fg.default']).toBe('fg-key');
+      expect(mockSetValue).toHaveBeenCalledWith(CHILD_MODE, {
+        r: 0, g: 1, b: 0, a: 1,
+      });
+    });
+  });
+
+  describe('getVariableByIdAsync pre-fetch guard', () => {
+    it('skips getVariableByIdAsync for already-indexed keys and non-VariableID hashes, but fetches unindexed VariableIDs', async () => {
+      const getByIdAsyncMock = jest.fn().mockImplementation(async (id: string) => {
+        if (id === 'VariableID:99:99') {
+          return {
+            id: 'VariableID:99:99',
+            key: 'fetched-key',
+            name: 'colors/fetched',
+            resolvedType: 'COLOR',
+            variableCollectionId: collection.id,
+            valuesByMode: {},
+            setValueForMode: mockSetValueForMode,
+          };
+        }
+        return null;
+      });
+      figma.variables.getVariableByIdAsync = getByIdAsyncMock;
+
+      const existingVar = {
+        id: 'VariableID:309:1',
+        key: '40charhashkey1234567890abcdef1234567890ab',
+        name: 'colors/existing',
+        resolvedType: 'COLOR',
+        variableCollectionId: collection.id,
+        valuesByMode: {},
+        setValueForMode: mockSetValueForMode,
+      } as unknown as Variable;
+
+      const tokens = [
+        {
+          name: 'colors.existing',
+          path: 'colors/existing',
+          rawValue: '#ff0000',
+          value: '#ff0000',
+          type: TokenTypes.COLOR,
+          variableId: '40charhashkey1234567890abcdef1234567890ab',
+        },
+        {
+          name: 'colors.staleHash',
+          path: 'colors/staleHash',
+          rawValue: '#00ff00',
+          value: '#00ff00',
+          type: TokenTypes.COLOR,
+          variableId: 'stale40charhashkey1234567890abcdef123456',
+        },
+        {
+          name: 'colors.fetched',
+          path: 'colors/fetched',
+          rawValue: '#0000ff',
+          value: '#0000ff',
+          type: TokenTypes.COLOR,
+          variableId: 'VariableID:99:99',
+        },
+      ] as SingleToken<true, { path: string; variableId: string }>[];
+
+      const result = await setValuesOnVariable([existingVar], tokens, collection, mode, baseFontSize);
+
+      // Only the unindexed VariableID:... string triggers getVariableByIdAsync
+      expect(getByIdAsyncMock).toHaveBeenCalledTimes(1);
+      expect(getByIdAsyncMock).toHaveBeenCalledWith('VariableID:99:99');
+      expect(result.variableKeyMap['colors.fetched']).toBe('fetched-key');
+    });
   });
 });

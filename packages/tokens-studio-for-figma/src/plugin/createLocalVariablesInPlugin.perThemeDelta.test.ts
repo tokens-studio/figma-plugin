@@ -131,4 +131,12 @@ describe('createLocalVariablesInPlugin — per-theme serverResolvedTokens slicin
       expect(arg.serverResolvedTokens).toBeNull();
     }
   });
+
+  it('calls generateTokensToCreate only once per selected theme instead of 3 times', async () => {
+    await createLocalVariablesInPlugin(tokens, settings, ['light', 'dark'], null);
+
+    expect(mockGenerate).toHaveBeenCalledTimes(2);
+    const themeIds = mockGenerate.mock.calls.map(([arg]) => arg.theme.id);
+    expect(themeIds).toEqual(['light', 'dark']);
+  });
 });

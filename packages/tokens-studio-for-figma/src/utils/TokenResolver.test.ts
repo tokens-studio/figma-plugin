@@ -874,4 +874,44 @@ describe('resolve tokens with multiple nested references', () => {
     const resolvedTokens = defaultTokenResolver.setTokens(nestedTokens);
     expect(resolvedTokens).toEqual(resolvedTokensOutput);
   });
+
+  it('detects unresolved nested aliases in composite tokens without js-yaml and handles consecutive failed aliases cleanly', () => {
+    const resolvedTokens = defaultTokenResolver.setTokens([
+      { name: 'broken.a', value: '{missing.one}', type: TokenTypes.COLOR },
+      { name: 'broken.b', value: '{missing.two}', type: TokenTypes.COLOR },
+      {
+        name: 'typo.partial',
+        type: TokenTypes.TYPOGRAPHY,
+        value: {
+          fontFamily: 'Inter',
+          fontSize: '{missing.size}',
+        },
+      },
+      {
+        name: 'typo.aliasBroken',
+        type: TokenTypes.TYPOGRAPHY,
+        value: '{typo.partial}',
+      },
+      {
+        name: 'typo.good',
+        type: TokenTypes.TYPOGRAPHY,
+        value: {
+          fontFamily: 'Inter',
+          fontSize: '16px',
+        },
+      },
+      {
+        name: 'typo.aliasGood',
+        type: TokenTypes.TYPOGRAPHY,
+        value: '{typo.good}',
+      },
+    ]);
+
+    const byName = new Map(resolvedTokens.map((t) => [t.name, t]));
+    expect(byName.get('broken.a')?.failedToResolve).toBe(true);
+    expect(byName.get('broken.b')?.failedToResolve).toBe(true);
+    expect(byName.get('typo.aliasBroken')?.failedToResolve).toBe(true);
+    expect(byName.get('typo.aliasGood')?.failedToResolve).toBeUndefined();
+    expect(byName.get('typo.aliasGood')?.value).toEqual({ fontFamily: 'Inter', fontSize: '16px' });
+  });
 });

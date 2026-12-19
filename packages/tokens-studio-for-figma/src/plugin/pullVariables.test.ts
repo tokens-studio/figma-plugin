@@ -1003,4 +1003,82 @@ describe('pullStyles', () => {
       ]),
     );
   });
+
+  it('resolves local variable aliases via pre-indexed map without calling figma.variables.getVariableById and shares variableReferences across modes', async () => {
+    const { getVariablesWithoutZombies } = jest.requireMock('./getVariablesWithoutZombies');
+    const getVariableByIdMock = jest.fn().mockReturnValue({ name: 'remote/color', id: 'remote-alias-id' });
+    global.figma.variables.getVariableById = getVariableByIdMock;
+    global.figma.variables.getLocalVariableCollectionsAsync = jest.fn().mockResolvedValueOnce([
+      {
+        id: 'coll-perf',
+        name: 'Theme',
+        modes: [
+          { modeId: 'm1', name: 'Light' },
+          { modeId: 'm2', name: 'Dark' },
+        ],
+      },
+    ]);
+    getVariablesWithoutZombies.mockResolvedValueOnce([
+      {
+        id: 'VariableID:local:1',
+        key: 'k-base',
+        name: 'colors/base',
+        variableCollectionId: 'coll-perf',
+        resolvedType: 'COLOR',
+        valuesByMode: {
+          m1: {
+            r: 1, g: 0, b: 0, a: 1,
+          },
+          m2: {
+            r: 0, g: 0, b: 1, a: 1,
+          },
+        },
+      },
+      {
+        id: 'VariableID:local:2',
+        key: 'k-sem',
+        name: 'colors/semantic',
+        variableCollectionId: 'coll-perf',
+        resolvedType: 'COLOR',
+        valuesByMode: {
+          m1: { type: 'VARIABLE_ALIAS', id: 'VariableID:local:1' },
+          m2: { type: 'VARIABLE_ALIAS', id: 'VariableID:local:1' },
+        },
+      },
+      {
+        id: 'VariableID:local:3',
+        key: 'k-remote-ref',
+        name: 'colors/fromRemote',
+        variableCollectionId: 'coll-perf',
+        resolvedType: 'COLOR',
+        valuesByMode: {
+          m1: { type: 'VARIABLE_ALIAS', id: 'remote-alias-id' },
+          m2: { type: 'VARIABLE_ALIAS', id: 'remote-alias-id' },
+        },
+      },
+    ]);
+
+    await pullVariables({ useDimensions: false, useRem: false }, [], true);
+
+    // Local alias never called getVariableById; remote alias was fetched once and cached across modes
+    expect(getVariableByIdMock).toHaveBeenCalledTimes(1);
+    expect(getVariableByIdMock).toHaveBeenCalledWith('remote-alias-id');
+
+    const [tokensArg, themesArg] = notifyStyleValuesSpy.mock.calls[notifyStyleValuesSpy.mock.calls.length - 1];
+    expect(tokensArg.colors).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'colors.semantic', value: '{colors.base}', parent: 'Theme/Light' }),
+      expect.objectContaining({ name: 'colors.semantic', value: '{colors.base}', parent: 'Theme/Dark' }),
+      expect.objectContaining({ name: 'colors.fromRemote', value: '{remote.color}', parent: 'Theme/Light' }),
+      expect.objectContaining({ name: 'colors.fromRemote', value: '{remote.color}', parent: 'Theme/Dark' }),
+    ]));
+    expect(themesArg).toHaveLength(2);
+    expect(themesArg[0].$figmaVariableReferences).toEqual({
+      'colors.base': 'k-base',
+      'colors.semantic': 'k-sem',
+      'colors.fromRemote': 'k-remote-ref',
+    });
+    expect(themesArg[1].$figmaVariableReferences).toEqual(themesArg[0].$figmaVariableReferences);
+    // Distinct shallow copies per mode so mutating one theme does not mutate another
+    expect(themesArg[1].$figmaVariableReferences).not.toBe(themesArg[0].$figmaVariableReferences);
+  });
 });

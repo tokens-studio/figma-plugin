@@ -53,4 +53,27 @@ describe('checkAndEvaluateMath', () => {
     expect(checkAndEvaluateMath('sample(cubicBezier1D(0.45,0.34),0.2)')).toEqual(0.213);
     expect(checkAndEvaluateMath('sample(cubicBezier1D(0.45,0.34),0.2)')).toEqual(0.213);
   });
+
+  it('fast-paths common non-math strings while preserving exact behavior on numbers, dimensions, and constants', () => {
+    expect(checkAndEvaluateMath('#ff0000')).toEqual('#ff0000');
+    expect(checkAndEvaluateMath('#fff')).toEqual('#fff');
+    expect(checkAndEvaluateMath('Inter')).toEqual('Inter');
+    expect(checkAndEvaluateMath('IBM Plex Serif')).toEqual('IBM Plex Serif');
+    expect(checkAndEvaluateMath('sans-serif')).toEqual('sans-serif');
+    expect(checkAndEvaluateMath('none')).toEqual('none');
+    expect(checkAndEvaluateMath('rgba(255, 0, 0, 0.5)')).toEqual('rgba(255, 0, 0, 0.5)');
+    expect(checkAndEvaluateMath('linear-gradient(90deg, #fff, #000)')).toEqual('linear-gradient(90deg, #fff, #000)');
+    expect(checkAndEvaluateMath('16')).toEqual(16);
+    expect(checkAndEvaluateMath('-4')).toEqual(-4);
+    expect(checkAndEvaluateMath('16.12345')).toEqual(16.123);
+    expect(checkAndEvaluateMath('16px')).toEqual('16px');
+    expect(checkAndEvaluateMath('0px')).toEqual('0px');
+    expect(checkAndEvaluateMath('-4px')).toEqual('-4px');
+    expect(checkAndEvaluateMath('1.5rem')).toEqual('1.5rem');
+    expect(checkAndEvaluateMath('40%')).toEqual('40%');
+    expect(checkAndEvaluateMath('200ms')).toEqual('200ms');
+    expect(checkAndEvaluateMath('16.0px')).toEqual('16px');
+    expect(checkAndEvaluateMath('PI')).toEqual(3.142);
+    expect(checkAndEvaluateMath('E')).toEqual(2.718);
+  });
 });

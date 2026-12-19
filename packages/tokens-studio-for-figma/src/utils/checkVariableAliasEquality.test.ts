@@ -131,4 +131,29 @@ describe('checkVariableAliasEquality', () => {
     expect(mockNormalizeVariableName).toHaveBeenCalledWith('colors/semantic/accent/default');
     expect(mockNormalizeVariableName).toHaveBeenCalledWith('colors.semantic.accent.default');
   });
+
+  it('uses variablesById cache on hit and caches getVariableById lookups on miss', () => {
+    mockIsVariableWithAliasReference.mockReturnValue(true);
+    mockNormalizeVariableName.mockImplementation((name) => name.replace(/\//g, '.'));
+
+    const cache = new Map<string, Variable | null>([
+      ['VariableID:cached:1', { id: 'VariableID:cached:1', name: 'accent/default' } as any],
+    ]);
+
+    // Cache hit: zero calls to figma.variables.getVariableById
+    expect(
+      checkVariableAliasEquality({ type: 'VARIABLE_ALIAS', id: 'VariableID:cached:1' }, '{accent.default}', cache),
+    ).toBe(true);
+    expect(mockGetVariableById).not.toHaveBeenCalled();
+
+    // Cache miss: fetched once, then cached for subsequent checks
+    mockGetVariableById.mockReturnValue({ id: 'VariableID:remote:2', name: 'brand/primary' } as any);
+    expect(
+      checkVariableAliasEquality({ type: 'VARIABLE_ALIAS', id: 'VariableID:remote:2' }, '{brand.primary}', cache),
+    ).toBe(true);
+    expect(
+      checkVariableAliasEquality({ type: 'VARIABLE_ALIAS', id: 'VariableID:remote:2' }, '{brand.primary}', cache),
+    ).toBe(true);
+    expect(mockGetVariableById).toHaveBeenCalledTimes(1);
+  });
 });

@@ -9,24 +9,37 @@ import { applyChildModeValue } from './extendedCollections/applyChildModeValue';
 import { valuesEquivalent } from './extendedCollections/valuesEquivalent';
 import { buildComposedColorValue, flatColorValue } from './composedColor';
 
-export default async function updateVariablesToReference(figmaVariables: Map<string, string>, referenceVariableCandidates: ReferenceVariableType[]): Promise<Variable[]> {
+export default async function updateVariablesToReference(
+  figmaVariables: Map<string, string>,
+  referenceVariableCandidates: ReferenceVariableType[],
+  localVariables?: Variable[],
+): Promise<Variable[]> {
   const updatedVariables: Variable[] = [];
 
-  // Get all local variables to enable collection-aware lookup
-  const allLocalVariables = await getVariablesWithoutZombies();
+  // Get all local variables to enable collection-aware and key-based lookup
+  const allLocalVariables = localVariables ?? await getVariablesWithoutZombies();
 
-  // Pre-compute normalized name lookup for O(1) access instead of O(n) linear search
-  // Store arrays of variables per normalized name to handle multiple variables with same name in different collections
+  // Pre-compute normalized name lookup AND local variable key lookup in one O(V) pass.
+  // Local variables (!v.remote && v.id) are already present in the document and can be
+  // referenced directly without calling figma.variables.importVariableByKeyAsync.
   const normalizedVariableMap = new Map<string, Variable[]>();
+  const localVariablesByKey = new Map<string, Variable>();
   allLocalVariables.forEach((v) => {
     const normalizedName = v.name.split('/').join('.');
-    const existing = normalizedVariableMap.get(normalizedName) || [];
-    existing.push(v);
-    normalizedVariableMap.set(normalizedName, existing);
+    const existing = normalizedVariableMap.get(normalizedName);
+    if (existing) {
+      existing.push(v);
+    } else {
+      normalizedVariableMap.set(normalizedName, [v]);
+    }
+    if (!v.remote && v.id && v.key) {
+      localVariablesByKey.set(v.key, v);
+    }
   });
 
-  // Cache for importVariableByKeyAsync to avoid redundant API calls
-  const importedVariableCache = new Map<string, Variable>();
+  // Deduplicate in-flight and completed importVariableByKeyAsync calls for remote
+  // library variables across concurrent candidates and across batches within this run.
+  const variableImports = new Map<string, Promise<Variable | undefined>>();
 
   // Phase split: regular/parent-collection candidates must be FULLY processed
   // before extended-collection candidates. Extended candidates compare the child
@@ -54,6 +67,11 @@ export default async function updateVariablesToReference(figmaVariables: Map<str
           && v !== aliasVariable.variable,
     );
 
+    // Fast-path: reuse same-collection local Variable directly without an import RPC
+    if (sameCollectionVariable && !sameCollectionVariable.remote && sameCollectionVariable.id) {
+      return sameCollectionVariable;
+    }
+
     let referenceVariableKey: string | undefined;
 
     // Check if it's in the same collection
@@ -71,26 +89,34 @@ export default async function updateVariablesToReference(figmaVariables: Map<str
       return undefined;
     }
 
-    // Check cache first before calling importVariableByKeyAsync
-    let variable = importedVariableCache.get(referenceVariableKey);
-    if (!variable) {
-      try {
-        variable = await figma.variables.importVariableByKeyAsync(referenceVariableKey);
-        if (variable) {
-          importedVariableCache.set(referenceVariableKey, variable);
-        }
-      } catch (e) {
-        console.log('error importing variable', e);
+    // Fast-path: reuse any local Variable matching this key directly without an import RPC
+    const localVariable = localVariablesByKey.get(referenceVariableKey);
+    if (localVariable) {
+      return localVariable;
+    }
 
-        // Fallback: If import fails, try to find by name in candidate variables
-        // This handles cases where remote library variables are already imported but
-        // can't be re-imported via key (e.g., library not enabled, permissions issues)
-        if (candidateVariables.length > 0) {
-          // Try to use the first available variable with this name as a fallback
-          [variable] = candidateVariables;
-          console.log(`Using fallback variable by name: ${variable.name} (id: ${variable.id})`);
+    // Remote library variable: share in-flight & completed import promises per key
+    let importPromise = variableImports.get(referenceVariableKey);
+    if (!importPromise) {
+      const keyToImport = referenceVariableKey;
+      importPromise = (async () => {
+        try {
+          return await figma.variables.importVariableByKeyAsync(keyToImport);
+        } catch (e) {
+          console.log('error importing variable', e);
+          return undefined;
         }
-      }
+      })();
+      variableImports.set(referenceVariableKey, importPromise);
+    }
+
+    let variable = await importPromise;
+    if (!variable && candidateVariables.length > 0) {
+      // Fallback: If import fails, try to find by name in candidate variables
+      // This handles cases where remote library variables are already imported but
+      // can't be re-imported via key (e.g., library not enabled, permissions issues)
+      [variable] = candidateVariables;
+      console.log(`Using fallback variable by name: ${variable.name} (id: ${variable.id})`);
     }
 
     return variable;
