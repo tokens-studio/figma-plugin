@@ -166,4 +166,46 @@ describe('writeSharedPluginData', () => {
       expect(store.get('tokens:values_chunk_1')).toBe('');
     });
   });
+
+  it('should write non-chunked keys directly without metadata', async () => {
+    await writeSharedPluginData('tokens', 'storageType', 'local', mockNode as unknown as BaseNode);
+
+    expect(mockNode.setSharedPluginData).toHaveBeenCalledTimes(1);
+    expect(mockNode.setSharedPluginData).toHaveBeenCalledWith('tokens', 'storageType', 'local');
+  });
+
+  it('should ignore malformed existing metadata JSON without throwing', async () => {
+    mockNode.getSharedPluginData.mockReturnValueOnce('{invalid-json');
+    (getUTF16StringSize as jest.Mock).mockReturnValueOnce(100);
+
+    await writeSharedPluginData('namespace', 'values', 'small value', mockNode as unknown as BaseNode);
+
+    expect(mockNode.setSharedPluginData).toHaveBeenCalledWith(
+      'namespace',
+      'values_meta',
+      JSON.stringify({ type: 'single' }),
+    );
+    expect(mockNode.setSharedPluginData).toHaveBeenCalledWith('namespace', 'values', 'small value');
+
+    mockNode.setSharedPluginData.mockClear();
+    mockNode.getSharedPluginData.mockReturnValueOnce('{invalid-json');
+
+    await writeSharedPluginData('namespace', 'values', null, mockNode as unknown as BaseNode);
+
+    expect(mockNode.setSharedPluginData).toHaveBeenCalledWith('namespace', 'values', '');
+    expect(mockNode.setSharedPluginData).toHaveBeenCalledWith('namespace', 'values_meta', '');
+  });
+
+  it('should default to figma.root when node is not provided', async () => {
+    (getUTF16StringSize as jest.Mock).mockReturnValueOnce(100);
+
+    await writeSharedPluginData('namespace', 'values', 'default node value');
+
+    expect(figma.root.setSharedPluginData).toHaveBeenCalledWith(
+      'namespace',
+      'values_meta',
+      JSON.stringify({ type: 'single' }),
+    );
+    expect(figma.root.setSharedPluginData).toHaveBeenCalledWith('namespace', 'values', 'default node value');
+  });
 });
