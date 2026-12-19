@@ -6,10 +6,7 @@ import { transformTypographyKeyToFigmaVariable } from './transformTypographyKeyT
 import { normalizeTypographyPropertyValue } from './normalizeTypographyPropertyValue';
 import { SingleTypographyToken } from '@/types/tokens';
 import { ApplyVariablesStylesOrRawValues } from '@/constants/ApplyVariablesStyleOrder';
-import { listAvailableFonts } from './listAvailableFonts';
-
-// Cache to track font loading promises to prevent race conditions in Promise.all
-const fontLoadingPromises = new Map<string, Promise<void>>();
+import { loadFontCached, loadFontFamilyStylesCached } from './listAvailableFonts';
 
 export async function tryApplyTypographyCompositeVariable({
   target, value, baseFontSize, resolvedValue,
@@ -32,39 +29,39 @@ export async function tryApplyTypographyCompositeVariable({
     Object.entries(value).map(([key, val]) => [key, normalizeTypographyPropertyValue(key, val)]),
   ) as typeof value;
 
+  let hasAppliedFontStyle = false;
+  let loadedTargetFontKey: string | null = null;
+
+  const ensureTargetFontLoaded = async () => {
+    if ('fontName' in target && target.fontName && target.fontName !== figma.mixed) {
+      const fontKey = `${target.fontName.family}\0${target.fontName.style}`;
+      if (loadedTargetFontKey !== fontKey) {
+        await loadFontCached(target.fontName);
+        loadedTargetFontKey = fontKey;
+      }
+    }
+  };
+
   try {
     // We iterate over all keys of the typography object and apply variables if available, otherwise we apply the value directly
     for (const [originalKey] of Object.entries(normalizedValue).filter(([_, keyValue]) => typeof keyValue !== 'undefined')) {
       let successfullyAppliedVariable = false;
       if (resolvedValue[originalKey]?.toString().startsWith('{') && resolvedValue[originalKey].toString().endsWith('}') && shouldCreateStylesWithVariables) {
         const variableToApply = await defaultTokenValueRetriever.getVariableReference(resolvedValue[originalKey].toString().slice(1, -1));
-        const key = transformTypographyKeyToFigmaVariable(originalKey, variableToApply);
+        const key = transformTypographyKeyToFigmaVariable(originalKey, variableToApply || undefined);
         // If we're dealing with a variable, we fetch all available font weights for the current font and load them.
         // This is needed because we have numerical weights, but we need to apply the string ones. We dont know them from Figma, so we need to load all.
         // e.g. font weight = 600, we dont know that we need to load "Bold".
         if (key === 'fontFamily' && variableToApply) {
           const firstVariableValue = Object.values(variableToApply.valuesByMode)[0];
           if (firstVariableValue && typeof firstVariableValue === 'string') {
-            // Check if we already have a loading promise for this font family
-            let loadingPromise = fontLoadingPromises.get(firstVariableValue);
-            if (!loadingPromise) {
-              // Create and cache the loading promise
-              loadingPromise = (async () => {
-                const fontsMatching = (await listAvailableFonts()).filter((font) => font.fontName.family === firstVariableValue);
-                for (const font of fontsMatching) {
-                  await figma.loadFontAsync(font.fontName);
-                }
-              })();
-              fontLoadingPromises.set(firstVariableValue, loadingPromise);
-            }
-            // Wait for the loading to complete
-            await loadingPromise;
+            await loadFontFamilyStylesCached(firstVariableValue);
           }
         }
         if (variableToApply) {
           // Wrapping loadfont in a try catch as the previous value could be malformed but we still want to apply the value
           try {
-            if (target.fontName !== figma.mixed) await figma.loadFontAsync(target.fontName);
+            await ensureTargetFontLoaded();
           } catch (e) {
             console.error('error loading font', e);
           }
@@ -83,11 +80,12 @@ export async function tryApplyTypographyCompositeVariable({
         try {
           // First we set font family and weight without variables, we do this because to apply those values we need their combination
           if (originalKey === 'fontFamily' || originalKey === 'fontWeight') {
-            if ('fontName' in target && ('fontWeight' in normalizedValue || 'fontFamily' in normalizedValue)) {
+            if (!hasAppliedFontStyle && 'fontName' in target && ('fontWeight' in normalizedValue || 'fontFamily' in normalizedValue)) {
               await setFontStyleOnTarget({ target, value: { fontFamily: normalizedValue.fontFamily, fontWeight: normalizedValue.fontWeight }, baseFontSize });
+              hasAppliedFontStyle = true;
             }
           } else {
-            if (target.fontName !== figma.mixed) await figma.loadFontAsync(target.fontName);
+            await ensureTargetFontLoaded();
             const transformedValue = transformValue(normalizedValue[originalKey], originalKey, baseFontSize);
             if (transformedValue !== null && !(typeof transformedValue === 'number' && Number.isNaN(transformedValue))) {
               target[originalKey] = transformedValue;

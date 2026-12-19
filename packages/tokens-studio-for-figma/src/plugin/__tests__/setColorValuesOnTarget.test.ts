@@ -353,4 +353,17 @@ describe('setColorValuesOnTarget', () => {
       color: { r: 0, g: 1, b: 0 },
     }]);
   });
+
+  it('does not call getVariableReference for raw hex color values', async () => {
+    const getVariableRefSpy = jest.spyOn(defaultTokenValueRetriever, 'getVariableReference');
+    const mockNode = {
+      type: 'RECTANGLE',
+      fills: [],
+    } as unknown as RectangleNode;
+
+    await setColorValuesOnTarget({ target: mockNode, token: 'red', key: 'fills' });
+
+    expect(getVariableRefSpy).not.toHaveBeenCalled();
+    getVariableRefSpy.mockRestore();
+  });
 });

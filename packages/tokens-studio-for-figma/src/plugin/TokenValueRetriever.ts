@@ -1,23 +1,32 @@
 import { ApplyVariablesStylesOrRawValues } from '@/constants/ApplyVariablesStyleOrder';
 import { RawVariableReferenceMap } from '@/types/RawVariableReferenceMap';
 import { AnyTokenList } from '@/types/tokens';
+import { resetFontCaches, resetListAvailableFontsCache } from './listAvailableFonts';
 
 export class TokenValueRetriever {
-  public tokens;
+  public tokens: Map<string, any> = new Map();
 
-  public variableReferences;
+  public variableReferences: RawVariableReferenceMap = new Map();
 
-  public cachedVariableReferences;
+  public cachedVariableReferences: Map<string, Variable | null> = new Map();
 
-  private styleReferences;
+  private localVariablesByKey: Map<string, Variable> = new Map();
 
-  private stylePathPrefix;
+  private inFlightVariableImports: Map<string, Promise<Variable | null>> = new Map();
 
-  private ignoreFirstPartForStyles;
+  private localStyleIdCache: Map<string, string | null> = new Map();
 
-  public applyVariablesStylesOrRawValue;
+  private styleImportPromises: Map<string, Promise<string | null>> = new Map();
 
-  public createStylesWithVariableReferences;
+  private styleReferences: Map<string, string> = new Map();
+
+  private stylePathPrefix?: string | null;
+
+  private ignoreFirstPartForStyles?: boolean;
+
+  public applyVariablesStylesOrRawValue?: ApplyVariablesStylesOrRawValues;
+
+  public createStylesWithVariableReferences?: boolean;
 
   private getAdjustedTokenName(tokenName: string): [string, string] {
     const withIgnoredFirstPart = this.ignoreFirstPartForStyles && tokenName.split('.').length > 1
@@ -30,9 +39,20 @@ export class TokenValueRetriever {
     return [adjustedTokenName, adjustedTokenNameWithIgnoreFirstPart];
   }
 
+  public setLocalVariables(localVariables: readonly Variable[]) {
+    this.localVariablesByKey.clear();
+    for (let i = 0; i < localVariables.length; i += 1) {
+      const variable = localVariables[i];
+      if (variable?.key) {
+        this.localVariablesByKey.set(variable.key, variable);
+      }
+    }
+  }
+
   public initiate({
     tokens,
     variableReferences,
+    localVariables,
     styleReferences,
     stylePathPrefix,
     ignoreFirstPartForStyles = false,
@@ -40,6 +60,7 @@ export class TokenValueRetriever {
     applyVariablesStylesOrRawValue = ApplyVariablesStylesOrRawValues.VARIABLES_STYLES,
   }: { tokens: AnyTokenList,
     variableReferences?: RawVariableReferenceMap,
+    localVariables?: readonly Variable[],
     styleReferences?: Map<string,
     string>,
     stylePathPrefix?: string,
@@ -53,6 +74,12 @@ export class TokenValueRetriever {
     this.styleReferences = styleReferences || new Map();
     this.variableReferences = variableReferences || new Map();
     this.cachedVariableReferences = new Map();
+    this.inFlightVariableImports.clear();
+    this.clearStyleImportCache();
+    resetFontCaches();
+    if (localVariables) {
+      this.setLocalVariables(localVariables);
+    }
     this.applyVariablesStylesOrRawValue = applyVariablesStylesOrRawValue;
 
     this.tokens = new Map<string, any>(tokens.map((token) => {
@@ -77,32 +104,77 @@ export class TokenValueRetriever {
   }
 
   public async getVariableReference(tokenName: string) {
-    let variable;
+    if (this.cachedVariableReferences.has(tokenName)) {
+      return this.cachedVariableReferences.get(tokenName);
+    }
+
     const storedToken = this.tokens.get(tokenName);
     const isUsingReference = storedToken?.rawValue?.startsWith?.('{') && storedToken?.rawValue?.endsWith?.('}');
-    const hasCachedVariable = this.cachedVariableReferences.has(tokenName);
-    if (hasCachedVariable) {
-      variable = this.cachedVariableReferences.get(tokenName);
-      return variable;
-    }
-    const variableMapped = this.variableReferences.get(tokenName) || (isUsingReference ? this.variableReferences.get(storedToken.rawValue.slice(1, -1)) : null);
+    const variableMapped = this.variableReferences.get(tokenName)
+      || (isUsingReference ? this.variableReferences.get(storedToken.rawValue.slice(1, -1)) : null);
     if (!variableMapped) return false;
-    if (!hasCachedVariable && typeof variableMapped === 'string') {
-      try {
-        const foundVariable = await figma.variables.importVariableByKeyAsync(variableMapped);
-        if (foundVariable) {
-          this.cachedVariableReferences.set(tokenName, foundVariable);
-          variable = foundVariable;
-          return variable;
+    if (typeof variableMapped !== 'string') return null;
+
+    // Fast path: reuse already-fetched local Variable object without importVariableByKeyAsync IPC
+    const localVariable = this.localVariablesByKey.get(variableMapped);
+    if (localVariable) {
+      this.cachedVariableReferences.set(tokenName, localVariable);
+      return localVariable;
+    }
+
+    let importPromise = this.inFlightVariableImports.get(variableMapped);
+    if (!importPromise) {
+      importPromise = (async () => {
+        try {
+          const foundVariable = await figma.variables.importVariableByKeyAsync(variableMapped);
+          return foundVariable ?? null;
+        } catch (e) {
+          console.log('error importing variable', e);
+          return null;
         }
-      } catch (e) {
-        console.log('error importing variable', e);
-        Promise.reject(e);
+      })();
+      this.inFlightVariableImports.set(variableMapped, importPromise);
+    }
+
+    const foundVariable = await importPromise;
+    this.cachedVariableReferences.set(tokenName, foundVariable);
+    return foundVariable;
+  }
+
+  public async resolveStyleId(styleId: string): Promise<string | null> {
+    if (this.localStyleIdCache.has(styleId)) {
+      const cachedLocal = this.localStyleIdCache.get(styleId);
+      if (cachedLocal) {
+        return cachedLocal;
+      }
+    } else {
+      const localStyle = figma.getStyleById(styleId);
+      const resolvedLocalId = localStyle?.id ?? null;
+      this.localStyleIdCache.set(styleId, resolvedLocalId);
+      if (resolvedLocalId) {
+        return resolvedLocalId;
       }
     }
 
-    if (variable === undefined) return null;
-    return null;
+    const styleKeyMatch = styleId.match(/^S:([a-zA-Z0-9_-]+),/);
+    if (!styleKeyMatch) {
+      return null;
+    }
+
+    const styleKey = styleKeyMatch[1];
+    let importPromise = this.styleImportPromises.get(styleKey);
+    if (!importPromise) {
+      importPromise = figma.importStyleByKeyAsync(styleKey)
+        .then((remoteStyle) => remoteStyle?.id ?? null)
+        .catch(() => null);
+      this.styleImportPromises.set(styleKey, importPromise);
+    }
+    return importPromise;
+  }
+
+  public clearStyleImportCache() {
+    this.localStyleIdCache.clear();
+    this.styleImportPromises.clear();
   }
 
   public getTokens() {
@@ -111,6 +183,10 @@ export class TokenValueRetriever {
 
   public clearCache() {
     if (this.cachedVariableReferences) this.cachedVariableReferences.clear();
+    if (this.localVariablesByKey) this.localVariablesByKey.clear();
+    if (this.inFlightVariableImports) this.inFlightVariableImports.clear();
+    this.clearStyleImportCache();
+    resetListAvailableFontsCache();
     if (this.tokens) this.tokens.clear();
     if (this.variableReferences) this.variableReferences.clear();
     if (this.styleReferences) this.styleReferences.clear();

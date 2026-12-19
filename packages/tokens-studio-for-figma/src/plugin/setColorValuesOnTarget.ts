@@ -132,13 +132,16 @@ export default async function setColorValuesOnTarget({
       let successfullyAppliedVariable = false;
 
       const containsReferenceVariable = resolvedValue.toString().startsWith('{') && resolvedValue.toString().endsWith('}');
-      const referenceVariableExists = await defaultTokenValueRetriever.getVariableReference(resolvedValue.slice(1, -1));
+      if (containsReferenceVariable && shouldCreateStylesWithVariables && !hasModifier(resolvedToken)) {
+        const referenceName = resolvedValue.slice(1, -1);
+        const referenceVariableExists = await defaultTokenValueRetriever.getVariableReference(referenceName);
 
-      if (containsReferenceVariable && referenceVariableExists && shouldCreateStylesWithVariables && !hasModifier(resolvedToken)) {
-        try {
-          successfullyAppliedVariable = await tryApplyColorVariableId(target, resolvedValue.slice(1, -1), ColorPaintType.PAINTS);
-        } catch (e) {
-          console.error('Error setting bound variable for paint', e);
+        if (referenceVariableExists) {
+          try {
+            successfullyAppliedVariable = await tryApplyColorVariableId(target, referenceName, ColorPaintType.PAINTS);
+          } catch (e) {
+            console.error('Error setting bound variable for paint', e);
+          }
         }
       }
 

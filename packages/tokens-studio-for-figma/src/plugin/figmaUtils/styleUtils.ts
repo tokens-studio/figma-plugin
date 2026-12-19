@@ -57,8 +57,18 @@ export function getLocalStyle<T extends StyleTypeName>(
   node: BaseNode,
   backupKey: string,
   key: T,
+  styleCache?: Map<string, BaseStyle | null>,
 ): StyleType<T> | undefined {
   const styleId = getStyleId(node, key) || getStyleIdFromBackup(node, backupKey);
+  if (styleCache) {
+    if (!styleId) return undefined;
+    if (styleCache.has(styleId)) {
+      return (styleCache.get(styleId) ?? undefined) as StyleType<T> | undefined;
+    }
+    const style = figma.getStyleById(styleId);
+    styleCache.set(styleId, style ?? null);
+    return style as StyleType<T>;
+  }
   return figma.getStyleById(styleId) as StyleType<T>;
 }
 

@@ -1,40 +1,30 @@
 import { notifyUI } from './notifiers';
 import { ResolvedTypographyObject } from './ResolvedTypographyObject';
 import { fontWeightStyleCandidates } from './figmaTransforms/fontWeight';
-import { listAvailableFonts } from './listAvailableFonts';
+import {
+  getAvailableFontStylesByFamily,
+  getOrResolveFontStyle,
+  loadFontCached,
+} from './listAvailableFonts';
 
-export async function setFontStyleOnTarget({ target, value }: { target: BaseNode | TextStyle; value: Pick<ResolvedTypographyObject, 'fontFamily' | 'fontWeight'>; baseFontSize: string }) {
-  if (!('fontName' in target)) return;
-  const {
-    fontFamily, fontWeight,
-  } = value;
-
-  const family = fontFamily?.toString() || (target.fontName !== figma.mixed ? target.fontName.family : '');
-  const style = fontWeight?.toString() || (target.fontName !== figma.mixed ? target.fontName.style : '');
-
+async function resolveAndLoadFont(family: string, style: string): Promise<FontName | null> {
   try {
-    await figma.loadFontAsync({ family, style });
-    if (fontFamily || fontWeight) {
-      target.fontName = {
-        family,
-        style,
-      };
-    }
+    await loadFontCached({ family, style });
+    return { family, style };
   } catch {
     const families = family.split(',')
       .map((candidateFontFamily) => candidateFontFamily.replace(/['"]/g, '').trim())
       .filter(Boolean);
     const weightCandidates = fontWeightStyleCandidates(style);
-    const available = await listAvailableFonts();
+    const availableByFamily = await getAvailableFontStylesByFamily();
 
-    const fontsToTry: { family: string; style: string; }[] = [];
+    const fontsToTry: FontName[] = [];
     families.forEach((candidateFamily) => {
-      const familyStyles = available
-        .filter((font) => font.fontName.family === candidateFamily)
-        .map((font) => font.fontName.style);
+      const familyStyles = availableByFamily.get(candidateFamily) ?? [];
       // Keep Figma's canonical style string; match aliases case-insensitively.
       weightCandidates.forEach((candidate) => {
-        const match = familyStyles.find((familyStyle) => familyStyle.toLowerCase() === candidate.toLowerCase());
+        const lowerCandidate = candidate.toLowerCase();
+        const match = familyStyles.find((familyStyle) => familyStyle.toLowerCase() === lowerCandidate);
         if (match) {
           fontsToTry.push({ family: candidateFamily, style: match });
         }
@@ -50,22 +40,37 @@ export async function setFontStyleOnTarget({ target, value }: { target: BaseNode
       });
     }
 
-    let applied = false;
     for (let i = 0; i < fontsToTry.length; i += 1) {
       try {
-        await figma.loadFontAsync({ family: fontsToTry[i].family, style: fontsToTry[i].style });
-        target.fontName = {
-          family: fontsToTry[i].family,
-          style: fontsToTry[i].style,
-        };
-        applied = true;
-        break;
+        await loadFontCached(fontsToTry[i]);
+        return fontsToTry[i];
       } catch {
         // Try the next family/style pair.
       }
     }
-    if (!applied) {
-      notifyUI(`Error setting font family/weight combination for ${family}/${style}`);
+
+    return null;
+  }
+}
+
+export async function setFontStyleOnTarget({ target, value }: { target: BaseNode | TextStyle; value: Pick<ResolvedTypographyObject, 'fontFamily' | 'fontWeight'>; baseFontSize: string }) {
+  if (!('fontName' in target)) return;
+  const {
+    fontFamily, fontWeight,
+  } = value;
+
+  const family = fontFamily?.toString() || (target.fontName !== figma.mixed ? target.fontName.family : '');
+  const style = fontWeight?.toString() || (target.fontName !== figma.mixed ? target.fontName.style : '');
+
+  const resolvedFont = await getOrResolveFontStyle(family, style, () => resolveAndLoadFont(family, style));
+  if (resolvedFont) {
+    if (fontFamily || fontWeight) {
+      target.fontName = {
+        family: resolvedFont.family,
+        style: resolvedFont.style,
+      };
     }
+  } else {
+    notifyUI(`Error setting font family/weight combination for ${family}/${style}`);
   }
 }
