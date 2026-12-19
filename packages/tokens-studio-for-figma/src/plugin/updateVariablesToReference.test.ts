@@ -276,6 +276,30 @@ describe('updateVariablesToReference', () => {
     expect(result).toHaveLength(1);
     expect(result[0]).toBe(mockAliasVariable);
   });
+
+  it('shares pending imports and retries failed imports in the next batch', async () => {
+    mockGetVariablesWithoutZombies.mockResolvedValue([]);
+    const importVariable = figma.variables.importVariableByKeyAsync as jest.Mock;
+    importVariable.mockRejectedValueOnce(new Error('Import temporarily unavailable'))
+      .mockResolvedValue({ id: 'imported-var-id' });
+
+    const candidates = Array.from({ length: 201 }, () => ({
+      variable: { variableCollectionId: 'coll1', setValueForMode: jest.fn() } as unknown as Variable,
+      modeId: 'mode1',
+      referenceVariable: 'color.primary',
+    }));
+
+    const updated = await updateVariablesToReference(new Map([['color.primary', 'V:primary']]), candidates);
+
+    expect(importVariable.mock.calls).toEqual([['V:primary'], ['V:primary']]);
+    expect(updated).toEqual(candidates.slice(100).map(({ variable }) => variable));
+    candidates.slice(0, 100).forEach(({ variable }) => expect(variable.setValueForMode).not.toHaveBeenCalled());
+    candidates.slice(100).forEach(({ variable }) => expect(variable.setValueForMode).toHaveBeenCalledWith('mode1', {
+      type: 'VARIABLE_ALIAS',
+      id: 'imported-var-id',
+    }));
+  });
+
   describe('composed colors', () => {
     const colorVariable = {
       id: 'VariableID:color', name: 'colors/red', key: 'K:color', variableCollectionId: 'coll1', resolvedType: 'COLOR',
