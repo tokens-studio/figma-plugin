@@ -1,5 +1,5 @@
 import { TokenTypes } from '@/constants/TokenTypes';
-import { mockImportVariableByKeyAsync } from '../../tests/__mocks__/figmaMock';
+import { mockGetStyleById, mockImportStyleByKeyAsync, mockImportVariableByKeyAsync } from '../../tests/__mocks__/figmaMock';
 import { TokenValueRetriever } from './TokenValueRetriever';
 
 describe('TokenValueRetriever', () => {
@@ -8,6 +8,8 @@ describe('TokenValueRetriever', () => {
   beforeEach(() => {
     retriever = new TokenValueRetriever();
     mockImportVariableByKeyAsync.mockReset();
+    mockGetStyleById.mockReset();
+    mockImportStyleByKeyAsync.mockReset();
   });
 
   it('returns already-fetched local Variable objects without calling importVariableByKeyAsync', async () => {
@@ -127,5 +129,84 @@ describe('TokenValueRetriever', () => {
 
     retriever.clearCache();
     expect(await retriever.getVariableReference('color.secondary')).toBe(false);
+  });
+
+  it('populates localVariables via initiate, ignores keyless variables, and handles non-string variable references', async () => {
+    const localVariable = {
+      id: 'VariableID:1:3',
+      key: 'local-key-3',
+      name: 'color/accent',
+    } as unknown as Variable;
+    const keylessVariable = {
+      id: 'VariableID:1:4',
+      name: 'color/nokey',
+    } as unknown as Variable;
+
+    retriever.initiate({
+      tokens: [
+        {
+          name: 'color.accent',
+          type: TokenTypes.COLOR,
+          value: '#abcdef',
+          rawValue: '#abcdef',
+        },
+        {
+          name: 'color.invalidRef',
+          type: TokenTypes.COLOR,
+          value: '#abcdef',
+          rawValue: '#abcdef',
+        },
+      ],
+      localVariables: [localVariable, keylessVariable],
+      variableReferences: new Map<string, any>([
+        ['color.accent', 'local-key-3'],
+        ['color.invalidRef', 12345],
+      ]),
+      styleReferences: new Map([['theme.accent', 'S:style1,1:1']]),
+      stylePathPrefix: 'theme',
+      ignoreFirstPartForStyles: true,
+      createStylesWithVariableReferences: true,
+    });
+
+    expect(await retriever.getVariableReference('color.accent')).toBe(localVariable);
+    expect(await retriever.getVariableReference('color.invalidRef')).toBeNull();
+    expect(retriever.get('color.accent')?.styleId).toBe('S:style1,1:1');
+
+    retriever.clearCache();
+    expect(retriever.getTokens().size).toBe(0);
+    expect(retriever.createStylesWithVariableReferences).toBeUndefined();
+  });
+
+  it('caches local and remote style resolutions and handles invalid or null remote styles', async () => {
+    mockGetStyleById.mockReturnValueOnce({ id: 'S:local,1:1' });
+
+    expect(await retriever.resolveStyleId('S:local,1:1')).toBe('S:local,1:1');
+    expect(await retriever.resolveStyleId('S:local,1:1')).toBe('S:local,1:1');
+    expect(mockGetStyleById).toHaveBeenCalledTimes(1);
+
+    // Invalid style ID format without S:<key>,
+    mockGetStyleById.mockReturnValueOnce(null);
+    expect(await retriever.resolveStyleId('invalid-style-id')).toBeNull();
+
+    // Remote style resolves to null/undefined
+    mockGetStyleById.mockReturnValueOnce(null);
+    mockImportStyleByKeyAsync.mockResolvedValueOnce(undefined);
+    expect(await retriever.resolveStyleId('S:emptyRemote,1:2')).toBeNull();
+    // Second call hits cached null local lookup and reuses cached import promise
+    expect(await retriever.resolveStyleId('S:emptyRemote,1:2')).toBeNull();
+    expect(mockImportStyleByKeyAsync).toHaveBeenCalledTimes(1);
+
+    // Remote style import rejects
+    mockGetStyleById.mockReturnValueOnce(null);
+    mockImportStyleByKeyAsync.mockRejectedValueOnce(new Error('network error'));
+    expect(await retriever.resolveStyleId('S:failingRemote,1:3')).toBeNull();
+
+    // Remote style succeeds and clearStyleImportCache resets caches
+    mockGetStyleById.mockReturnValueOnce(null);
+    mockImportStyleByKeyAsync.mockResolvedValueOnce({ id: 'S:okRemote,1:4' });
+    expect(await retriever.resolveStyleId('S:okRemote,1:4')).toBe('S:okRemote,1:4');
+    retriever.clearStyleImportCache();
+    mockGetStyleById.mockReturnValueOnce({ id: 'S:okRemote,1:4' });
+    expect(await retriever.resolveStyleId('S:okRemote,1:4')).toBe('S:okRemote,1:4');
   });
 });

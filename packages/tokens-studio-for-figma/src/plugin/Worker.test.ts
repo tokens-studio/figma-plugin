@@ -106,4 +106,79 @@ describe('Worker', () => {
 
     worker.stop();
   });
+
+  it('supports setBatchSize, yields across time-budgeted ticks, and compacts large queues', async () => {
+    // 1. Time-budget yield across multiple ticks with tiny budget
+    const yieldingWorker = new Worker(2, 0);
+    yieldingWorker.setBatchSize(3);
+    yieldingWorker.start();
+    const yieldedResults = await Promise.all(
+      Array.from({ length: 10 }, (_, i) => yieldingWorker.schedule(async () => i)),
+    );
+    expect(yieldedResults).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    yieldingWorker.stop();
+
+    // 2. Queue compaction when queueHead crosses 1024 while items remain
+    const compactingWorker = new Worker(50, 1000);
+    compactingWorker.start();
+    const total = 2100;
+    const promises = Array.from({ length: total }, (_, i) => compactingWorker.schedule(async () => i));
+    const results = await Promise.all(promises);
+
+    expect(results).toHaveLength(total);
+    expect(results[0]).toBe(0);
+    expect(results[total - 1]).toBe(total - 1);
+
+    compactingWorker.stop();
+  });
+
+  it('handles synchronous throws in scheduled tasks', async () => {
+    const worker = new Worker(5, 14);
+    worker.start();
+
+    const syncErrPromise = worker.schedule((() => {
+      throw new Error('sync boom');
+    }) as any);
+
+    await expect(syncErrPromise).rejects.toThrow('sync boom');
+    worker.stop();
+  });
+
+  it('cancels pending timers cleanly on cancel, stop, and flush', async () => {
+    const worker = new Worker(5, 14);
+    worker.start();
+
+    // Pending timeout cleared by stop()
+    const pStop = worker.schedule(async () => 'after-restart');
+    worker.stop();
+    worker.start();
+    await expect(pStop).resolves.toBe('after-restart');
+
+    // Pending timeout cleared by cancel()
+    const pCancel = worker.schedule(async () => 'never');
+    worker.cancel();
+    await expect(pCancel).rejects.toBeInstanceOf(CanceledError);
+
+    // Pending timeout cleared by flush() while also handling overlapping tick
+    let releaseFirst!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    const p1 = worker.schedule(async () => {
+      await gate;
+      return 'first';
+    });
+    const p2 = worker.schedule(async () => 'second');
+
+    const flushPromise = worker.flush();
+    // Re-entrant flush while activeTickPromise is in flight
+    const secondFlushPromise = worker.flush();
+    releaseFirst();
+
+    await Promise.all([flushPromise, secondFlushPromise]);
+    await expect(p1).resolves.toBe('first');
+    await expect(p2).resolves.toBe('second');
+
+    worker.stop();
+  });
 });
