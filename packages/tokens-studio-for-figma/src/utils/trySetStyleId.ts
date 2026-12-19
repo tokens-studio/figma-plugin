@@ -3,24 +3,17 @@ import { defaultTokenValueRetriever } from '@/plugin/TokenValueRetriever';
 
 type StyleType = 'fill' | 'text' | 'stroke' | 'effect';
 
+export function clearStyleImportCache() {
+  defaultTokenValueRetriever.clearStyleImportCache();
+}
+
 export async function trySetStyleId(node: BaseNode, type: StyleType, styleId: string) {
   const { applyVariablesStylesOrRawValue } = defaultTokenValueRetriever;
   if (applyVariablesStylesOrRawValue !== ApplyVariablesStylesOrRawValues.VARIABLES_STYLES) return false;
   try {
     // @README we need to try and import the style just in case it's a library provided one
     const styleKeyMatch = styleId.match(/^S:([a-zA-Z0-9_-]+),/);
-    const actualStyleId = await new Promise<string>((resolve, reject) => {
-      const localStyle = figma.getStyleById(styleId);
-      if (localStyle) {
-        resolve(localStyle.id);
-      } else if (styleKeyMatch) {
-        figma.importStyleByKeyAsync(styleKeyMatch[1])
-          .then((remoteStyle) => resolve(remoteStyle.id))
-          .catch(() => {
-            reject(styleId);
-          });
-      }
-    });
+    const actualStyleId = await defaultTokenValueRetriever.resolveStyleId(styleId);
     if (!actualStyleId) return false;
     if (type === 'fill' && 'fillStyleId' in node) {
       node.fillStyleId = actualStyleId;
