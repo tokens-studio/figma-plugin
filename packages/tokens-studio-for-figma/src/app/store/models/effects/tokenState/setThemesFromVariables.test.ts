@@ -43,7 +43,7 @@ describe('setThemesFromVariables', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    dispatch = { tokenState: { updateDocument: jest.fn() } };
+    dispatch = { tokenState: { updateDocument: jest.fn(), keepStudioThemeIdentity: jest.fn() } };
     mockPush.mockResolvedValue({ ok: true });
   });
 
@@ -81,7 +81,7 @@ describe('setThemesFromVariables', () => {
   it.each([
     ['the provider is not Tokens Studio', { provider: StorageProviderType.GITHUB }],
     ['there is no change set', { changeSetId: '' }],
-    ['tokens are being imported too, which pushes the themes instead', { newTokens: [{ parent: 'global' }] }],
+    ['tokens are being imported too, which pushes the themes instead', { newTokens: [{ name: 'color.primary', value: '#ff0000', parent: 'global' }] }],
   ])('pushes nothing when %s', async (_label, state) => {
     setState(state as any);
 

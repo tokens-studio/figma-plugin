@@ -5,6 +5,7 @@ import { render, fireEvent, createMockStore } from '../../../tests/config/setupT
 import { Initiator } from './Initiator';
 import { track } from '@/utils/analytics';
 import { Tabs } from '@/constants/Tabs';
+import { StorageProviderType } from '@/constants/StorageProviderType';
 
 jest.mock('@/utils/analytics', () => ({
   track: jest.fn(),
@@ -15,8 +16,8 @@ jest.mock('@sentry/react', () => ({
   captureException: jest.fn(),
 }));
 
-function setup() {
-  const mockStore = createMockStore({});
+function setup(state: Parameters<typeof createMockStore>[0] = {}) {
+  const mockStore = createMockStore(state);
   render(
     <Provider store={mockStore}>
       <Initiator />
@@ -86,6 +87,18 @@ describe('Initiator plugin messages', () => {
     const renamedCollections = [['Old collection', 'New collection']];
     send({ type: 'rename_collections_and_modes', renamedCollections });
     expect(setRenamedCollections).toHaveBeenCalledWith(renamedCollections);
+  });
+
+  it('ignores renamed collections for a Tokens Studio project in Simple view', () => {
+    const { mockStore, send } = setup({
+      uiState: { api: { provider: StorageProviderType.TOKENS_STUDIO_OAUTH, id: 'p1' } } as any,
+      tokenState: { studioSimpleView: { projectId: 'p1', active: true, collections: [] } } as any,
+    });
+
+    // The Night mode also selects its collection's default set, which reads as a rename.
+    send({ type: 'rename_collections_and_modes', renamedCollections: [['Scheme/Default', 'Scheme/Night']] });
+
+    expect(mockStore.getState().tokenState.renamedCollections).toBeNull();
   });
 
   it('applies the hide deprecated tokens setting from the plugin', () => {
