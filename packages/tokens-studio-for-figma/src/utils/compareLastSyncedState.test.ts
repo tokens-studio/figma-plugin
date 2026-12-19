@@ -37,24 +37,83 @@ describe('compareLastSyncedState', () => {
   });
 
   it('ignores studio.tokens.id and $extensions.id when comparing against lastSyncedState', () => {
+    const expectedTokens: Record<string, AnyTokenList> = {
+      cleanBefore: [
+        {
+          name: 'color.before',
+          value: '#111111',
+          type: TokenTypes.COLOR,
+        },
+      ],
+      dirtyFirst: [
+        {
+          name: 'color.keep-before',
+          value: '#222222',
+          type: TokenTypes.COLOR,
+        },
+        {
+          name: 'color.studio-id',
+          value: '#ff0000',
+          type: TokenTypes.COLOR,
+        },
+        {
+          name: 'color.ext-id',
+          value: '#00ff00',
+          type: TokenTypes.COLOR,
+        },
+        {
+          name: 'color.keep-after',
+          value: '#333333',
+          type: TokenTypes.COLOR,
+        },
+      ],
+      dirtySecond: [
+        {
+          name: 'color.empty-ext',
+          value: '#444444',
+          type: TokenTypes.COLOR,
+        },
+      ],
+      cleanAfter: [
+        {
+          name: 'color.after',
+          value: '#555555',
+          type: TokenTypes.COLOR,
+        },
+      ],
+    };
     const lastSyncedState = JSON.stringify(
-      compact([baseTokens, baseThemes, TokenFormatOptions.Legacy]),
+      compact([expectedTokens, baseThemes, TokenFormatOptions.Legacy]),
       null,
       2,
     );
     const tokensWithIds: Record<string, AnyTokenList> = {
-      global: [
+      cleanBefore: expectedTokens.cleanBefore,
+      dirtyFirst: [
+        expectedTokens.dirtyFirst[0],
         {
-          name: 'color.primary',
-          value: '#ff0000',
-          type: TokenTypes.COLOR,
+          ...expectedTokens.dirtyFirst[1],
           $extensions: {
             'studio.tokens': {
               id: 'generated-token-id',
             },
           },
         },
+        {
+          ...expectedTokens.dirtyFirst[2],
+          $extensions: {
+            id: 'top-level-extension-id',
+          } as AnyTokenList[number]['$extensions'],
+        },
+        expectedTokens.dirtyFirst[3],
       ],
+      dirtySecond: [
+        {
+          ...expectedTokens.dirtySecond[0],
+          $extensions: {},
+        },
+      ],
+      cleanAfter: expectedTokens.cleanAfter,
     };
 
     expect(compareLastSyncedState(tokensWithIds, baseThemes, lastSyncedState, TokenFormatOptions.Legacy)).toBe(true);
