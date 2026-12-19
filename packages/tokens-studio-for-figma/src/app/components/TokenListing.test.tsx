@@ -94,4 +94,25 @@ describe('TokenListing', () => {
       status: EditTokenFormStatus.CREATE,
     });
   });
+
+  it('unmounts token group content when collapsed while preserving the hidden content container', async () => {
+    store.dispatch.tokenState.setCollapsedTokenTypeObj({ sizing: false });
+    const { getByTestId, queryByText } = render(
+      <TokenListing
+        tokenKey={key}
+        label={key}
+        schema={schema as TokenTypeSchema}
+        values={values as DeepKeyTokenMap}
+      />,
+    );
+
+    expect(queryByText('small')).toBeInTheDocument();
+
+    await fireEvent.click(getByTestId('tokenlisting-sizing-collapse-button'));
+    expect(getByTestId('tokenlisting-sizing-content')).toBeInTheDocument();
+    expect(queryByText('small')).not.toBeInTheDocument();
+
+    await fireEvent.click(getByTestId('tokenlisting-sizing-collapse-button'));
+    expect(queryByText('small')).toBeInTheDocument();
+  });
 });

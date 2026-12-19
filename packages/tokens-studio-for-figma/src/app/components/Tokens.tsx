@@ -19,7 +19,7 @@ import Box from './Box';
 import IconListing from '@/icons/listing.svg';
 import useTokens from '../store/useTokens';
 import AttentionIcon from '@/icons/attention.svg';
-import { TokensContext } from '@/context';
+import { TokensContext, createResolvedTokensMap } from '@/context';
 import {
   activeTokenSetSelector, aliasBaseFontSizeSelector, manageThemesModalOpenSelector, scrollPositionSetSelector, showEditFormSelector, tokenFilterSelector, tokensSelector, tokenTypeSelector, usedTokenSetSelector, hideDeprecatedTokensSelector,
 } from '@/selectors';
@@ -183,9 +183,15 @@ function Tokens({ isActive }: { isActive: boolean }) {
     dispatch.uiState.toggleHideDeprecatedTokens(null);
   }, [dispatch]);
 
+  const resolvedTokensMap = React.useMemo(
+    () => createResolvedTokensMap(resolvedTokens),
+    [resolvedTokens],
+  );
+
   const tokensContextValue = React.useMemo(() => ({
     resolvedTokens,
-  }), [resolvedTokens]);
+    resolvedTokensMap,
+  }), [resolvedTokens, resolvedTokensMap]);
 
   React.useEffect(() => {
     // @README these dependencies aren't exhaustive

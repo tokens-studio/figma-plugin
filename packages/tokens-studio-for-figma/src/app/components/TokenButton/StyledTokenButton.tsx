@@ -32,7 +32,7 @@ export const StyledTokenButton = styled('button', {
           content: '',
           borderRadius: '$full',
           background: 'var(--backgroundColor)',
-          borderColor: 'var(--borderColor)',
+          borderColor: '$borderMuted',
         },
       },
       [TokenTypes.GRADIENT]: {
@@ -44,7 +44,7 @@ export const StyledTokenButton = styled('button', {
           content: '',
           borderRadius: '$full',
           background: 'var(--backgroundColor)',
-          borderColor: 'var(--borderColor)',
+          borderColor: '$borderMuted',
         },
       },
     },

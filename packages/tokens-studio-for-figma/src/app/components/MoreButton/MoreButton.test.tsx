@@ -10,6 +10,8 @@ import { SingleToken } from '@/types/tokens';
 import { EditTokenFormStatus } from '@/constants/EditTokenFormStatus';
 import { UpdateMode } from '@/constants/UpdateMode';
 import useManageTokens from '../../store/useManageTokens';
+import { TokensContext, createResolvedTokensMap } from '@/context';
+import { ResolveTokenValuesResult } from '@/utils/tokenHelpers';
 
 const mockShowForm = jest.fn();
 const mockDeleteToken = jest.fn();
@@ -517,5 +519,38 @@ describe('MoreButton', () => {
     } finally {
       platform.mockRestore();
     }
+  });
+
+  it('uses resolvedTokensMap from TokensContext to detect multi-value spacing aliases', async () => {
+    const aliasedMultiSpacing: SingleToken = {
+      value: '{spacing.multi}',
+      name: 'aliased-two-value',
+      type: TokenTypes.SPACING,
+    };
+    const resolvedTokens: ResolveTokenValuesResult[] = [
+      {
+        name: 'aliased-two-value',
+        value: '16 20',
+        rawValue: '{spacing.multi}',
+        type: TokenTypes.SPACING,
+      } as ResolveTokenValuesResult,
+    ];
+    const mockStore = createMockStore({});
+    mockSetNodeData.mockClear();
+
+    const result = render(
+      <Provider store={mockStore}>
+        <TokensContext.Provider value={{ resolvedTokens, resolvedTokensMap: createResolvedTokensMap(resolvedTokens) }}>
+          <MoreButton
+            type={TokenTypes.SPACING}
+            showForm={mockShowForm}
+            token={aliasedMultiSpacing}
+          />
+        </TokensContext.Provider>
+      </Provider>,
+    );
+    await fireEvent.contextMenu(result.getByText(aliasedMultiSpacing.name));
+    await fireEvent.click(result.getByText('Gap'));
+    expect(mockSetNodeData).toHaveBeenCalledTimes(0);
   });
 });
