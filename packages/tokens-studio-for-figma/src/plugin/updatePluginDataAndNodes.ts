@@ -33,7 +33,8 @@ export async function updatePluginDataAndNodes({
   const promises: Set<Promise<void>> = new Set();
 
   nodes.forEach((node) => {
-    promises.add(defaultWorker.schedule(async () => {
+    promises.add(defaultWorker.scheduleUntilReleased(async (release) => {
+      let applying: Promise<void> | undefined;
       try {
         await Promise.all(Object.entries(tokenValues).map(async ([key, value]) => {
           const jsonValue = JSON.stringify(value);
@@ -52,7 +53,7 @@ export async function updatePluginDataAndNodes({
         const rawTokenMap = destructureTokenForAlias(tokensMap, tokenValues);
         const mappedValues = mapValuesToTokens(tokensMap, tokenValues);
 
-        setValuesOnNode(
+        applying = setValuesOnNode(
           {
             node,
             values: mappedValues,
@@ -65,7 +66,10 @@ export async function updatePluginDataAndNodes({
       } finally {
         tracker.next();
         tracker.reportIfNecessary();
+        // Figma may never answer an import, which must not keep the update from completing
+        release();
       }
+      await applying;
     }));
   });
   await Promise.all(promises);

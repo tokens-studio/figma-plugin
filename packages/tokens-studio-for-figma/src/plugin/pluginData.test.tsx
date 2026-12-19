@@ -1,5 +1,5 @@
 import { NodeManagerNode } from './NodeManager';
-import { transformPluginDataToSelectionValues } from './pluginData';
+import { sendPluginValues, transformPluginDataToSelectionValues } from './pluginData';
 
 describe('pluginData', () => {
   it('transformPluginDataToSelectionValues', () => {
@@ -149,5 +149,51 @@ describe('pluginData', () => {
       ['variable', 'width', ['1:3']],
       ['variable', 'width', ['1:4']],
     ]);
+  });
+
+  it('reads each node, style and variable once', async () => {
+    const getVariableById = jest.fn((id) => ({ id, name: 'color/red' }));
+    const getStyleById = jest.fn((id) => ({
+      id, name: 'brand / red', paints: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0 }, opacity: 1 }],
+    }));
+    Object.assign(figma.variables, { getVariableById });
+    Object.assign(figma, { getStyleById });
+    const readBoundVariables = jest.fn(() => ({ width: { id: 'VariableID:1:1' } }));
+    const createNode = (id: string, fillStyleId: string, backup?: string) => ({
+      id,
+      node: {
+        id,
+        name: id,
+        type: 'FRAME',
+        width: 8,
+        fills: [],
+        strokes: [],
+        fillStyleId,
+        strokeStyleId: '',
+        getSharedPluginDataKeys: () => (backup ? ['strokeStyleId_original'] : []),
+        getSharedPluginData: () => backup ?? '',
+        get boundVariables() { return readBoundVariables(); },
+      } as unknown as BaseNode,
+      tokens: {},
+    } as NodeManagerNode);
+
+    const { selectionValues, mainNodeSelectionValues } = await sendPluginValues({
+      nodes: [createNode('1:1', 'S:1'), createNode('1:2', 'S:1'), createNode('1:3', '', '"S:1"')],
+      shouldSendSelectionValues: true,
+    });
+
+    expect(selectionValues?.map(({ type, value, nodes }) => [type, value, nodes[0].id])).toEqual([
+      ['width', 'color.red', '1:1'],
+      ['fill', 'brand.red', '1:1'],
+      ['width', 'color.red', '1:2'],
+      ['fill', 'brand.red', '1:2'],
+      ['width', 'color.red', '1:3'],
+      ['borderColor', 'brand.red', '1:3'],
+    ]);
+    expect(mainNodeSelectionValues).toHaveLength(9);
+    expect(readBoundVariables).toHaveBeenCalledTimes(3);
+    expect(getVariableById).toHaveBeenCalledTimes(1);
+    // Once as a fill and once as a stroke, never for an empty style id
+    expect(getStyleById.mock.calls).toEqual([['S:1'], ['S:1']]);
   });
 });

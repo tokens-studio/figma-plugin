@@ -6,12 +6,37 @@ import { NodeManagerNode } from './NodeManager';
 import { tokensSharedDataHandler } from './SharedDataHandler';
 import { SelectionGroup, SelectionValue } from '@/types';
 import { TokenTypes } from '@/constants/TokenTypes';
-import getAppliedStylesFromNode from './getAppliedStylesFromNode';
-import getAppliedVariablesFromNode from './getAppliedVariablesFromNode';
+import getAppliedStylesFromNode, { SelectionStyle, SelectionStyleCache } from './getAppliedStylesFromNode';
+import getAppliedVariablesFromNode, { SelectionVariable, VariableNameCache } from './getAppliedVariablesFromNode';
 
 // @TODO FIX TYPINGS! Missing or bad typings are very difficult for other developers to work in
 
-export function transformPluginDataToSelectionValues(pluginData: NodeManagerNode[]): SelectionGroup[] {
+type AppliedValues = { styles: SelectionStyle[], variables: SelectionVariable[] };
+
+// Reads the styles and variables of each node once and looks up each style and variable once. Only use a reader
+// within one synchronous run, as it doesn't notice changes to the document.
+function createAppliedValuesReader() {
+  const appliedValues = new Map<NodeManagerNode, AppliedValues>();
+  const styleCache: SelectionStyleCache = new Map();
+  const variableCache: VariableNameCache = new Map();
+
+  return (entry: NodeManagerNode): AppliedValues => {
+    let values = appliedValues.get(entry);
+    if (!values) {
+      values = {
+        styles: getAppliedStylesFromNode(entry.node, styleCache),
+        variables: getAppliedVariablesFromNode(entry.node, variableCache),
+      };
+      appliedValues.set(entry, values);
+    }
+    return values;
+  };
+}
+
+export function transformPluginDataToSelectionValues(
+  pluginData: NodeManagerNode[],
+  readAppliedValues = createAppliedValuesReader(),
+): SelectionGroup[] {
   // First group per type and value, so that finding it doesn't require going through all groups
   const groupsByType = new Map<string, Map<SelectionGroup['value'], SelectionGroup>>();
 
@@ -43,8 +68,9 @@ export function transformPluginDataToSelectionValues(pluginData: NodeManagerNode
       }
     });
 
+    const { styles: localStyles, variables: localVariables } = readAppliedValues(curr);
+
     // Second we add variables
-    const localVariables = getAppliedVariablesFromNode(curr.node);
     localVariables.forEach((variable) => {
       // Check if the token has been applied. If the token has been applied then we don't add variable.
       if (!appliedTypes.has(variable.type)) {
@@ -61,7 +87,6 @@ export function transformPluginDataToSelectionValues(pluginData: NodeManagerNode
     });
 
     // Third we add styles
-    const localStyles = getAppliedStylesFromNode(curr.node);
     localStyles.forEach((style) => {
       // Check if the token or variable has been applied. If the token has been applied then we don't add style.
       if (!appliedTypes.has(style.type)) {
@@ -82,10 +107,14 @@ export function transformPluginDataToSelectionValues(pluginData: NodeManagerNode
   return selectionValues;
 }
 
-export function transformPluginDataToMainNodeSelectionValues(pluginData: NodeManagerNode[]): SelectionValue[] {
+export function transformPluginDataToMainNodeSelectionValues(
+  pluginData: NodeManagerNode[],
+  readAppliedValues = createAppliedValuesReader(),
+): SelectionValue[] {
   const mainNodeSelectionValues = pluginData.reduce<SelectionValue[]>((acc, curr) => {
+    const { styles: localStyles, variables: localVariables } = readAppliedValues(curr);
+
     // Fist we add styles. And then variables. This way, styles will be override by the variables
-    const localStyles = getAppliedStylesFromNode(curr.node);
     localStyles.forEach((style) => {
       acc.push({
         [style.type]: style.name,
@@ -93,7 +122,6 @@ export function transformPluginDataToMainNodeSelectionValues(pluginData: NodeMan
     });
 
     // Second we add variables. And then tokens. This way, variables will be override by the tokens
-    const localVariables = getAppliedVariablesFromNode(curr.node);
     localVariables.forEach((style) => {
       acc.push({
         [style.type]: style.name,
@@ -112,14 +140,15 @@ export type SelectionContent = {
 };
 
 export async function sendPluginValues({ nodes, shouldSendSelectionValues }: { nodes: readonly NodeManagerNode[], shouldSendSelectionValues: boolean }): Promise<SelectionContent> {
-  // Big O(n ^ 2 * m) (n = amount of nodes, m = amount of applied tokens in the node)
+  // Big O(n * m) (n = amount of nodes, m = amount of applied tokens in the node)
   let mainNodeSelectionValues: SelectionValue[] = [];
   let selectionValues;
   // TODO: Handle all selected nodes share the same properties
   // TODO: Handle many selected and mixed (for Tokens tab)
   if (Array.isArray(nodes) && nodes?.length > 0) {
-    if (shouldSendSelectionValues) selectionValues = transformPluginDataToSelectionValues(nodes);
-    mainNodeSelectionValues = transformPluginDataToMainNodeSelectionValues(nodes);
+    const readAppliedValues = createAppliedValuesReader();
+    if (shouldSendSelectionValues) selectionValues = transformPluginDataToSelectionValues(nodes, readAppliedValues);
+    mainNodeSelectionValues = transformPluginDataToMainNodeSelectionValues(nodes, readAppliedValues);
   }
   const selectedNodes = figma.currentPage.selection.length;
   notifySelection({ selectionValues: selectionValues ?? [], mainNodeSelectionValues, selectedNodes });
