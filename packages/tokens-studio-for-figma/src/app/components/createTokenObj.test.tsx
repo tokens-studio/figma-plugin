@@ -255,4 +255,49 @@ describe('createTokenObj', () => {
     const result = INPUT_TOKENS.map((token) => appendTypeToToken(token));
     expect(result).toEqual(RESULT_TOKENS);
   });
+
+  it('preserves original token object references for React.memo stability', () => {
+    const result = createTokensObject(baseTokens.input);
+    const gray500 = (result.color?.values as any).global.colors.gray['500'];
+    expect(gray500).toBe(baseTokens.input[0]);
+  });
+
+  it('preserves immutability on prefix-colliding token paths without mutating inputs', () => {
+    const parentToken = Object.freeze({
+      name: 'color.brand',
+      value: '#ff0000',
+      type: TokenTypes.COLOR,
+    });
+    const childToken = Object.freeze({
+      name: 'color.brand.hover',
+      value: '#cc0000',
+      type: TokenTypes.COLOR,
+    });
+
+    const forward = createTokensObject([parentToken, childToken]);
+    expect((forward.color?.values as any).color.brand.value).toBe('#ff0000');
+    expect((forward.color?.values as any).color.brand.hover).toBe(childToken);
+    expect('hover' in parentToken).toBe(false);
+
+    const reverse = createTokensObject([childToken, parentToken]);
+    expect((reverse.color?.values as any).color.brand.value).toBe('#ff0000');
+    expect((reverse.color?.values as any).color.brand.hover).toBe(childToken);
+  });
+
+  it('filters tokens by substring, regex, and invalid regex safely', () => {
+    const bySubstring = createTokensObject(baseTokens.input, 'gray');
+    expect(Object.keys(bySubstring)).toEqual(['color']);
+    expect(Object.keys((bySubstring.color?.values as any).global.colors.gray)).toEqual(['50', '400', '500']);
+
+    const byRegex = createTokensObject(baseTokens.input, 'gray\\.(4|5)00');
+    expect(Object.keys((byRegex.color?.values as any).global.colors.gray)).toEqual(['400', '500']);
+
+    const withBracket = [
+      { name: 'color.[special]', value: '#fff', type: TokenTypes.COLOR },
+      { name: 'color.normal', value: '#000', type: TokenTypes.COLOR },
+    ];
+    const byInvalidRegex = createTokensObject(withBracket, '[');
+    expect((byInvalidRegex.color?.values as any).color['[special]']).toBe(withBracket[0]);
+    expect((byInvalidRegex.color?.values as any).color.normal).toBeUndefined();
+  });
 });

@@ -1,11 +1,12 @@
 import React, { useContext, useMemo } from 'react';
 import { useSelector } from 'react-redux';
-import { TokensContext } from '@/context';
+import { TokensContext, getResolvedToken } from '@/context';
 import { TokenTypes } from '@/constants/TokenTypes';
 import { SingleToken } from '@/types/tokens';
 import { TokenTooltip } from '../TokenTooltip';
 import BrokenReferenceIndicator from '../BrokenReferenceIndicator';
 import { displayTypeSelector } from '@/selectors';
+import { RootState } from '@/app/store';
 import { StyledTokenButton, StyledTokenButtonText } from './StyledTokenButton';
 import { gradientTokenToCss, isGradientTokenValue } from '@/utils/color';
 import { TokenGradientValue } from '@/types/values';
@@ -22,12 +23,14 @@ export default function TokenButtonContent({
   token, active, type, onClick,
 }: Props) {
   const tokensContext = useContext(TokensContext);
-  const displayType = useSelector(displayTypeSelector);
+  const displayType = useSelector((state: RootState) => (
+    type === TokenTypes.COLOR || type === TokenTypes.GRADIENT ? displayTypeSelector(state) : 'GRID'
+  ));
 
   // Avoid useTokens() here: it subscribes to many store slices, and this renders once per token
   const displayValue = useMemo(() => (
-    tokensContext.resolvedTokens.find((t) => t.name === token.name)?.value
-  ), [token, tokensContext.resolvedTokens]);
+    getResolvedToken(tokensContext, token.name)?.value
+  ), [token.name, tokensContext]);
 
   const showValue = React.useMemo(() => {
     let show = true;
@@ -51,13 +54,14 @@ export default function TokenButtonContent({
     onClick(event);
   }, [onClick]);
 
-  const cssOverrides = React.useMemo(() => {
+  // Use inline style instead of Stitches css={} for dynamic per-token values so Stitches does not
+  // hash and inject a unique CSSOM rule per token color/gradient/radius into <style>.
+  const styleOverrides = React.useMemo<React.CSSProperties | undefined>(() => {
     switch (type) {
       case TokenTypes.COLOR: {
         return {
           '--backgroundColor': String(displayValue),
-          '--borderColor': '$colors$borderMuted',
-        };
+        } as React.CSSProperties;
       }
       case TokenTypes.GRADIENT: {
         let gradVal: TokenGradientValue | null = null;
@@ -70,9 +74,10 @@ export default function TokenButtonContent({
         if (gradVal) {
           // Resolve any stop colors that are token references (e.g. {color.brand}) so
           // the swatch renders correctly when displayValue was corrupted by server merge.
+          const tokenLookup = tokensContext.resolvedTokensMap ?? (tokensContext.resolvedTokens as SingleToken[]);
           const resolvedStops = gradVal.stops.map((stop) => {
             if (typeof stop.color === 'string' && stop.color.startsWith('{')) {
-              const resolved = getAliasValue(stop.color, tokensContext.resolvedTokens as SingleToken[]);
+              const resolved = getAliasValue(stop.color, tokenLookup);
               return { ...stop, color: typeof resolved === 'string' ? resolved : stop.color };
             }
             return stop;
@@ -83,8 +88,7 @@ export default function TokenButtonContent({
         }
         return {
           '--backgroundColor': bg,
-          '--borderColor': '$colors$borderMuted',
-        };
+        } as React.CSSProperties;
       }
       case TokenTypes.BORDER_RADIUS: {
         return {
@@ -92,14 +96,22 @@ export default function TokenButtonContent({
         };
       }
       default: {
-        return {};
+        return undefined;
       }
     }
-  }, [type, displayValue, token.value, tokensContext.resolvedTokens]);
+  }, [type, displayValue, token.value, tokensContext]);
 
   return (
     <TokenTooltip token={token}>
-      <StyledTokenButton tokenType={type as TokenTypes.COLOR} displayType={type === TokenTypes.COLOR || type === TokenTypes.GRADIENT ? displayType : 'GRID'} active={active} deprecated={!!token.$deprecated} type="button" onClick={handleButtonClick} css={cssOverrides}>
+      <StyledTokenButton
+        tokenType={type as TokenTypes.COLOR}
+        displayType={displayType}
+        active={active}
+        deprecated={!!token.$deprecated}
+        type="button"
+        onClick={handleButtonClick}
+        style={styleOverrides}
+      >
         <BrokenReferenceIndicator token={token} />
         <StyledTokenButtonText>{showValue && <span>{visibleName}</span>}</StyledTokenButtonText>
       </StyledTokenButton>

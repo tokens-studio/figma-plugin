@@ -9,6 +9,7 @@ import { isSingleToken } from '@/utils/is';
 import { collapsedTokensSelector } from '@/selectors/collapsedTokensSelector';
 import { ShowFormOptions, ShowNewFormOptions } from '@/types';
 import { TokenTypes } from '@/constants/TokenTypes';
+import { RootState } from '@/app/store';
 
 type Props = {
   schema: TokenTypeSchema;
@@ -22,50 +23,59 @@ type Props = {
 const TokenGroup: React.FC<React.PropsWithChildren<React.PropsWithChildren<Props>>> = ({
   tokenValues, showNewForm, showForm, schema, path = null, tokenKey,
 }) => {
-  const collapsed = useSelector(collapsedTokensSelector);
-  const displayType = useSelector(displayTypeSelector);
+  const parentPath = path || '';
+  const isGroupCollapsed = useSelector((state: RootState) => {
+    if (!parentPath) return false;
+    const collapsed = collapsedTokensSelector(state);
+    return collapsed.some(
+      (parentKey) => (parentPath.startsWith(parentKey) && parentPath.charAt(parentKey.length) === '.')
+        || parentPath === parentKey,
+    );
+  });
+  const displayType = useSelector((state: RootState) => (
+    schema.type === TokenTypes.COLOR ? displayTypeSelector(state) : 'GRID'
+  ));
   const hideDeprecatedTokens = useSelector(hideDeprecatedTokensSelector);
 
-  const tokenValuesEntries = React.useMemo(() => (
-    Object.entries(tokenValues).map(([name, value]) => {
+  const tokenValuesEntries = React.useMemo(() => {
+    if (isGroupCollapsed) return [];
+    return Object.entries(tokenValues).map(([name, value]) => {
       const stringPath = [path, name].filter((n) => n).join('.');
       const isTokenGroup = !isSingleToken(value);
-      const parent = path || '';
 
       return {
         stringPath,
         name,
         value,
         isTokenGroup,
-        parent,
+        parent: parentPath,
       };
-    })
-  ), [tokenValues, path]);
+    });
+  }, [tokenValues, path, parentPath, isGroupCollapsed]);
 
-  const mappedItems = useMemo(() => (
-    tokenValuesEntries.filter((item) => {
-      // remove items which are in a collapsed parent
-      const isCollapsed = collapsed.some((parentKey) => (item.parent?.startsWith(parentKey) && item.parent?.charAt(parentKey.length) === '.')
-      || item.parent === parentKey);
+  const mappedItems = useMemo(() => {
+    if (isGroupCollapsed) return [];
+    return tokenValuesEntries
+      .filter((item) => {
+        // remove deprecated tokens if hideDeprecatedTokens is enabled
+        const isDeprecated = hideDeprecatedTokens && isSingleToken(item.value) && item.value.$deprecated;
 
-      // remove deprecated tokens if hideDeprecatedTokens is enabled
-      const isDeprecated = hideDeprecatedTokens && isSingleToken(item.value) && item.value.$deprecated;
-
-      return !isCollapsed && !isDeprecated;
-    }).map((item) => ({
-      item,
-    }))
-  ), [tokenValuesEntries, collapsed, hideDeprecatedTokens]);
+        return !isDeprecated;
+      })
+      .map((item) => ({
+        item,
+      }));
+  }, [tokenValuesEntries, isGroupCollapsed, hideDeprecatedTokens]);
 
   const [draggedToken, setDraggedToken] = useState<SingleToken | null>(null);
   const [dragOverToken, setDragOverToken] = useState<SingleToken | null>(null);
 
-  if (mappedItems.length === 0) {
+  if (isGroupCollapsed || mappedItems.length === 0) {
     return null;
   }
   return (
     (
-      <StyledTokenGroup displayType={schema.type === TokenTypes.COLOR ? displayType : 'GRID'}>
+      <StyledTokenGroup displayType={displayType}>
         {mappedItems.map(({ item }) => (
           <React.Fragment key={item.stringPath}>
             {typeof item.value === 'object' && !isSingleToken(item.value) ? (
