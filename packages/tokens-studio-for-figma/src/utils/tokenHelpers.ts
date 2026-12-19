@@ -54,29 +54,27 @@ export function mergeTokenGroups(
     && existingToken.internal__Parent
     && !overallSets.includes(existingToken.internal__Parent);
 
-  return tokenSetsOrder.reduce((mergedTokens, setName) => {
+  // Map keeps the first insertion order when a later set overrides a token.
+  const mergedTokens = new Map<string, SingleToken>();
+  for (const setName of tokenSetsOrder) {
     const setTokens = tokens[setName] || [];
     setTokens.forEach((token) => {
-      const existingIndex = mergedTokens.findIndex((t) => t.name === token.name);
-      const existingToken = mergedTokens[existingIndex];
+      const existingToken = mergedTokens.get(token.name);
       const newToken = {
         ...appendTypeToToken(token),
         internal__Parent: setName,
       } as SingleToken;
 
-      if (existingIndex === -1) {
-        // If the token does not exist yet, add it.
-        mergedTokens.push(newToken);
-      } else if (
-        shouldMerge(setName, existingToken)
-        && existingIndex > -1
+      if (
+        existingToken
+        && shouldMerge(setName, existingToken)
         && typeof existingToken.value === 'object'
         && typeof newToken.value === 'object'
         && !Array.isArray(existingToken.value)
         && !Array.isArray(newToken.value)
       ) {
         // If the token should be merged, and is an object - and not an array, merge them (e.g. composition, typography)
-        mergedTokens.splice(existingIndex, 1, {
+        mergedTokens.set(token.name, {
           ...newToken,
           value: {
             ...existingToken.value,
@@ -84,12 +82,11 @@ export function mergeTokenGroups(
           },
         } as SingleToken);
       } else {
-        // In all other cases, just replace.
-        mergedTokens[existingIndex] = newToken;
+        mergedTokens.set(token.name, newToken);
       }
     });
-    return mergedTokens;
-  }, [] as SingleToken[]);
+  }
+  return Array.from(mergedTokens.values());
 }
 // Restores the types JSON would have given: plain numbers, booleans and null. Values with units
 // or other text (`1rem`, `100%`, `Inter`) stay strings.
