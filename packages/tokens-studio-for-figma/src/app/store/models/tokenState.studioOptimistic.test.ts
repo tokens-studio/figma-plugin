@@ -4,6 +4,7 @@ import { StorageProviderType } from '@/constants/StorageProviderType';
 import { TokenTypes } from '@/constants/TokenTypes';
 import { notifyToUI } from '@/plugin/notifiers';
 import { fetchProjectDataRest } from '@/utils/tokensStudio/fetchProjectDataRest';
+import { RestTimeoutError } from '@/utils/tokensStudio/RestTimeoutError';
 import { whenStudioWritesIdle } from '../providers/tokens-studio/studioWrites';
 import { reloadStudioProject } from '../providers/tokens-studio/tokensStudioOAuth';
 
@@ -638,6 +639,17 @@ describe('Tokens Studio writes are optimistic', () => {
       expect(requests()).toEqual([]);
       expect(store.getState().tokenState.themes).toEqual([]);
       expect(notifyToUI).toHaveBeenCalledWith('Couldn\'t create theme "Light": themes synced with Tokens Studio need a group.', { error: true });
+    });
+
+    it('keeps a new theme Studio didn\'t answer in time, and pulls the project', async () => {
+      jest.mocked(fetchProjectDataRest).mockClear();
+      jest.mocked(global.fetch).mockImplementationOnce(async () => { throw new RestTimeoutError(); });
+      store.dispatch.tokenState.saveTheme({ name: 'Light', group: 'Mode', selectedTokenSets: { global: 'enabled' } } as any);
+      await whenStudioWritesIdle();
+
+      expect(store.getState().tokenState.themes.map((theme) => theme.name)).toEqual(['Light']);
+      expect(fetchProjectDataRest).toHaveBeenCalledTimes(1);
+      expect(notifyToUI).toHaveBeenCalledWith(`Couldn't create theme "Light": ${new RestTimeoutError().message}`, { error: true });
     });
 
     it('takes a refused theme back out', async () => {

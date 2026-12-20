@@ -71,6 +71,18 @@ describe('pushThemeToTokensStudioOAuth', () => {
     global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ data: [] }) }) as any;
   });
 
+  it('asks the user to sign in when Studio no longer accepts the sign-in', async () => {
+    setStoreState({ Colors: { id: 'group-1' } });
+    mockPush.mockRejectedValueOnce(new RestApiError(401, 'Unauthorized'));
+
+    await pushThemeToTokensStudioOAuth(newThemePayload, rootState, dispatch);
+
+    expect(notifyToUI).toHaveBeenCalledWith(
+      'Couldn\'t create theme "Dark": Sign in to Tokens Studio again to keep syncing this file.',
+      { error: true },
+    );
+  });
+
   it('reports the plan limit and takes the theme back out when the theme group is refused', async () => {
     mockPush.mockRejectedValueOnce(new RestApiError(422, 'Your plan includes 1 theme group. Upgrade to add more.', 'theme_group_limit_reached'));
 
