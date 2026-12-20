@@ -6,7 +6,8 @@ import { createMockStore, render } from '../../../../../tests/config/setupTest';
 import { ManageThemesModal } from '../ManageThemesModal';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 import {
-  addSimpleCollection, addSimpleMode, reorderSimpleModes, renameSimpleCollection,
+  addSimpleCollection, addSimpleMode, deleteSimpleCollection, deleteSimpleMode, reorderSimpleModes, renameSimpleCollection,
+  renameSimpleMode,
 } from '@/app/store/providers/tokens-studio/simpleViewActions';
 import { enqueueStudioWrite, newPlaceholder } from '@/app/store/providers/tokens-studio/studioWrites';
 
@@ -21,9 +22,10 @@ jest.mock('@/app/store/providers/tokens-studio/simpleViewActions', () => ({
   reorderSimpleModes: jest.fn(),
   setSimpleDefaultMode: jest.fn(),
 }));
+const mockConfirm = jest.fn();
 jest.mock('../../../hooks/useConfirm', () => ({
   __esModule: true,
-  default: () => ({ confirm: jest.fn(async () => true) }),
+  default: () => ({ confirm: mockConfirm }),
 }));
 
 const collection = {
@@ -68,6 +70,7 @@ const renderModal = ({ provider = StorageProviderType.TOKENS_STUDIO_OAUTH, activ
 describe('ManageThemesModal for a Tokens Studio project in Simple view', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockConfirm.mockResolvedValue(true);
   });
 
   it('shows collections and modes, with the default mode, and no set picker', () => {
@@ -148,6 +151,88 @@ describe('ManageThemesModal for a Tokens Studio project in Simple view', () => {
     await user.click(result.getByTestId('simple-rename-collection-submit'));
 
     expect(renameSimpleCollection).toHaveBeenCalledWith(collection, 'Appearance');
+  });
+
+  it('sends nothing when a collection is saved under the name it has', async () => {
+    const user = userEvent.setup();
+    const result = renderModal();
+
+    await user.click(result.getByTestId('simple-collection-Color-mode-menu'));
+    await user.click(await result.findByText('simpleView.rename'));
+    await user.click(result.getByTestId('simple-rename-collection-submit'));
+
+    expect(renameSimpleCollection).not.toHaveBeenCalled();
+    expect(result.queryByTestId('simple-rename-collection-form')).not.toBeInTheDocument();
+  });
+
+  it('renames a mode from its menu', async () => {
+    const user = userEvent.setup();
+    const result = renderModal();
+
+    await user.click(result.getByTestId('simple-mode-Dark-menu'));
+    await user.click(await result.findByText('simpleView.rename'));
+    const input = result.getByTestId('simple-rename-mode-input');
+    expect(input).toHaveValue('Dark');
+    await user.clear(input);
+    await user.type(input, 'Night');
+    await user.click(result.getByTestId('simple-rename-mode-submit'));
+
+    expect(renameSimpleMode).toHaveBeenCalledWith(collection.modes[1], 'Night');
+  });
+
+  it.each([true, false])('deletes a mode only once the user confirms (confirmed: %s)', async (confirmed) => {
+    mockConfirm.mockResolvedValue(confirmed);
+    const user = userEvent.setup();
+    const result = renderModal();
+
+    await user.click(result.getByTestId('simple-mode-Dark-menu'));
+    await user.click(await result.findByText('simpleView.deleteMode'));
+
+    expect(mockConfirm).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(deleteSimpleMode).mock.calls).toEqual(confirmed ? [[collection.modes[1]]] : []);
+  });
+
+  it.each([true, false])('deletes a collection only once the user confirms (confirmed: %s)', async (confirmed) => {
+    mockConfirm.mockResolvedValue(confirmed);
+    const user = userEvent.setup();
+    const result = renderModal();
+
+    await user.click(result.getByTestId('simple-collection-Color-mode-menu'));
+    await user.click(await result.findByText('simpleView.deleteCollection'));
+
+    expect(mockConfirm).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(deleteSimpleCollection).mock.calls).toEqual(confirmed ? [[collection]] : []);
+  });
+
+  it('doesn\'t offer to delete the only mode of a collection', async () => {
+    const user = userEvent.setup();
+    const result = renderModal({ collections: [{ ...collection, modes: [collection.modes[0]] }] });
+
+    await user.click(result.getByTestId('simple-mode-Light-menu'));
+
+    expect(await result.findByText('simpleView.lastModeHint')).toHaveAttribute('data-disabled');
+  });
+
+  it('closes an open form on Escape, not the modal', async () => {
+    const user = userEvent.setup();
+    const result = renderModal();
+
+    await user.click(result.getByTestId('button-simple-new-collection'));
+    await user.type(result.getByTestId('simple-new-collection-input'), 'Density{Escape}');
+
+    expect(result.queryByTestId('simple-new-collection-form')).not.toBeInTheDocument();
+    expect(result.getByTestId('simple-view-themes')).toBeInTheDocument();
+    expect(addSimpleCollection).not.toHaveBeenCalled();
+  });
+
+  it('explains collections in a project without any, until one is being added', async () => {
+    const user = userEvent.setup();
+    const result = renderModal({ collections: [] });
+
+    expect(result.getByText('simpleView.emptyTitle')).toBeInTheDocument();
+    await user.click(result.getByTestId('button-simple-new-collection'));
+
+    expect(result.queryByText('simpleView.emptyTitle')).not.toBeInTheDocument();
   });
 });
 

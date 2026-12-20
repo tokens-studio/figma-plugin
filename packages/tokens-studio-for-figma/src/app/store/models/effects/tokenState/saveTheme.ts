@@ -19,7 +19,7 @@ export function saveTheme(dispatch: RematchDispatch<RootModel>) {
     // The reducer gave a new theme a local id and appended it: the last theme with its name and group.
     const isNewTheme = !payload?.id;
     const localThemeId: string | undefined = isNewTheme
-      ? [...(rootState.tokenState.themes ?? [])].reverse()
+      ? [...rootState.tokenState.themes].reverse()
         .find((theme: any) => theme.name === payload?.name && (theme.group ?? '') === (payload?.group ?? ''))?.id
       : undefined;
 

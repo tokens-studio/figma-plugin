@@ -618,6 +618,28 @@ describe('Tokens Studio writes are optimistic', () => {
       expect(sent[1].body.theme_option).toMatchObject({ name: 'Day' });
     });
 
+    it('sends an edit of a theme Studio already has under its own id', async () => {
+      store.dispatch.tokenState.replaceThemes([{
+        id: 'o-light', name: 'Light', group: 'Mode', selectedTokenSets: { global: 'enabled' },
+      }] as any);
+      store.dispatch.tokenState.saveTheme({
+        id: 'o-light', name: 'Day', group: 'Mode', selectedTokenSets: { global: 'enabled' },
+      } as any);
+
+      await waiting(1);
+
+      expect(requests()).toEqual(['PATCH /api/v1/projects/p1/theme_options/o-light']);
+    });
+
+    it('takes a new theme without a group back out without sending it, and says why', async () => {
+      store.dispatch.tokenState.saveTheme({ name: 'Light', selectedTokenSets: { global: 'enabled' } } as any);
+      await whenStudioWritesIdle();
+
+      expect(requests()).toEqual([]);
+      expect(store.getState().tokenState.themes).toEqual([]);
+      expect(notifyToUI).toHaveBeenCalledWith('Couldn\'t create theme "Light": themes synced with Tokens Studio need a group.', { error: true });
+    });
+
     it('takes a refused theme back out', async () => {
       store.dispatch.tokenState.saveTheme({ name: 'Light', group: 'Mode', selectedTokenSets: { global: 'enabled' } } as any);
 
