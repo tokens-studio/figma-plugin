@@ -26,6 +26,7 @@ import { useAuthStore } from '../../useAuthStore';
 import { OAuthService } from '../../../services/OAuthService';
 import { applyTokenSetOrder } from '@/utils/tokenset';
 import { TOKENS_STUDIO_APP_URL } from '@/constants/TokensStudio';
+import { RestTimeoutError } from '@/utils/tokensStudio/RestTimeoutError';
 import { TokenFormat } from '@/plugin/TokenFormatStoreClass';
 import { canSyncWithStudio } from '@/utils/tokensStudio/organizationAccess';
 import { followRenamedSet, followUsedTokenSets, rekeyActiveTheme } from '@/utils/tokensStudio/simpleViewReload';
@@ -264,6 +265,8 @@ async function sendToTokensStudioOAuth({
     const simpleViewRefusal = describeSimpleViewRefusal(error);
     // eslint-disable-next-line @typescript-eslint/no-use-before-define
     if (simpleViewRefusal?.reload) reloadStudioProject();
+    // Studio may have saved the change or not. Not awaited: the pull waits for this request to be through.
+    if (error instanceof RestTimeoutError) requestStudioPull();
     if (rethrowErrors) throw error;
     notifyToUI(
       simpleViewRefusal ? simpleViewRefusal.message : `Failed to sync: ${error instanceof Error ? error.message : 'Unknown error'}`,

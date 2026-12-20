@@ -6,10 +6,11 @@ import { OAuthService } from '@/app/services/OAuthService';
 import { TOKENS_STUDIO_APP_URL } from '@/constants/TokensStudio';
 import { useAuthStore } from '@/app/store/useAuthStore';
 import { notifyToUI } from '@/plugin/notifiers';
-import { RestApiError } from '@/utils/tokensStudio/restApi';
+import { RestTimeoutError } from '@/utils/tokensStudio/RestTimeoutError';
 import { studioApiErrorFromResponse } from '@/utils/tokensStudio/StudioApiError';
 import { withStudioAuth } from '@/app/store/providers/tokens-studio/studioAuth';
-import { describeSimpleViewRefusal, simpleViewRuleMessage } from '@/utils/tokensStudio/simpleView';
+import { describeStudioWriteError } from '@/app/store/providers/tokens-studio/studioWrites';
+import { simpleViewRuleMessage } from '@/utils/tokensStudio/simpleView';
 import { getStudioSimpleView } from '@/selectors/studioSimpleViewSelector';
 import {
   lookupBySanitized,
@@ -60,18 +61,6 @@ async function fetchThemeGroupId(projectId: string, groupName: string, changeSet
   } catch {
     return null;
   }
-}
-
-/**
- * What to tell the user about a refused write. The API's own wording is the most useful: a plan limit
- * reads "Your plan includes 1 theme group. Upgrade to add more."
- */
-function failureDetail(error: unknown): string {
-  // Simple view refusals get the plugin's own wording rather than Studio's, which names API calls.
-  const simpleViewRefusal = describeSimpleViewRefusal(error);
-  if (simpleViewRefusal) return simpleViewRefusal.message;
-  if (error instanceof RestApiError && error.detail) return error.detail;
-  return error instanceof Error ? error.message : 'Unknown error';
 }
 
 export function themePushFailureMessage(failure: ThemePushFailure): string {
@@ -211,7 +200,7 @@ export async function pushThemeToTokensStudioOAuth(
         themeName: payload?.name,
         action: 'create',
         groupName,
-        reason: createError ? failureDetail(createError) : 'the theme group could not be found or created.',
+        reason: createError ? describeStudioWriteError(createError) : 'the theme group could not be found or created.',
       });
     }
 
@@ -265,6 +254,16 @@ export async function pushThemeToTokensStudioOAuth(
       notifyOnSuccess,
     });
   } catch (error) {
+    if (error instanceof RestTimeoutError) {
+      // Studio may have saved the theme: keep it, and its group, until the pull that follows a timeout.
+      const failure: ThemePushFailure = {
+        themeName: payload?.name,
+        action: isNewTheme ? 'create' : 'update',
+        reason: describeStudioWriteError(error),
+      };
+      if (notifyOnFailure) notifyThemePushFailures([failure]);
+      return { ok: false, failure };
+    }
     if (createdGroupId) {
       // The group was made for this theme only; don't leave it empty, where it still counts toward a plan's limit.
       await pushToTokensStudioOAuth({
@@ -286,7 +285,7 @@ export async function pushThemeToTokensStudioOAuth(
     return fail({
       themeName: payload?.name,
       action: isNewTheme ? 'create' : 'update',
-      reason: failureDetail(error),
+      reason: describeStudioWriteError(error),
     });
   }
 
