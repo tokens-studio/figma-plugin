@@ -350,6 +350,16 @@ describe('Tokens Studio writes are optimistic', () => {
       expect(fetchProjectDataRest).toHaveBeenCalledTimes(1);
     });
 
+    it('pulls the project when Studio didn\'t answer an import\'s write in time', async () => {
+      jest.mocked(fetchProjectDataRest).mockClear();
+      jest.mocked(global.fetch).mockImplementationOnce(async () => { throw new RestTimeoutError(); });
+
+      await importEdit();
+      await whenStudioWritesIdle();
+
+      expect(fetchProjectDataRest).toHaveBeenCalledTimes(1);
+    });
+
     it('pulls again when an import\'s write lands while a pull is reading the project', async () => {
       let readProject!: (data: null) => void;
       jest.mocked(fetchProjectDataRest).mockReset()
