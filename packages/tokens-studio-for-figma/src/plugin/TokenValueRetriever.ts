@@ -1,7 +1,7 @@
 import { ApplyVariablesStylesOrRawValues } from '@/constants/ApplyVariablesStyleOrder';
 import { RawVariableReferenceMap } from '@/types/RawVariableReferenceMap';
 import { AnyTokenList } from '@/types/tokens';
-import { resetFontCaches, resetListAvailableFontsCache } from './listAvailableFonts';
+import { resetFontCaches } from './listAvailableFonts';
 
 export class TokenValueRetriever {
   public tokens: Map<string, any> = new Map();
@@ -186,7 +186,7 @@ export class TokenValueRetriever {
     if (this.localVariablesByKey) this.localVariablesByKey.clear();
     if (this.inFlightVariableImports) this.inFlightVariableImports.clear();
     this.clearStyleImportCache();
-    resetListAvailableFontsCache();
+    resetFontCaches();
     if (this.tokens) this.tokens.clear();
     if (this.variableReferences) this.variableReferences.clear();
     if (this.styleReferences) this.styleReferences.clear();

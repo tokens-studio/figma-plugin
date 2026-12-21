@@ -2,7 +2,6 @@ import { UpdateMode } from '@/constants/UpdateMode';
 import { ThemeObjectsList } from '@/types';
 import { StyleIdMap, StyleThemeMap } from '@/types/StyleIdMap';
 import { applySiblingStyleId } from './applySiblingStyle';
-import { withSkipInvisibleInstanceChildren } from '../withSkipInvisibleInstanceChildren';
 
 function getRootNode(updateMode: UpdateMode) {
   const rootNode: SceneNode[] = [];
@@ -47,9 +46,7 @@ export async function swapStyles(activeTheme: Record<string, string>, themes: Th
     return;
   }
 
-  await withSkipInvisibleInstanceChildren(async () => {
-    await Promise.all(
-      getRootNode(updateMode).map((layer) => applySiblingStyleId(layer, allStyleIds, mappedStyleReferences, activeThemes)),
-    );
-  });
+  await Promise.all(
+    getRootNode(updateMode).map((layer) => applySiblingStyleId(layer, allStyleIds, mappedStyleReferences, activeThemes)),
+  );
 }

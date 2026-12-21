@@ -181,4 +181,85 @@ describe('Worker', () => {
 
     worker.stop();
   });
+
+  it('does not let a never-settling job block subsequent queued or later-scheduled jobs', async () => {
+    const worker = new Worker(2, 10);
+    worker.start();
+
+    const hangingPromise = worker.schedule(() => new Promise<string>(() => {}));
+    const batchSiblingPromise = worker.schedule(async () => 'batch-1-sibling');
+    const nextBatchPromise = worker.schedule(async () => 'batch-2-job');
+    const thirdBatchPromise = worker.schedule(async () => 'batch-3-job');
+
+    await expect(batchSiblingPromise).resolves.toBe('batch-1-sibling');
+    await expect(nextBatchPromise).resolves.toBe('batch-2-job');
+    await expect(thirdBatchPromise).resolves.toBe('batch-3-job');
+
+    // Jobs scheduled after the hanging job has already yielded also complete
+    const laterPromise = worker.schedule(async () => 'scheduled-later');
+    await expect(laterPromise).resolves.toBe('scheduled-later');
+
+    // Canceling still rejects the hanging job and cleans up its canceler
+    worker.cancel();
+    await expect(hangingPromise).rejects.toBeInstanceOf(CanceledError);
+    expect((worker as any).activeCancelers.size).toBe(0);
+
+    worker.stop();
+  });
+
+  it('lets slow jobs settle cleanly after yielding to later jobs and drains via flush without deadlocking', async () => {
+    const worker = new Worker(1, 5);
+    worker.start();
+
+    let releaseSlow!: (value: string) => void;
+    const slowPromise = worker.schedule(() => new Promise<string>((resolve) => {
+      releaseSlow = resolve;
+    }));
+    const fastPromise = worker.schedule(async () => 'fast');
+
+    await expect(fastPromise).resolves.toBe('fast');
+
+    // Slow job still resolves normally once its async work finishes
+    releaseSlow('slow-done');
+    await expect(slowPromise).resolves.toBe('slow-done');
+    expect((worker as any).activeCancelers.size).toBe(0);
+
+    // flush() also drains queued jobs behind a never-settling job
+    const hangingInFlush = worker.schedule(() => new Promise<string>(() => {}));
+    const queuedInFlush = worker.schedule(async () => 'flushed');
+    await worker.flush();
+    await expect(queuedInFlush).resolves.toBe('flushed');
+
+    // Stopping while a slice timer is active expires it cleanly without leaving timers behind
+    worker.cancel();
+    await expect(hangingInFlush).rejects.toBeInstanceOf(CanceledError);
+
+    const stopWorker = new Worker(1, 500);
+    stopWorker.start();
+    let startedStopHanging!: () => void;
+    const stopHangingStarted = new Promise<void>((resolve) => {
+      startedStopHanging = resolve;
+    });
+    const stopHanging = stopWorker.schedule(() => {
+      startedStopHanging();
+      return new Promise<string>(() => {});
+    });
+    await stopHangingStarted;
+    // Wait two microtasks so tick() arms the active slice timer
+    await Promise.resolve();
+    await Promise.resolve();
+    stopWorker.stop();
+    stopWorker.cancel();
+    await expect(stopHanging).rejects.toBeInstanceOf(CanceledError);
+
+    // Zero time budget with a hanging job yields immediately without stalling later jobs
+    const zeroBudgetWorker = new Worker(1, 0);
+    zeroBudgetWorker.start();
+    const zeroHanging = zeroBudgetWorker.schedule(() => new Promise<string>(() => {}));
+    const zeroNext = zeroBudgetWorker.schedule(async () => 'after-zero-budget');
+    await expect(zeroNext).resolves.toBe('after-zero-budget');
+    zeroBudgetWorker.cancel();
+    await expect(zeroHanging).rejects.toBeInstanceOf(CanceledError);
+    zeroBudgetWorker.stop();
+  });
 });

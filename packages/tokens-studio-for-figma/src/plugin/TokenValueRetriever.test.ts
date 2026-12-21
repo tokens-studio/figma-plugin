@@ -1,5 +1,11 @@
 import { TokenTypes } from '@/constants/TokenTypes';
 import { mockGetStyleById, mockImportStyleByKeyAsync, mockImportVariableByKeyAsync } from '../../tests/__mocks__/figmaMock';
+import {
+  getAvailableFontStylesByFamily,
+  listAvailableFonts,
+  loadFontCached,
+  resetListAvailableFontsCache,
+} from './listAvailableFonts';
 import { TokenValueRetriever } from './TokenValueRetriever';
 
 describe('TokenValueRetriever', () => {
@@ -208,5 +214,31 @@ describe('TokenValueRetriever', () => {
     retriever.clearStyleImportCache();
     mockGetStyleById.mockReturnValueOnce({ id: 'S:okRemote,1:4' });
     expect(await retriever.resolveStyleId('S:okRemote,1:4')).toBe('S:okRemote,1:4');
+  });
+
+  it('preserves the session-wide available fonts cache across clearCache while resetting per-run font load caches', async () => {
+    resetListAvailableFontsCache();
+    (figma.listAvailableFontsAsync as jest.Mock).mockReset();
+    (figma.loadFontAsync as jest.Mock).mockReset();
+    (figma.listAvailableFontsAsync as jest.Mock).mockResolvedValue([
+      { fontName: { family: 'Inter', style: 'Regular' } },
+      { fontName: { family: 'Inter', style: 'Bold' } },
+    ]);
+    (figma.loadFontAsync as jest.Mock).mockResolvedValue(undefined);
+
+    await listAvailableFonts();
+    const stylesBefore = await getAvailableFontStylesByFamily();
+    await loadFontCached({ family: 'Inter', style: 'Regular' });
+
+    retriever.clearCache();
+
+    await listAvailableFonts();
+    const stylesAfter = await getAvailableFontStylesByFamily();
+    await loadFontCached({ family: 'Inter', style: 'Regular' });
+
+    expect(stylesAfter).toBe(stylesBefore);
+    expect(figma.listAvailableFontsAsync).toHaveBeenCalledTimes(1);
+    expect(figma.loadFontAsync).toHaveBeenCalledTimes(2);
+    resetListAvailableFontsCache();
   });
 });

@@ -20,6 +20,10 @@ export class Worker {
 
   private timeoutId: ReturnType<typeof setTimeout> | null = null;
 
+  private activeSliceTimerId: ReturnType<typeof setTimeout> | null = null;
+
+  private resolveActiveSlice: (() => void) | null = null;
+
   private activeTickPromise: Promise<void> | null = null;
 
   private running = false;
@@ -64,39 +68,94 @@ export class Worker {
     }
   }
 
-  private runItem(item: PoolItem): Promise<void> {
-    return new Promise<void>((done) => {
-      const onCancel = () => {
-        this.activeCancelers.delete(onCancel);
-        item.reject(new CanceledError());
-        done();
-      };
-      this.activeCancelers.add(onCancel);
+  private clearActiveSliceTimer() {
+    if (this.activeSliceTimerId !== null) {
+      clearTimeout(this.activeSliceTimerId);
+      this.activeSliceTimerId = null;
+    }
+    this.resolveActiveSlice = null;
+  }
 
-      let resultPromise: Promise<any>;
-      try {
-        resultPromise = Promise.resolve(item.fn());
-      } catch (err) {
-        resultPromise = Promise.reject(err);
-      }
+  private expireActiveSlice() {
+    const resolve = this.resolveActiveSlice;
+    this.clearActiveSliceTimer();
+    if (resolve) {
+      resolve();
+    }
+  }
 
-      resultPromise.then(
-        (result) => {
-          if (this.generation === item.generation) {
-            this.activeCancelers.delete(onCancel);
-            item.resolve(result);
-          }
-          done();
-        },
-        (err) => {
-          if (this.generation === item.generation) {
-            this.activeCancelers.delete(onCancel);
-            item.reject(err);
-          }
-          done();
-        },
-      );
+  private runItem(item: PoolItem, onSettled: () => void): void {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      onSettled();
+    };
+
+    const onCancel = () => {
+      this.activeCancelers.delete(onCancel);
+      item.reject(new CanceledError());
+      finish();
+    };
+    this.activeCancelers.add(onCancel);
+
+    let resultPromise: Promise<any>;
+    try {
+      resultPromise = Promise.resolve(item.fn());
+    } catch (err) {
+      resultPromise = Promise.reject(err);
+    }
+
+    resultPromise.then(
+      (result) => {
+        if (this.generation === item.generation) {
+          this.activeCancelers.delete(onCancel);
+          item.resolve(result);
+        }
+        finish();
+      },
+      (err) => {
+        if (this.generation === item.generation) {
+          this.activeCancelers.delete(onCancel);
+          item.reject(err);
+        }
+        finish();
+      },
+    );
+  }
+
+  private launchBatch(sliceStart: number, sliceGeneration: number): {
+    isSettled: () => boolean;
+    done: Promise<void>;
+  } {
+    let remainingInBatch = 0;
+    let resolveBatchDone: (() => void) | null = null;
+    const done = new Promise<void>((resolve) => {
+      resolveBatchDone = resolve;
     });
+
+    const onItemSettled = () => {
+      remainingInBatch -= 1;
+      if (remainingInBatch === 0 && resolveBatchDone) {
+        resolveBatchDone();
+        resolveBatchDone = null;
+      }
+    };
+
+    for (let i = 0; i < this.batchSize && this.hasPendingJobs() && this.generation === sliceGeneration; i += 1) {
+      const item = this.dequeue();
+      if (!item) break;
+      remainingInBatch += 1;
+      this.runItem(item, onItemSettled);
+      if (Date.now() - sliceStart >= this.timeBudgetMs) {
+        break;
+      }
+    }
+
+    return {
+      isSettled: () => remainingInBatch === 0,
+      done,
+    };
   }
 
   private tick = (): Promise<void> => {
@@ -108,25 +167,49 @@ export class Worker {
     const run = async () => {
       const sliceStart = Date.now();
       const sliceGeneration = this.generation;
+      let sliceExpiredPromise: Promise<void> | null = null;
+
+      const getSliceExpiredPromise = (remainingMs: number): Promise<void> => {
+        if (!sliceExpiredPromise) {
+          sliceExpiredPromise = new Promise<void>((resolve) => {
+            this.resolveActiveSlice = resolve;
+            this.activeSliceTimerId = setTimeout(() => {
+              this.activeSliceTimerId = null;
+              this.resolveActiveSlice = null;
+              resolve();
+            }, remainingMs);
+          });
+        }
+        return sliceExpiredPromise;
+      };
 
       while (this.hasPendingJobs() && this.generation === sliceGeneration) {
-        const batchPromises: Promise<void>[] = [];
-        for (let i = 0; i < this.batchSize && this.hasPendingJobs(); i += 1) {
-          const item = this.dequeue();
-          if (!item) break;
-          batchPromises.push(this.runItem(item));
-          if (Date.now() - sliceStart >= this.timeBudgetMs) {
-            break;
+        const batch = this.launchBatch(sliceStart, sliceGeneration);
+
+        if (!batch.isSettled()) {
+          // Fast path: let synchronous / microtask-only jobs settle without arming a slice timer
+          await Promise.resolve();
+          if (!batch.isSettled()) {
+            await Promise.resolve();
           }
         }
-        await Promise.all(batchPromises);
-        if (Date.now() - sliceStart >= this.timeBudgetMs) {
+
+        if (!batch.isSettled()) {
+          const remainingMs = this.timeBudgetMs - (Date.now() - sliceStart);
+          if (remainingMs <= 0) {
+            break;
+          }
+          await Promise.race([batch.done, getSliceExpiredPromise(remainingMs)]);
+        }
+
+        if (!batch.isSettled() || Date.now() - sliceStart >= this.timeBudgetMs) {
           break;
         }
       }
     };
 
     const promise = run().finally(() => {
+      this.clearActiveSliceTimer();
       this.activeTickPromise = null;
       if (this.running && this.hasPendingJobs() && this.timeoutId === null) {
         this.scheduleNextTick();
@@ -185,6 +268,7 @@ export class Worker {
       clearTimeout(this.timeoutId);
       this.timeoutId = null;
     }
+    this.expireActiveSlice();
   };
 
   public async flush(): Promise<void> {
