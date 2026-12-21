@@ -159,4 +159,57 @@ describe('TokenBottomBar', () => {
     await userEvent.click(exportButton, { pointerEventsCheck: 0 });
     expect(result.queryByText('Export tokens')).toBeInTheDocument();
   });
+
+  it('should save valid JSON when there are unsaved changes', async () => {
+    const validJson = JSON.stringify({
+      colors: {
+        primary: {
+          value: '#ff0000',
+          type: TokenTypes.COLOR,
+        },
+      },
+    });
+    const mockStore = createMockStore({
+      tokenState: {
+        hasUnsavedChanges: true,
+        stringTokens: validJson,
+      },
+    });
+    const setJSONDataSpy = jest.spyOn(mockStore.dispatch.tokenState, 'setJSONData');
+    const handleError = jest.fn();
+
+    const result = render(
+      <Provider store={mockStore}>
+        <TokensBottomBar handleError={handleError} />
+      </Provider>,
+    );
+
+    expect(result.getByText('unsavedChanges')).toBeInTheDocument();
+    const saveButton = result.getByRole('button', { name: /save JSON/i });
+    await userEvent.click(saveButton);
+
+    expect(setJSONDataSpy).toHaveBeenCalledWith(validJson);
+    expect(handleError).not.toHaveBeenCalled();
+  });
+
+  it('should call handleError when saving invalid JSON with unsaved changes', async () => {
+    const mockStore = createMockStore({
+      tokenState: {
+        hasUnsavedChanges: true,
+        stringTokens: '{ invalid json',
+      },
+    });
+    const handleError = jest.fn();
+
+    const result = render(
+      <Provider store={mockStore}>
+        <TokensBottomBar handleError={handleError} />
+      </Provider>,
+    );
+
+    const saveButton = result.getByRole('button', { name: /save JSON/i });
+    await userEvent.click(saveButton);
+
+    expect(handleError).toHaveBeenCalledWith(expect.stringContaining('Unable to read JSON:'));
+  });
 });

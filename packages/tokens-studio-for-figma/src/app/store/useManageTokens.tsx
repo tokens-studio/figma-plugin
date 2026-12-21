@@ -215,10 +215,11 @@ export default function useManageTokens() {
         name: BackgroundJobs.UI_DELETETOKENGROUP,
         isInfinite: true,
       });
-      duplicates?.forEach((duplicate) => {
-        const { set, path, index } = duplicate;
-        deleteDuplicateTokens({ parent: set, path, index });
-      });
+      if (duplicates?.length) {
+        deleteDuplicateTokens(
+          duplicates.map(({ set, path, index }) => ({ parent: set, path, index })),
+        );
+      }
       dispatch.uiState.completeJob(BackgroundJobs.UI_DELETETOKENGROUP);
     }
   }, [confirm, deleteDuplicateTokens, dispatch.uiState]);

@@ -9,6 +9,9 @@ import { CollapsedTokenSetsProperty } from '@/figmaStorage/CollapsedTokenSetsPro
 import { TokenFormatOptions } from '@/plugin/TokenFormatStoreClass';
 import { StorageProviderType } from '@/types/StorageType';
 import { ClientStorageProperty } from '@/figmaStorage/ClientStorageProperty';
+import { cleanupOldTokenPrefixes } from '@/figmaStorage/ClientStorageCleanup';
+import { getStorageSize, SAFE_STORAGE_LIMIT } from '@/figmaStorage/StorageSizeManager';
+import { getUTF16StringSize } from '@/utils/getUTF16StringSize';
 import { getFileKey } from '../../plugin/helpers';
 
 type Payload = {
@@ -33,24 +36,47 @@ export async function updateLocalTokensData(payload: Payload) {
     await IsCompressedProperty.write(true);
 
     // Only write themes if they've changed
-    const currentThemes = await ThemesProperty.read(figma.root, true);
-    const themesChanged = !currentThemes || JSON.stringify(currentThemes) !== JSON.stringify(payload.themes);
-    if (themesChanged) {
-      await ThemesProperty.write(payload.themes);
+    if (payload.compressedThemes) {
+      const currentCompressedThemes = await ThemesProperty.readRaw(figma.root);
+      if (currentCompressedThemes !== payload.compressedThemes) {
+        await ThemesProperty.writeRaw(payload.compressedThemes, figma.root);
+      }
+    } else {
+      const currentThemes = await ThemesProperty.read(figma.root, true);
+      const themesChanged = !currentThemes || JSON.stringify(currentThemes) !== JSON.stringify(payload.themes);
+      if (themesChanged) {
+        await ThemesProperty.write(payload.themes);
+      }
     }
 
     // Only write values if they've changed
-    const currentValues = await ValuesProperty.read(figma.root, true);
-    const valuesChanged = !currentValues || JSON.stringify(currentValues) !== JSON.stringify(payload.tokens);
-    if (valuesChanged) {
-      await ValuesProperty.write(payload.tokens);
+    if (payload.compressedTokens) {
+      const currentCompressedValues = await ValuesProperty.readRaw(figma.root);
+      if (currentCompressedValues !== payload.compressedTokens) {
+        await ValuesProperty.writeRaw(payload.compressedTokens, figma.root);
+      }
+    } else {
+      const currentValues = await ValuesProperty.read(figma.root, true);
+      const valuesChanged = !currentValues || JSON.stringify(currentValues) !== JSON.stringify(payload.tokens);
+      if (valuesChanged) {
+        await ValuesProperty.write(payload.tokens);
+      }
     }
   } else {
     const fileKey = await getFileKey();
+    const themesSize = typeof payload.compressedThemes === 'string' ? getUTF16StringSize(payload.compressedThemes) : 0;
+    const tokensSize = typeof payload.compressedTokens === 'string' ? getUTF16StringSize(payload.compressedTokens) : 0;
+    const currentSize = await getStorageSize();
 
-    await ClientStorageProperty.write('themes', fileKey, payload.compressedThemes);
-    await ClientStorageProperty.write('values', fileKey, payload.compressedTokens);
-    await ClientStorageProperty.write('checkForChanges', fileKey, payload.checkForChanges as unknown as string);
+    if (currentSize + themesSize + tokensSize > SAFE_STORAGE_LIMIT) {
+      await cleanupOldTokenPrefixes(fileKey);
+    }
+
+    await Promise.all([
+      ClientStorageProperty.write('themes', fileKey, payload.compressedThemes, { skipSizeCheck: true }),
+      ClientStorageProperty.write('values', fileKey, payload.compressedTokens, { skipSizeCheck: true }),
+      ClientStorageProperty.write('checkForChanges', fileKey, payload.checkForChanges as unknown as string, { skipSizeCheck: true }),
+    ]);
   }
   await UsedTokenSetProperty.write(payload.usedTokenSets);
   await UpdatedAtProperty.write(payload.updatedAt);
