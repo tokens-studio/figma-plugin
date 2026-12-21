@@ -403,6 +403,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   fetchProjects: async (orgId: string, persistedProjectId?: string) => {
+    if (!get().oauthTokens) return;
+    if (OAuthService.needsRefresh(get().oauthTokens!)) {
+      try {
+        await get().refreshTokens();
+      } catch (err) {
+        console.warn('Failed to refresh tokens before fetching projects:', err);
+        return;
+      }
+    }
     const { oauthTokens } = get();
     if (!oauthTokens) return;
 

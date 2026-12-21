@@ -286,3 +286,52 @@ describe('useAuthStore refreshTokens with other files open', () => {
     expect(useAuthStore.getState().oauthTokens).toBeNull();
   });
 });
+
+describe('useAuthStore fetchProjects', () => {
+  const HOUR = 60 * 60 * 1000;
+  const tokens = (name: string, expiresInMs: number) => ({
+    accessToken: `${name}-access`, refreshToken: `${name}-refresh`, tokenType: 'Bearer', expiresAt: Date.now() + expiresInMs,
+  });
+  const originalFetch = global.fetch;
+
+  beforeEach(() => {
+    jest.spyOn(AsyncMessageChannel.ReactInstance, 'message').mockResolvedValue(undefined as any);
+    jest.spyOn(TokenRefreshManager, 'refreshTokens').mockImplementation(async () => tokens('renewed', 24 * HOUR));
+    global.fetch = jest.fn(async () => jsonResponse({ data: [{ id: 'p1', name: 'Project 1' }] })) as any;
+    useAuthStore.setState({ isAuthenticated: true, organizations: [], activeOrganization: null });
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    jest.restoreAllMocks();
+  });
+
+  const sentToken = () => ((global.fetch as jest.Mock).mock.calls[0][1].headers as Record<string, string>).Authorization;
+
+  it('renews an expired sign-in before listing projects', async () => {
+    useAuthStore.setState({ oauthTokens: tokens('mine', -1000) });
+
+    await useAuthStore.getState().fetchProjects('org-1');
+
+    expect(TokenRefreshManager.refreshTokens).toHaveBeenCalledTimes(1);
+    expect(sentToken()).toBe('Bearer renewed-access');
+  });
+
+  it('uses a live token as is', async () => {
+    useAuthStore.setState({ oauthTokens: tokens('mine', HOUR) });
+
+    await useAuthStore.getState().fetchProjects('org-1');
+
+    expect(TokenRefreshManager.refreshTokens).not.toHaveBeenCalled();
+    expect(sentToken()).toBe('Bearer mine-access');
+  });
+
+  it('does not send the expired token when the renewal fails', async () => {
+    useAuthStore.setState({ oauthTokens: tokens('mine', -1000) });
+    jest.mocked(TokenRefreshManager.refreshTokens).mockRejectedValue(new RefreshError('transient', 'offline'));
+
+    await useAuthStore.getState().fetchProjects('org-1');
+
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+});
