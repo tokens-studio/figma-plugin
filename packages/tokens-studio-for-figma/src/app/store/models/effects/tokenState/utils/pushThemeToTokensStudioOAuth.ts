@@ -1,4 +1,5 @@
 import { StorageProviderType } from '@/constants/StorageProviderType';
+import type { ThemeObject } from '@/types';
 import { pushToTokensStudioOAuth } from '../../../../providers/tokens-studio/tokensStudioOAuth';
 import { store } from '@/app/store';
 import { OAuthService } from '@/app/services/OAuthService';
@@ -89,6 +90,39 @@ export function notifyThemePushFailures(failures: ThemePushFailure[]): void {
       : `Couldn't save ${failures.length} themes in Tokens Studio. First problem: ${reasons[0]}`,
     { error: true },
   );
+}
+
+export type FigmaLinkKind = 'variables' | 'styles';
+
+/**
+ * Save a theme's links to Figma variables or styles, for an export: it must not change how the theme is set up
+ * in Tokens Studio. Studio replaces each field an update names, so sending the plugin's copy of the set selection,
+ * name or group could undo a newer change made there. Fields that are undefined are left out of the request.
+ */
+export async function pushThemeLinksToStudio(theme: ThemeObject, rootState: any, kind: FigmaLinkKind): Promise<ThemePushResult> {
+  if (rootState?.uiState?.api?.provider !== StorageProviderType.TOKENS_STUDIO_OAUTH) return { ok: true, skipped: true };
+
+  const links = kind === 'variables'
+    ? {
+      figma_variable_references: theme.$figmaVariableReferences,
+      figma_collection_id: theme.$figmaCollectionId,
+      figma_mode_id: theme.$figmaModeId,
+    }
+    : { figma_style_references: theme.$figmaStyleReferences };
+
+  try {
+    const result = await pushToTokensStudioOAuth({
+      context: rootState.uiState.api,
+      action: 'UPDATE_THEME',
+      data: { id: theme.id, ...links },
+      rethrowErrors: true,
+      notifyOnSuccess: false,
+    });
+    // Null means no request was made: there is no access token, or no change set for the branch.
+    return result ? { ok: true } : { ok: true, skipped: true };
+  } catch (error) {
+    return { ok: false, failure: { themeName: theme.name, action: 'update', reason: failureDetail(error) } };
+  }
 }
 
 export async function pushThemeToTokensStudioOAuth(

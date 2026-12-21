@@ -1,4 +1,4 @@
-import { notifyThemePushFailures, pushThemeToTokensStudioOAuth } from './pushThemeToTokensStudioOAuth';
+import { notifyThemePushFailures, pushThemeLinksToStudio, pushThemeToTokensStudioOAuth } from './pushThemeToTokensStudioOAuth';
 import { pushToTokensStudioOAuth } from '@/app/store/providers/tokens-studio/tokensStudioOAuth';
 import { notifyToUI } from '@/plugin/notifiers';
 import { store } from '@/app/store';
@@ -343,6 +343,77 @@ describe('pushThemeToTokensStudioOAuth', () => {
 
     expect(pushCalls('DELETE_THEME_GROUP_IF_EMPTY')[0][0].data).toEqual({ id: 'new-group' });
     expect(dispatch.tokenState.removeTheme).toHaveBeenCalledWith('local-hash-id');
+  });
+});
+
+describe('pushThemeLinksToStudio', () => {
+  const theme: any = {
+    id: 'server-theme-id',
+    name: 'Renamed locally',
+    group: 'Not in Studio',
+    selectedTokenSets: { global: 'enabled', old: 'source' },
+    $figmaVariableReferences: { 'number.a': 'variable-key' },
+    $figmaStyleReferences: { 'color.a': 'S:style-key,' },
+    $figmaCollectionId: 'collection-1',
+    $figmaModeId: 'mode-1',
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    setStoreState();
+    mockPush.mockReset();
+    mockPush.mockResolvedValue({ data: {} });
+    global.fetch = jest.fn();
+  });
+
+  // Studio replaces every field an update names, so the name, group and set selection must stay out.
+  it('sends the links to variables and nothing else', async () => {
+    expect(await pushThemeLinksToStudio(theme, rootState, 'variables')).toEqual({ ok: true });
+
+    expect(mockPush.mock.calls.map(([{ action, data }]) => ({ action, data }))).toEqual([{
+      action: 'UPDATE_THEME',
+      data: {
+        id: 'server-theme-id',
+        figma_variable_references: { 'number.a': 'variable-key' },
+        figma_collection_id: 'collection-1',
+        figma_mode_id: 'mode-1',
+      },
+    }]);
+  });
+
+  it('sends the links to styles and nothing else', async () => {
+    await pushThemeLinksToStudio(theme, rootState, 'styles');
+
+    expect(mockPush.mock.calls[0][0].data).toEqual({
+      id: 'server-theme-id',
+      figma_style_references: { 'color.a': 'S:style-key,' },
+    });
+  });
+
+  it('leaves out links the theme does not have, so it never clears links in Studio', async () => {
+    await pushThemeLinksToStudio({ id: 'server-theme-id', name: 'Dark', selectedTokenSets: {} }, rootState, 'variables');
+
+    expect(JSON.parse(JSON.stringify(mockPush.mock.calls[0][0].data))).toEqual({ id: 'server-theme-id' });
+  });
+
+  it('hands a refusal back without a message of its own', async () => {
+    mockPush.mockRejectedValueOnce(new RestApiError(404, 'Theme option not found or deleted'));
+
+    expect(await pushThemeLinksToStudio(theme, rootState, 'variables')).toEqual({
+      ok: false,
+      failure: { themeName: 'Renamed locally', action: 'update', reason: 'Theme option not found or deleted' },
+    });
+    expect(notifyToUI).not.toHaveBeenCalled();
+  });
+
+  it('marks the theme as skipped when nothing was sent', async () => {
+    mockPush.mockResolvedValueOnce(null);
+    expect(await pushThemeLinksToStudio(theme, rootState, 'styles')).toEqual({ ok: true, skipped: true });
+
+    mockPush.mockClear();
+    const github = { uiState: { api: { provider: StorageProviderType.GITHUB } } };
+    expect(await pushThemeLinksToStudio(theme, github, 'styles')).toEqual({ ok: true, skipped: true });
+    expect(mockPush).not.toHaveBeenCalled();
   });
 });
 
