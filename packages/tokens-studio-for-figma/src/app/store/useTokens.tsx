@@ -614,6 +614,9 @@ export default function useTokens() {
         }
       }
 
+      // The links were being saved meanwhile, and the cleanup below would remove styles only the new branch uses.
+      if (exportContextChanged(values)) return;
+
       track('createStyles', {
         type: 'themes',
         textStyles: settings.stylesTypography,
@@ -919,6 +922,25 @@ export default function useTokens() {
     [store],
   );
 
+  // Resolves to false when the export had to stop. A deletion looks the variables up in the current themes, so
+  // after a switch it would delete the ones of the other branch.
+  const removeVariablesForExport = useCallback(
+    async (tokenNames: string[], values: ThemeExportValues): Promise<boolean> => {
+      // One at a time: the plugin side processes them serially anyway.
+      // eslint-disable-next-line no-restricted-syntax
+      for (const name of tokenNames) {
+        // eslint-disable-next-line no-await-in-loop
+        await removeVariablesFromToken(name);
+        if (exportContextChanged(values)) {
+          notifyToUI('The export stopped, because the project or branch changed. Export again.', { error: true });
+          return false;
+        }
+      }
+      return true;
+    },
+    [exportContextChanged, removeVariablesFromToken],
+  );
+
   const updateVariablesFromToken = useCallback(async (payload: UpdateTokenVariablePayload) => {
     track('updateVariables', payload);
 
@@ -952,6 +974,7 @@ export default function useTokens() {
       createVariablesFromSets,
       renameVariablesFromToken,
       removeVariablesFromToken,
+      removeVariablesForExport,
       createVariablesFromThemes,
       updateVariablesFromToken,
       filterMultiValueTokens,
@@ -980,6 +1003,7 @@ export default function useTokens() {
       createVariablesFromThemes,
       renameVariablesFromToken,
       removeVariablesFromToken,
+      removeVariablesForExport,
       updateVariablesFromToken,
       filterMultiValueTokens,
     ],

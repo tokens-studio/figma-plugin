@@ -49,7 +49,7 @@ const setup = ({ provider = StorageProviderType.TOKENS_STUDIO_OAUTH, context = C
         ],
       },
       themes: ['light', 'dark'].map((id) => ({
-        id, name: id, group: 'mode', selectedTokenSets: { core: TokenSetStatus.ENABLED },
+        id, name: id, group: 'mode', selectedTokenSets: { core: TokenSetStatus.ENABLED }, $figmaVariableReferences: { 'number.a': 'key-1', 'color.a': 'key-2' },
       })),
     },
   });
@@ -219,6 +219,22 @@ describe('exporting themes from a Tokens Studio project', () => {
     expect(fetchMock).toHaveBeenCalledTimes(requests);
   });
 
+  it.each([[false, 2], [true, 1]])('deletes variables until the branch changes (changed: %s)', async (changes, deletions) => {
+    fetchMock.mockResolvedValue(answer(200, { data: {} }));
+    const { result, store } = setup();
+    messageSpy.mockImplementation((async () => { if (changes) switchBranch(store); return { variableKeys: [] }; }) as any);
+
+    let done: boolean | undefined;
+    await act(async () => {
+      const values = await result.current.prepareThemeExport(['light']);
+      done = await result.current.removeVariablesForExport(['number.a', 'color.a'], values!);
+    });
+
+    expect(done).toBe(!changes);
+    expect(sentTypes()).toEqual(Array(deletions).fill(AsyncMessageTypes.REMOVE_VARIABLES));
+    expect(errorShown()).toEqual(changes ? [expect.stringContaining('The export stopped')] : []);
+  });
+
   describe('styles', () => {
     const stylesOnly = { stylesColor: true } as any;
 
@@ -261,6 +277,16 @@ describe('exporting themes from a Tokens Studio project', () => {
       expect(store.dispatch.tokenState.pushThemesToStudio).not.toHaveBeenCalled();
       expect(errorShown()).toEqual([expect.stringContaining('were not saved')]);
       expect(store.getState().uiState.backgroundJobs).toEqual([]);
+    });
+
+    it.each([[false, 1], [true, 0]])('removes unconnected styles unless the branch changes while the links are saved (changed: %s)', async (changes, removals) => {
+      fetchMock.mockResolvedValue(answer(200, { data: {} }));
+      const { result, store } = setup({ settings: { ...stylesOnly, removeStylesAndVariablesWithoutConnection: true } });
+      jest.spyOn(store.dispatch.tokenState, 'pushThemesToStudio').mockImplementation((async () => { if (changes) switchBranch(store); }) as any);
+
+      await exportStyles(result);
+
+      expect(sentTypes().filter((type) => type === AsyncMessageTypes.REMOVE_STYLES_WITHOUT_CONNECTION)).toHaveLength(removals);
     });
 
     it('ends the progress display when Figma refuses a style', async () => {

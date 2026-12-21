@@ -15,7 +15,7 @@ jest.mock('@/app/hooks/useConfirm', () => () => ({ confirm: async () => ({ data:
 const VALUES = { context: null, perTheme: null, activeTheme: null };
 
 // Returns the names of the steps the export ran, in order.
-const exportWith = async ({ values = VALUES as typeof VALUES | null, variablesDone = true } = {}) => {
+const exportWith = async ({ values = VALUES as typeof VALUES | null, deleted = true, variablesDone = true } = {}) => {
   const steps: string[] = [];
   const step = (name: string, outcome?: unknown) => jest.fn(async (...args: unknown[]) => {
     steps.push([name, ...args.filter((arg) => arg !== VALUES).flat()].join(' '));
@@ -23,7 +23,7 @@ const exportWith = async ({ values = VALUES as typeof VALUES | null, variablesDo
   });
   jest.mocked(useTokens).mockReturnValue({
     prepareThemeExport: step('prepare', values),
-    removeVariablesFromToken: step('delete'),
+    removeVariablesForExport: step('delete', deleted),
     createVariablesFromThemes: step('variables', variablesDone),
     createStylesFromSelectedThemes: step('styles'),
   } as any);
@@ -52,6 +52,10 @@ describe('ManageStylesAndVariables', () => {
 
   it('changes nothing in Figma when the values cannot be loaded', async () => {
     expect(await exportWith({ values: null })).toEqual(['prepare light']);
+  });
+
+  it('creates nothing when the deletion had to stop', async () => {
+    expect(await exportWith({ deleted: false })).toEqual(['prepare light', 'delete color.brand']);
   });
 
   it('creates no styles when the variable export had to stop', async () => {
