@@ -36,6 +36,7 @@ import { ThemeObject, ThemeObjectsList, UsedTokenSetsMap } from '@/types';
 import { TokenSetStatus } from '@/constants/TokenSetStatus';
 import { isEqual } from '@/utils/isEqual';
 import { StorageProviderType } from '@/constants/StorageProviderType';
+import { UpdateMode } from '@/constants/UpdateMode';
 import { updateTokenSetsInState } from '@/utils/tokenset/updateTokenSetsInState';
 import { TokenTypes } from '@/constants/TokenTypes';
 import tokenTypes from '@/config/tokenType.defs.json';
@@ -877,8 +878,11 @@ export const tokenState = createModel<RootModel>()({
         dispatch.tokenState.updateAliases({ oldName: payload.oldName, newName: payload.name });
       }
 
-      if (payload.shouldUpdate && rootState.settings.updateMode !== 'document') {
-        dispatch.tokenState.updateDocument({ shouldUpdateNodes: rootState.settings.updateOnChange });
+      if (payload.shouldUpdate) {
+        // Always save the edit. Updating every layer in the document on each edit is too slow, so that waits for Apply.
+        dispatch.tokenState.updateDocument({
+          shouldUpdateNodes: rootState.settings.updateOnChange && rootState.settings.updateMode !== UpdateMode.DOCUMENT,
+        });
       }
 
       if (payload.shouldUpdate && rootState.uiState.api?.provider === StorageProviderType.TOKENS_STUDIO_OAUTH) {
