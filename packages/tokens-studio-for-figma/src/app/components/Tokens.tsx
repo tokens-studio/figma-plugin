@@ -213,8 +213,11 @@ function Tokens({ isActive }: { isActive: boolean }) {
       || lastSyncedSourceRef.current.tokenType !== tokenType;
 
     if (activeTokensTab !== 'json') {
-      if (sourceChanged && hasUnsavedChanges) {
-        dispatch.tokenState.setHasUnsavedChanges(false);
+      if (sourceChanged) {
+        lastSyncedSourceRef.current = null;
+        if (hasUnsavedChanges) {
+          dispatch.tokenState.setHasUnsavedChanges(false);
+        }
       }
       return;
     }

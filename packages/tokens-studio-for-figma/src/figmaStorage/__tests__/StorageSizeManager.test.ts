@@ -78,4 +78,50 @@ describe('StorageSizeManager', () => {
     expect(mockGetAsync).not.toHaveBeenCalled();
     expect(mockSetAsync).toHaveBeenCalledWith('file123/tokens/checkForChanges', true);
   });
+
+  it('evicts clean old file caches over 4MB limit while preserving current file and old file with unsaved changes', async () => {
+    // 1.5MB UTF-16 string (750k chars * 2 bytes = 1.5MB)
+    const largeCache = 'x'.repeat(750 * 1024);
+    const store = new Map<string, unknown>([
+      ['fileCurrent/tokens/values', largeCache],
+      ['fileCleanOld/tokens/values', largeCache],
+      ['fileCleanOld/tokens/themes', 'themes-clean'],
+      ['fileCleanOld/tokens/checkForChanges', false],
+      ['fileUnsavedOld/tokens/values', largeCache],
+      ['fileUnsavedOld/tokens/themes', 'themes-unsaved'],
+      ['fileUnsavedOld/tokens/checkForChanges', true],
+    ]);
+
+    mockKeysAsync.mockImplementation(() => Promise.resolve(Array.from(store.keys())));
+    mockGetAsync.mockImplementation((key: string) => Promise.resolve(store.get(key)));
+    mockSetAsync.mockImplementation((key: string, value: unknown) => {
+      store.set(key, value);
+      return Promise.resolve();
+    });
+    const mockDeleteAsync = jest.fn((key: string) => {
+      store.delete(key);
+      return Promise.resolve();
+    });
+    const originalDeleteAsync = figma.clientStorage.deleteAsync;
+    figma.clientStorage.deleteAsync = mockDeleteAsync;
+
+    try {
+      const nextValue = 'y'.repeat(750 * 1024);
+      const written = await ClientStorageProperty.write('values', 'fileCurrent', nextValue);
+
+      expect(written).toBe(true);
+      // Clean old file is evicted
+      expect(store.has('fileCleanOld/tokens/values')).toBe(false);
+      expect(store.has('fileCleanOld/tokens/themes')).toBe(false);
+      expect(store.has('fileCleanOld/tokens/checkForChanges')).toBe(false);
+      // Current file is updated and preserved
+      expect(store.get('fileCurrent/tokens/values')).toBe(nextValue);
+      // Unsaved old file is completely preserved
+      expect(store.get('fileUnsavedOld/tokens/values')).toBe(largeCache);
+      expect(store.get('fileUnsavedOld/tokens/themes')).toBe('themes-unsaved');
+      expect(store.get('fileUnsavedOld/tokens/checkForChanges')).toBe(true);
+    } finally {
+      figma.clientStorage.deleteAsync = originalDeleteAsync;
+    }
+  });
 });

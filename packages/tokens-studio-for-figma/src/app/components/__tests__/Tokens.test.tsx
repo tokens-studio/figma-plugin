@@ -154,4 +154,111 @@ describe('Tokens component performance guards', () => {
     });
     expect(messageSpy.mock.calls.filter(([msg]) => msg?.type === AsyncMessageTypes.SET_UI)).toHaveLength(1);
   });
+
+  it('does not resurrect a discarded JSON draft after switching sets in list view and returning to JSON', async () => {
+    const mockStore = createTokensStore({
+      tokenState: {
+        tokens: {
+          global: [
+            { name: 'color.red', value: '#ff0000', type: TokenTypes.COLOR },
+          ],
+          secondary: [
+            { name: 'color.blue', value: '#0000ff', type: TokenTypes.COLOR },
+          ],
+        },
+        activeTokenSet: 'global',
+        usedTokenSet: {
+          global: TokenSetStatus.ENABLED,
+          secondary: TokenSetStatus.DISABLED,
+        },
+      },
+      uiState: {
+        activeTokensTab: 'json',
+      },
+    });
+
+    render(
+      <Provider store={mockStore}>
+        <Tokens isActive />
+      </Provider>,
+    );
+
+    await waitFor(() => {
+      expect(mockStore.getState().tokenState.stringTokens).toContain('#ff0000');
+    });
+    expect(mockStore.getState().tokenState.hasUnsavedChanges).toBe(false);
+
+    // 1. Edit JSON without saving, then go to list view
+    const draftJson = '{ "color": { "red": { "value": "#123456" } } }';
+    act(() => {
+      mockStore.dispatch.tokenState.setStringTokens(draftJson);
+    });
+    await waitFor(() => {
+      expect(mockStore.getState().tokenState.hasUnsavedChanges).toBe(true);
+    });
+
+    act(() => {
+      mockStore.dispatch.uiState.setActiveTokensTab('list');
+    });
+    expect(mockStore.getState().tokenState.hasUnsavedChanges).toBe(true);
+
+    // 2. Switch to another set (confirming discard)
+    act(() => {
+      mockStore.dispatch.tokenState.setActiveTokenSet('secondary');
+    });
+    await waitFor(() => {
+      expect(mockStore.getState().tokenState.hasUnsavedChanges).toBe(false);
+    });
+
+    // 3. Switch back to the first set and reopen JSON
+    act(() => {
+      mockStore.dispatch.tokenState.setActiveTokenSet('global');
+    });
+    act(() => {
+      mockStore.dispatch.uiState.setActiveTokensTab('json');
+    });
+
+    await waitFor(() => {
+      expect(mockStore.getState().tokenState.stringTokens).toContain('#ff0000');
+    });
+    expect(mockStore.getState().tokenState.stringTokens).not.toContain('#123456');
+    expect(mockStore.getState().tokenState.hasUnsavedChanges).toBe(false);
+  });
+
+  it('preserves an undiscarded JSON draft when toggling to list view and back on the same set', async () => {
+    const mockStore = createTokensStore({
+      uiState: {
+        activeTokensTab: 'json',
+      },
+    });
+
+    render(
+      <Provider store={mockStore}>
+        <Tokens isActive />
+      </Provider>,
+    );
+
+    await waitFor(() => {
+      expect(mockStore.getState().tokenState.stringTokens).toContain('#ff0000');
+    });
+
+    const draftJson = '{ "color": { "red": { "value": "#abcdef" } } }';
+    act(() => {
+      mockStore.dispatch.tokenState.setStringTokens(draftJson);
+    });
+    await waitFor(() => {
+      expect(mockStore.getState().tokenState.hasUnsavedChanges).toBe(true);
+    });
+
+    // Switch to list view without changing set or tokens, then switch back to JSON
+    act(() => {
+      mockStore.dispatch.uiState.setActiveTokensTab('list');
+    });
+    act(() => {
+      mockStore.dispatch.uiState.setActiveTokensTab('json');
+    });
+
+    expect(mockStore.getState().tokenState.stringTokens).toBe(draftJson);
+    expect(mockStore.getState().tokenState.hasUnsavedChanges).toBe(true);
+  });
 });
