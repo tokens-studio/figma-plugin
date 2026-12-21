@@ -18,13 +18,28 @@ jest.mock('@/plugin/notifiers', () => ({
 
 const CONTEXT = { apiBaseUrl: 'https://studio.test', projectId: 'project-1', changeSetId: 'change-set-1' };
 
-const setup = ({ provider = StorageProviderType.TOKENS_STUDIO_OAUTH, context = CONTEXT as typeof CONTEXT | null, resolved = null as Record<string, string> | null } = {}) => {
+const NOTHING_TO_EXPORT = {
+  variablesBoolean: false,
+  variablesColor: false,
+  variablesNumber: false,
+  variablesString: false,
+  variablesMotion: false,
+  stylesColor: false,
+  stylesTypography: false,
+  stylesGradient: false,
+  stylesEffect: false,
+};
+
+const setup = ({ provider = StorageProviderType.TOKENS_STUDIO_OAUTH, context = CONTEXT as typeof CONTEXT | null, settings = { variablesNumber: true, stylesColor: true } } = {}) => {
   const store = createMockStore({
     uiState: { storageType: { provider, id: 'project-1' }, api: { provider, id: 'project-1' } } as any,
-    settings: { variablesNumber: true, stylesColor: true },
+    settings: { ...NOTHING_TO_EXPORT, ...settings },
     tokenState: {
       serverResolverContext: context,
-      serverResolvedTokens: resolved,
+      // The live preview has not loaded any values yet.
+      serverResolvedTokens: null,
+      activeTheme: { mode: 'dark' },
+      usedTokenSet: { core: TokenSetStatus.ENABLED },
       tokens: {
         core: [
           { name: 'number.base', type: TokenTypes.NUMBER, value: '1' },
@@ -61,8 +76,20 @@ describe('exporting themes from a Tokens Studio project', () => {
   const errorShown = () => jest.mocked(notifyToUI).mock.calls.filter(([, opts]) => opts?.error).map(([message]) => message);
   const exportVariables = async (result: ReturnType<typeof setup>['result']) => {
     let done: boolean | undefined;
-    await act(async () => { done = await result.current.createVariablesFromThemes(['light', 'dark']); });
+    await act(async () => {
+      const values = await result.current.prepareThemeExport(['light', 'dark']);
+      done = !!values && await result.current.createVariablesFromThemes(['light', 'dark'], values);
+    });
     return done;
+  };
+  const exportStyles = async (result: ReturnType<typeof setup>['result']) => {
+    await act(async () => {
+      const values = await result.current.prepareThemeExport(['light', 'dark']);
+      if (values) await result.current.createStylesFromSelectedThemes(['light', 'dark'], values);
+    });
+  };
+  const switchBranch = (store: ReturnType<typeof setup>['store']) => {
+    store.dispatch.tokenState.setServerResolverContext({ ...CONTEXT, changeSetId: 'change-set-2' });
   };
 
   beforeEach(() => {
@@ -117,7 +144,7 @@ describe('exporting themes from a Tokens Studio project', () => {
     ['the sign-in has ended', () => fetchMock.mockResolvedValue(answer(401, {})), 'sign-in has ended'],
     ['Studio fails', () => fetchMock.mockResolvedValue(answer(500, {})), '(500)'],
     ['the network fails', () => fetchMock.mockRejectedValue(new TypeError('Failed to fetch')), 'Failed to fetch'],
-    ['one of the themes fails', () => fetchMock.mockResolvedValueOnce(answer(200, { data: {} })).mockResolvedValueOnce(answer(500, {})), '(500)'],
+    ['one of the themes fails', () => fetchMock.mockResolvedValue(answer(200, { data: {} })).mockResolvedValueOnce(answer(500, {})), '(500)'],
     ['Studio answers without resolving', () => fetchMock.mockResolvedValue(answer(200, { data: {}, meta: { errors: { resolution_error: 'resolver unavailable' } } })), 'resolver unavailable'],
   ])('writes nothing to Figma when %s', async (_case, arrange, reason) => {
     arrange();
@@ -159,37 +186,96 @@ describe('exporting themes from a Tokens Studio project', () => {
     }));
   });
 
+  it('writes nothing to Figma when the branch changes while the values load', async () => {
+    const { result, store } = setup();
+    fetchMock.mockImplementation(async () => { switchBranch(store); return answer(200, { data: {} }); });
+
+    expect(await exportVariables(result)).toBe(false);
+    expect(sentTypes()).toEqual([]);
+    expect(errorShown()).toEqual([expect.stringContaining('Nothing was exported to Figma')]);
+  });
+
+  it('gives the links to no theme when the branch changes while Figma creates the variables', async () => {
+    fetchMock.mockResolvedValue(answer(200, { data: {} }));
+    const { result, store } = setup();
+    messageSpy.mockImplementation((async () => { switchBranch(store); return { variableIds: { light: {} } }; }) as any);
+
+    expect(await exportVariables(result)).toBe(false);
+    expect(store.dispatch.tokenState.assignVariableIdsToTheme).not.toHaveBeenCalled();
+    expect(errorShown()).toEqual([expect.stringContaining('were not saved')]);
+    expect(store.getState().uiState.backgroundJobs).toEqual([]);
+  });
+
+  it.each([
+    ['each theme for variables', { variablesNumber: true }, 2],
+    ['the active theme for styles', { stylesColor: true }, 1],
+    ['nothing when the options export neither', {}, 0],
+  ])('loads the values of %s', async (_case, settings, requests) => {
+    fetchMock.mockResolvedValue(answer(200, { data: {} }));
+    const { result } = setup({ settings: settings as any });
+
+    await act(async () => { await result.current.prepareThemeExport(['light', 'dark']); });
+
+    expect(fetchMock).toHaveBeenCalledTimes(requests);
+  });
+
   describe('styles', () => {
-    const exportStyles = async (result: ReturnType<typeof setup>['result']) => {
-      await act(async () => { await result.current.createStylesFromSelectedThemes(['light']); });
-    };
+    const stylesOnly = { stylesColor: true } as any;
 
-    it('creates none while the values from Studio are missing', async () => {
-      const { result, store } = setup();
+    it('loads the active theme\'s values itself, also when the preview has none yet', async () => {
+      fetchMock.mockImplementation(async (_url, { headers }) => (
+        headers.Authorization === 'Bearer renewed' ? answer(200, { data: { 'color.a': '#00ff00' } }) : answer(401, {})
+      ));
 
-      await exportStyles(result);
+      await exportStyles(setup({ settings: stylesOnly }).result);
 
-      expect(sentTypes()).not.toContain(AsyncMessageTypes.CREATE_STYLES);
-      expect(store.dispatch.tokenState.pushThemesToStudio).not.toHaveBeenCalled();
-      expect(errorShown()).toEqual([expect.stringContaining('No styles were exported to Figma')]);
-      expect(store.getState().uiState.backgroundJobs).toEqual([]);
-    });
-
-    it('creates them with the values from Studio, also when Studio returned none', async () => {
-      await exportStyles(setup({ resolved: { 'color.a': '#00ff00' } }).result);
+      expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get('mode')).toBe('dark');
       expect(messageSpy).toHaveBeenCalledWith(expect.objectContaining({
         type: AsyncMessageTypes.CREATE_STYLES,
         tokens: [expect.objectContaining({ name: 'color.a', value: '#00ff00' })],
       }));
+      expect(errorShown()).toEqual([]);
+    });
 
-      messageSpy.mockClear();
-      await exportStyles(setup({ resolved: {} }).result);
-      expect(sentTypes()).toContain(AsyncMessageTypes.CREATE_STYLES);
+    it('creates none when Studio fails', async () => {
+      fetchMock.mockResolvedValue(answer(500, {}));
+      const { result, store } = setup({ settings: stylesOnly });
+
+      await exportStyles(result);
+
+      expect(sentTypes()).toEqual([]);
+      expect(errorShown()).toEqual([expect.stringContaining('Nothing was exported to Figma')]);
+      expect(store.getState().uiState.backgroundJobs).toEqual([]);
+    });
+
+    it('stops and saves no links when the branch changes while Figma creates the styles', async () => {
+      fetchMock.mockResolvedValue(answer(200, { data: {} }));
+      const { result, store } = setup({ settings: stylesOnly });
+      messageSpy
+        .mockImplementationOnce((async () => ({ styleIds: { 'color.a': 'S:1' } })) as any)
+        .mockImplementationOnce((async () => { switchBranch(store); return { styleIds: { 'color.a': 'S:2' } }; }) as any);
+
+      await exportStyles(result);
+
+      expect(store.dispatch.tokenState.assignStyleIdsToCurrentTheme).toHaveBeenCalledTimes(1);
+      expect(store.dispatch.tokenState.pushThemesToStudio).not.toHaveBeenCalled();
+      expect(errorShown()).toEqual([expect.stringContaining('were not saved')]);
+      expect(store.getState().uiState.backgroundJobs).toEqual([]);
+    });
+
+    it('ends the progress display when Figma refuses a style', async () => {
+      fetchMock.mockResolvedValue(answer(200, { data: {} }));
+      const { result, store } = setup({ settings: stylesOnly });
+      messageSpy.mockRejectedValue(new Error('Figma refused'));
+
+      await expect(exportStyles(result)).rejects.toThrow('Figma refused');
+      expect(store.getState().uiState.backgroundJobs).toEqual([]);
     });
 
     it('creates them from local values for other sync providers', async () => {
       await exportStyles(setup({ provider: StorageProviderType.GITHUB, context: null }).result);
 
+      expect(fetchMock).not.toHaveBeenCalled();
       expect(sentTypes()).toContain(AsyncMessageTypes.CREATE_STYLES);
       expect(errorShown()).toEqual([]);
     });

@@ -19,12 +19,13 @@ import {
   uiStateSelector,
   updateModeSelector,
   themesListSelector,
-  storageTypeSelector,
   isTokensStudioSyncSelector,
 } from '@/selectors';
 import { describeStudioSyncError, withStudioAuth } from '@/app/store/providers/tokens-studio/studioAuth';
 import { fetchServerResolvedTokensPerTheme } from '@/utils/tokensStudio/fetchServerResolvedTokensPerTheme';
-import { StorageProviderType } from '@/constants/StorageProviderType';
+import { requestServerResolvedTokens } from '@/utils/tokensStudio/fetchServerResolvedTokens';
+import { activeThemeRequest } from '@/utils/tokensStudio/activeThemeRequest';
+import type { ServerResolverContext } from './models/tokenState';
 import { TokenSetStatus } from '@/constants/TokenSetStatus';
 import { TokenTypes } from '@/constants/TokenTypes';
 import { isEqual } from '@/utils/isEqual';
@@ -63,13 +64,25 @@ export type TokensToRenamePayload = {
   newName: string;
 };
 
+/** The values an export of themes writes, loaded before the export changes anything in Figma. */
+export type ThemeExportValues = {
+  /** The Tokens Studio branch the values belong to. */
+  context: ServerResolverContext | null;
+  /** Per theme id, for the variables: each mode needs its own theme's values. */
+  perTheme: Record<string, Record<string, string>> | null;
+  /** For the styles. */
+  activeTheme: Record<string, string> | null;
+};
+
+/** Sync providers other than Tokens Studio have no server that resolves, so the plugin does. */
+export const LOCAL_EXPORT_VALUES: ThemeExportValues = { context: null, perTheme: null, activeTheme: null };
+
 export default function useTokens() {
   const dispatch = useDispatch<Dispatch>();
   const activeTokenSet = useSelector(activeTokenSetSelector);
   const updateMode = useSelector(updateModeSelector);
   const tokens = useSelector(tokensSelector);
   const themes = useSelector(themesListSelector);
-  const storageType = useSelector(storageTypeSelector);
   const rawSettings = useSelector(settingsStateSelector, isEqual);
   const isTokensStudioSync = useSelector(isTokensStudioSyncSelector);
   // Tokens Studio sync doesn't support extended collections, so the persisted
@@ -372,6 +385,72 @@ export default function useTokens() {
   const serverResolvedTokens = useSelector((state: RootState) => state.tokenState.serverResolvedTokens);
   const serverResolverContext = useSelector((state: RootState) => state.tokenState.serverResolverContext);
 
+  const wantsVariables = settings.variablesBoolean
+    || settings.variablesColor
+    || settings.variablesNumber
+    || settings.variablesString
+    || settings.variablesMotion;
+  const wantsStyles = settings.stylesTypography || settings.stylesColor || settings.stylesGradient || settings.stylesEffect;
+
+  // Whether the user switched the project or branch since the values were loaded. Read from the live store: the
+  // closure's copy can't show a switch. Branches share theme ids, so links could reach the wrong branch.
+  const exportContextChanged = useCallback(({ context }: ThemeExportValues) => {
+    if (!context) return false;
+    const live = store.getState().tokenState.serverResolverContext;
+    return live?.projectId !== context.projectId
+      || live?.changeSetId !== context.changeSetId
+      || live?.apiBaseUrl !== context.apiBaseUrl;
+  }, [store]);
+
+  /**
+   * Loads the values Tokens Studio resolved for an export of themes. Resolves to null, after telling the user, when
+   * they can't be loaded. The export must then stop: the plugin's own resolver lacks functions Studio has, a value it
+   * can't compute is not written, and the variable keeps Figma's default (0 or white).
+   */
+  const prepareThemeExport = useCallback(
+    async (selectedThemes: string[]): Promise<ThemeExportValues | null> => {
+      if (!isTokensStudioSync || !selectedThemes.length || !(wantsVariables || wantsStyles)) return LOCAL_EXPORT_VALUES;
+
+      // From the same render as the tokens and themes this export writes, so a switch since then is noticed.
+      const context = serverResolverContext;
+      if (!context) {
+        notifyToUI('Nothing was exported to Figma. Pull from Tokens Studio, then export again.', { error: true });
+        return null;
+      }
+
+      const job = wantsVariables ? BackgroundJobs.UI_CREATEVARIABLES : BackgroundJobs.UI_CREATE_STYLES;
+      dispatch.uiState.startJob({ name: job, isInfinite: true });
+      try {
+        const [perTheme, activeTheme] = await withStudioAuth((authToken) => Promise.all([
+          wantsVariables
+            ? fetchServerResolvedTokensPerTheme(themes.filter((t) => selectedThemes.includes(t.id)), { ...context, authToken })
+            : null,
+          wantsStyles
+            ? requestServerResolvedTokens({ ...context, authToken, ...activeThemeRequest(store.getState().tokenState) })
+            : null,
+        ]));
+        const values = { context, perTheme, activeTheme };
+        if (exportContextChanged(values)) {
+          notifyToUI('Nothing was exported to Figma, because the project or branch changed. Export again.', { error: true });
+          return null;
+        }
+        return values;
+      } catch (error) {
+        console.error('Failed to load the values from Tokens Studio for the export:', error);
+        const { header, message } = describeStudioSyncError(error);
+        notifyToUI(`Nothing was exported to Figma. ${header}. ${message}`, { error: true });
+        return null;
+      } finally {
+        dispatch.uiState.completeJob(job);
+      }
+    },
+    [dispatch.uiState, exportContextChanged, isTokensStudioSync, serverResolverContext, store, themes, wantsStyles, wantsVariables],
+  );
+
+  const notifyLinksNotSaved = (kind: 'variables' | 'styles') => {
+    notifyToUI(`The project or branch changed during the export, so the links to Figma ${kind} were not saved. Switch back and export ${kind} again to save them.`, { error: true });
+  };
+
   // Asks user which styles to create, then calls Figma with all tokens to create styles
   const createStylesFromSelectedTokenSets = useCallback(
     async (selectedSets: ExportTokenSet[]) => {
@@ -448,22 +527,8 @@ export default function useTokens() {
     [tokens, settings, dispatch.uiState, serverResolvedTokens],
   );
 
-  const createStylesFromSelectedThemes = useCallback(
-    async (selectedThemes: string[]) => {
-      const shouldCreateStyles = (settings.stylesTypography || settings.stylesColor || settings.stylesGradient || settings.stylesEffect) && selectedThemes.length > 0;
-      if (!shouldCreateStyles) return;
-
-      // Without Studio's values the styles would get values the plugin computed, which can be wrong.
-      if (isTokensStudioSync && !serverResolvedTokens) {
-        notifyToUI('No styles were exported to Figma, because the values from Tokens Studio are not loaded. Pull from Tokens Studio, then export again.', { error: true });
-        return;
-      }
-
-      dispatch.uiState.startJob({
-        name: BackgroundJobs.UI_CREATE_STYLES,
-        isInfinite: true,
-      });
-
+  const createThemeStyles = useCallback(
+    async (selectedThemes: string[], values: ThemeExportValues) => {
       let totalTokensToCreate = 0;
       // Iterate over all given selectedThemes, and combine the selectedTokenSets.
       const overallConfig = getOverallConfig(themes, selectedThemes);
@@ -494,7 +559,7 @@ export default function useTokens() {
               const tokensToResolve = mergeTokenGroups(tokens, selectedSets, overallConfig);
               const allTokens = mergeServerResolvedTokens(
                 defaultTokenResolver.setTokens(tokensToResolve),
-                serverResolvedTokens,
+                values.activeTheme,
               );
 
               const tokensFromEnabledSets = allTokens.filter(
@@ -526,6 +591,12 @@ export default function useTokens() {
                 settings,
                 selectedTheme,
               }));
+
+              if (exportContextChanged(values)) {
+                stylesAssigned = false;
+                notifyLinksNotSaved('styles');
+                return;
+              }
 
               Object.assign(allStyleIds, createStylesResult.styleIds);
 
@@ -570,10 +641,25 @@ export default function useTokens() {
           notifyToUI(`${countOfRemovedStyles} styles removed`);
         }
       }
-
-      dispatch.uiState.completeJob(BackgroundJobs.UI_CREATE_STYLES);
     },
-    [dispatch.tokenState, tokens, settings, themes, dispatch.uiState, serverResolvedTokens, isTokensStudioSync],
+    [dispatch.tokenState, tokens, settings, themes, exportContextChanged],
+  );
+
+  const createStylesFromSelectedThemes = useCallback(
+    async (selectedThemes: string[], values: ThemeExportValues) => {
+      if (!wantsStyles || !selectedThemes.length) return;
+
+      dispatch.uiState.startJob({
+        name: BackgroundJobs.UI_CREATE_STYLES,
+        isInfinite: true,
+      });
+      try {
+        await createThemeStyles(selectedThemes, values);
+      } finally {
+        dispatch.uiState.completeJob(BackgroundJobs.UI_CREATE_STYLES);
+      }
+    },
+    [createThemeStyles, dispatch.uiState, wantsStyles],
   );
 
   const renameStylesFromTokens = useCallback(
@@ -738,14 +824,8 @@ export default function useTokens() {
 
   // Resolves to false when the export had to stop, so the caller doesn't go on to create styles.
   const createVariablesFromThemes = useCallback(
-    async (selectedThemes: string[]): Promise<boolean> => {
-      const shouldCreateVariables = (settings.variablesBoolean
-        || settings.variablesColor
-        || settings.variablesNumber
-        || settings.variablesString
-        || settings.variablesMotion)
-        && selectedThemes.length > 0;
-      if (!shouldCreateVariables) return true;
+    async (selectedThemes: string[], values: ThemeExportValues): Promise<boolean> => {
+      if (!wantsVariables || !selectedThemes.length) return true;
 
       dispatch.uiState.startJob({
         name: BackgroundJobs.UI_CREATEVARIABLES,
@@ -753,55 +833,6 @@ export default function useTokens() {
       });
 
       try {
-        // For Tokens Studio OAuth projects, fetch the server-resolved delta
-        // ONCE PER SELECTED THEME so each mode gets the correct values. The
-        // Redux `serverResolvedTokens` is a single flat map built for the
-        // currently active theme — using it for every mode clobbers each mode
-        // with the active theme's values.
-        //
-        // Snapshot the resolver context up front so an in-flight project
-        // switch can't cause us to dispatch A's deltas against B's Redux.
-        const snapshotContext = serverResolverContext;
-        let perThemeServerResolvedTokens: Record<string, Record<string, string>> | null = null;
-        if (storageType.provider === StorageProviderType.TOKENS_STUDIO_OAUTH) {
-          if (!snapshotContext) {
-            notifyToUI('Nothing was exported to Figma. Pull from Tokens Studio, then export again.', { error: true });
-            return false;
-          }
-          const selectedThemeObjects = themes.filter((t) => selectedThemes.includes(t.id));
-          try {
-            perThemeServerResolvedTokens = await withStudioAuth((authToken) => fetchServerResolvedTokensPerTheme(
-              selectedThemeObjects,
-              {
-                apiBaseUrl: snapshotContext.apiBaseUrl,
-                projectId: snapshotContext.projectId,
-                changeSetId: snapshotContext.changeSetId,
-                authToken,
-              },
-            ));
-          } catch (error) {
-            // Never fall back to the plugin's own resolver here: a value it can't compute
-            // is not written, and the variable keeps Figma's default (0 or white).
-            console.error('Failed to resolve tokens in Tokens Studio for the export:', error);
-            const { header, message } = describeStudioSyncError(error);
-            notifyToUI(`Nothing was exported to Figma. ${header}. ${message}`, { error: true });
-            return false;
-          }
-          // Bail out of the write if the user switched project/change-set
-          // mid-fetch — our snapshot no longer describes current state. Read
-          // the LIVE context from the store (not the closure-captured
-          // `serverResolverContext`, which is frozen to the snapshot value
-          // and can never detect an in-flight switch).
-          const liveContext = store.getState().tokenState.serverResolverContext;
-          if (
-            liveContext?.projectId !== snapshotContext.projectId
-            || liveContext?.changeSetId !== snapshotContext.changeSetId
-            || liveContext?.apiBaseUrl !== snapshotContext.apiBaseUrl
-          ) {
-            return false;
-          }
-        }
-
         const createVariableResult = await wrapTransaction(
           {
             name: 'createVariables',
@@ -828,18 +859,22 @@ export default function useTokens() {
             tokens,
             settings,
             selectedThemes,
-            serverResolvedTokens: perThemeServerResolvedTokens,
+            serverResolvedTokens: values.perTheme,
           }),
         );
+        if (exportContextChanged(values)) {
+          notifyLinksNotSaved('variables');
+          return false;
+        }
         dispatch.tokenState.assignVariableIdsToTheme(createVariableResult.variableIds);
         return true;
       } finally {
-        // Always tear down the spinner — otherwise a thrown fetch/dispatch
+        // Always tear down the spinner — otherwise a thrown message/dispatch
         // leaves the infinite UI_CREATEVARIABLES job stuck forever.
         dispatch.uiState.completeJob(BackgroundJobs.UI_CREATEVARIABLES);
       }
     },
-    [dispatch.tokenState, dispatch.uiState, tokens, settings, storageType, serverResolverContext, themes, store],
+    [dispatch.tokenState, dispatch.uiState, tokens, settings, wantsVariables, exportContextChanged],
   );
 
   const renameVariablesFromToken = useCallback(
@@ -901,6 +936,7 @@ export default function useTokens() {
       getStringTokens,
       createStylesFromSelectedTokenSets,
       createStylesFromSelectedThemes,
+      prepareThemeExport,
       pullStyles,
       remapToken,
       remapTokensInGroup,
@@ -927,6 +963,7 @@ export default function useTokens() {
       getStringTokens,
       createStylesFromSelectedTokenSets,
       createStylesFromSelectedThemes,
+      prepareThemeExport,
       pullStyles,
       remapToken,
       remapTokensInGroup,
