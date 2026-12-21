@@ -22,8 +22,7 @@ import {
   storageTypeSelector,
   isTokensStudioSyncSelector,
 } from '@/selectors';
-import { useAuthStore } from '@/app/store/useAuthStore';
-import { tryGetStudioAccessToken } from '@/app/store/providers/tokens-studio/studioAuth';
+import { describeStudioSyncError, withStudioAuth } from '@/app/store/providers/tokens-studio/studioAuth';
 import { fetchServerResolvedTokensPerTheme } from '@/utils/tokensStudio/fetchServerResolvedTokensPerTheme';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 import { TokenSetStatus } from '@/constants/TokenSetStatus';
@@ -454,6 +453,12 @@ export default function useTokens() {
       const shouldCreateStyles = (settings.stylesTypography || settings.stylesColor || settings.stylesGradient || settings.stylesEffect) && selectedThemes.length > 0;
       if (!shouldCreateStyles) return;
 
+      // Without Studio's values the styles would get values the plugin computed, which can be wrong.
+      if (isTokensStudioSync && !serverResolvedTokens) {
+        notifyToUI('No styles were exported to Figma, because the values from Tokens Studio are not loaded. Pull from Tokens Studio, then export again.', { error: true });
+        return;
+      }
+
       dispatch.uiState.startJob({
         name: BackgroundJobs.UI_CREATE_STYLES,
         isInfinite: true,
@@ -568,7 +573,7 @@ export default function useTokens() {
 
       dispatch.uiState.completeJob(BackgroundJobs.UI_CREATE_STYLES);
     },
-    [dispatch.tokenState, tokens, settings, themes, dispatch.uiState, serverResolvedTokens],
+    [dispatch.tokenState, tokens, settings, themes, dispatch.uiState, serverResolvedTokens, isTokensStudioSync],
   );
 
   const renameStylesFromTokens = useCallback(
@@ -731,15 +736,16 @@ export default function useTokens() {
     [dispatch.uiState, tokens, settings],
   );
 
+  // Resolves to false when the export had to stop, so the caller doesn't go on to create styles.
   const createVariablesFromThemes = useCallback(
-    async (selectedThemes: string[]) => {
+    async (selectedThemes: string[]): Promise<boolean> => {
       const shouldCreateVariables = (settings.variablesBoolean
         || settings.variablesColor
         || settings.variablesNumber
         || settings.variablesString
         || settings.variablesMotion)
         && selectedThemes.length > 0;
-      if (!shouldCreateVariables) return;
+      if (!shouldCreateVariables) return true;
 
       dispatch.uiState.startJob({
         name: BackgroundJobs.UI_CREATEVARIABLES,
@@ -757,34 +763,42 @@ export default function useTokens() {
         // switch can't cause us to dispatch A's deltas against B's Redux.
         const snapshotContext = serverResolverContext;
         let perThemeServerResolvedTokens: Record<string, Record<string, string>> | null = null;
-        if (storageType.provider === StorageProviderType.TOKENS_STUDIO_OAUTH && snapshotContext) {
-          const accessToken = useAuthStore.getState().oauthTokens?.accessToken
-            ? await tryGetStudioAccessToken()
-            : null;
-          if (accessToken) {
-            const selectedThemeObjects = themes.filter((t) => selectedThemes.includes(t.id));
-            perThemeServerResolvedTokens = await fetchServerResolvedTokensPerTheme(
+        if (storageType.provider === StorageProviderType.TOKENS_STUDIO_OAUTH) {
+          if (!snapshotContext) {
+            notifyToUI('Nothing was exported to Figma. Pull from Tokens Studio, then export again.', { error: true });
+            return false;
+          }
+          const selectedThemeObjects = themes.filter((t) => selectedThemes.includes(t.id));
+          try {
+            perThemeServerResolvedTokens = await withStudioAuth((authToken) => fetchServerResolvedTokensPerTheme(
               selectedThemeObjects,
               {
                 apiBaseUrl: snapshotContext.apiBaseUrl,
                 projectId: snapshotContext.projectId,
                 changeSetId: snapshotContext.changeSetId,
-                authToken: accessToken,
+                authToken,
               },
-            );
-            // Bail out of the write if the user switched project/change-set
-            // mid-fetch — our snapshot no longer describes current state. Read
-            // the LIVE context from the store (not the closure-captured
-            // `serverResolverContext`, which is frozen to the snapshot value
-            // and can never detect an in-flight switch).
-            const liveContext = store.getState().tokenState.serverResolverContext;
-            if (
-              liveContext?.projectId !== snapshotContext.projectId
-              || liveContext?.changeSetId !== snapshotContext.changeSetId
-              || liveContext?.apiBaseUrl !== snapshotContext.apiBaseUrl
-            ) {
-              return;
-            }
+            ));
+          } catch (error) {
+            // Never fall back to the plugin's own resolver here: a value it can't compute
+            // is not written, and the variable keeps Figma's default (0 or white).
+            console.error('Failed to resolve tokens in Tokens Studio for the export:', error);
+            const { header, message } = describeStudioSyncError(error);
+            notifyToUI(`Nothing was exported to Figma. ${header}. ${message}`, { error: true });
+            return false;
+          }
+          // Bail out of the write if the user switched project/change-set
+          // mid-fetch — our snapshot no longer describes current state. Read
+          // the LIVE context from the store (not the closure-captured
+          // `serverResolverContext`, which is frozen to the snapshot value
+          // and can never detect an in-flight switch).
+          const liveContext = store.getState().tokenState.serverResolverContext;
+          if (
+            liveContext?.projectId !== snapshotContext.projectId
+            || liveContext?.changeSetId !== snapshotContext.changeSetId
+            || liveContext?.apiBaseUrl !== snapshotContext.apiBaseUrl
+          ) {
+            return false;
           }
         }
 
@@ -818,6 +832,7 @@ export default function useTokens() {
           }),
         );
         dispatch.tokenState.assignVariableIdsToTheme(createVariableResult.variableIds);
+        return true;
       } finally {
         // Always tear down the spinner — otherwise a thrown fetch/dispatch
         // leaves the infinite UI_CREATEVARIABLES job stuck forever.

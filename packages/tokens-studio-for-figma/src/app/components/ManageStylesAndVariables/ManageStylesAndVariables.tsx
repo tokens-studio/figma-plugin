@@ -135,8 +135,8 @@ export default function ManageStylesAndVariables({ showModal, setShowModal }: { 
       await createVariablesFromSets(selectedSets);
       await createStylesFromSelectedTokenSets(selectedSets);
     } else if (activeTab === 'useThemes') {
-      await createVariablesFromThemes(selectedThemes);
-      await createStylesFromSelectedThemes(selectedThemes);
+      const variablesDone = await createVariablesFromThemes(selectedThemes);
+      if (variablesDone) await createStylesFromSelectedThemes(selectedThemes);
     }
   }, [
     setShowModal, activeTab, selectedThemes, selectedSets,

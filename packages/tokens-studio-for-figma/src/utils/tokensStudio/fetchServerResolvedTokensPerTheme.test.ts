@@ -2,6 +2,7 @@ import { ThemeObject } from '@/types';
 import { TokenSetStatus } from '@/constants/TokenSetStatus';
 import { fetchServerResolvedTokensPerTheme } from './fetchServerResolvedTokensPerTheme';
 import * as fetchModule from './fetchServerResolvedTokens';
+import { StudioApiError } from './StudioApiError';
 
 const CONTEXT = {
   apiBaseUrl: 'https://api.tokens.studio',
@@ -29,16 +30,16 @@ describe('fetchServerResolvedTokensPerTheme', () => {
   let fetchSpy: jest.SpyInstance;
 
   beforeEach(() => {
-    fetchSpy = jest.spyOn(fetchModule, 'fetchServerResolvedTokens');
+    fetchSpy = jest.spyOn(fetchModule, 'requestServerResolvedTokens');
   });
 
   afterEach(() => {
     jest.restoreAllMocks();
   });
 
-  it('returns null when no themes are selected', async () => {
+  it('returns an empty map when no themes are selected', async () => {
     const result = await fetchServerResolvedTokensPerTheme([], CONTEXT);
-    expect(result).toBeNull();
+    expect(result).toEqual({});
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
@@ -89,22 +90,13 @@ describe('fetchServerResolvedTokensPerTheme', () => {
     expect(fetchSpy.mock.calls[1][0].activeSets).toEqual(['core', 'dark']);
   });
 
-  it('returns null (all-or-nothing) when any theme fetch fails, to avoid mixing server-resolved and local resolution across modes', async () => {
+  it('fails as a whole when any theme fetch fails, so an export never mixes Studio values with local ones', async () => {
     fetchSpy
       .mockResolvedValueOnce({ 'color.bg': '#ffffff' })
-      .mockResolvedValueOnce(null);
+      .mockRejectedValueOnce(new StudioApiError('Unauthorized', 401));
 
-    const result = await fetchServerResolvedTokensPerTheme([themes[0], themes[1]], CONTEXT);
-
-    expect(result).toBeNull();
-  });
-
-  it('returns null when every fetch fails', async () => {
-    fetchSpy.mockResolvedValue(null);
-
-    const result = await fetchServerResolvedTokensPerTheme([themes[0], themes[1]], CONTEXT);
-
-    expect(result).toBeNull();
+    await expect(fetchServerResolvedTokensPerTheme([themes[0], themes[1]], CONTEXT))
+      .rejects.toMatchObject({ status: 401 });
   });
 
   it('forwards apiBaseUrl / projectId / changeSetId / authToken to the underlying fetch', async () => {

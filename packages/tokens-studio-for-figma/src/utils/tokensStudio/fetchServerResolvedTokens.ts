@@ -1,3 +1,5 @@
+import { studioApiErrorFromResponse } from './StudioApiError';
+
 export interface ServerResolveOptions {
   apiBaseUrl: string;
   projectId: string;
@@ -19,60 +21,71 @@ export interface ServerResolveOptions {
  * active theme selections. These are merged on top of the locally-resolved full list
  * in `updateSources.tsx`.
  *
- * Returns null on any error so callers fall back to local resolution silently.
+ * Throws when Studio could not be reached, refused the request (StudioApiError) or could not
+ * resolve the project, so a caller that must not write wrong values can stop.
  *
  * @param options  - Connection context and theme selections
  */
-export async function fetchServerResolvedTokens(
+export async function requestServerResolvedTokens(
   options: ServerResolveOptions,
-): Promise<Record<string, string> | null> {
+): Promise<Record<string, string>> {
   const {
     apiBaseUrl, projectId, changeSetId, authToken, themeSelections, activeSets,
   } = options;
 
-  try {
-    // Build query string: change_set_id + each theme selection as a flat param
-    // e.g. ?change_set_id=abc&color-scheme=blue&foundation=base
-    const params = new URLSearchParams({
-      change_set_id: changeSetId,
-      t: Date.now().toString(), // Cache buster
-    });
-    Object.entries(themeSelections).forEach(([group, option]) => {
-      params.set(group, option);
-    });
-    activeSets?.forEach((set) => {
-      params.append('set', set);
-    });
+  // Build query string: change_set_id + each theme selection as a flat param
+  // e.g. ?change_set_id=abc&color-scheme=blue&foundation=base
+  const params = new URLSearchParams({
+    change_set_id: changeSetId,
+    t: Date.now().toString(), // Cache buster
+  });
+  Object.entries(themeSelections).forEach(([group, option]) => {
+    params.set(group, option);
+  });
+  activeSets?.forEach((set) => {
+    params.append('set', set);
+  });
 
-    const response = await fetch(
-      `${apiBaseUrl}/api/v1/projects/${projectId}/resolved_tokens?${params.toString()}`,
-      {
-        method: 'GET',
-        headers: {
-          Authorization: `Bearer ${authToken}`,
-          'Content-Type': 'application/json',
-        },
+  const response = await fetch(
+    `${apiBaseUrl}/api/v1/projects/${projectId}/resolved_tokens?${params.toString()}`,
+    {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${authToken}`,
+        'Content-Type': 'application/json',
       },
-    );
+    },
+  );
 
-    if (!response.ok) {
-      return null;
-    }
+  if (!response.ok) {
+    throw await studioApiErrorFromResponse(response, 'Tokens Studio could not resolve the tokens');
+  }
 
-    const json = await response.json();
+  // Server returns: { data: { "token.name": "value", ... }, meta: { errors, ... } }
+  const json = await response.json();
 
-    // Server returns: { data: { "token.name": "value", ... }, meta: { ... } }
-    const flatMap: Record<string, string> | null = (
-      json?.data && typeof json.data === 'object' && !Array.isArray(json.data)
-        ? json.data
-        : null
-    );
+  // A resolver outage is answered with 200, no values and this error.
+  const resolutionError = json?.meta?.errors?.resolution_error;
+  if (resolutionError) {
+    throw new Error(`Tokens Studio could not resolve the tokens: ${resolutionError}`);
+  }
 
-    if (!flatMap) {
-      return null;
-    }
+  if (!json?.data || typeof json.data !== 'object' || Array.isArray(json.data)) {
+    throw new Error('Tokens Studio sent no resolved values.');
+  }
 
-    return flatMap;
+  return json.data;
+}
+
+/**
+ * The same request for callers that show values while the user works: returns null on any error so
+ * they fall back to local resolution silently.
+ */
+export async function fetchServerResolvedTokens(
+  options: ServerResolveOptions,
+): Promise<Record<string, string> | null> {
+  try {
+    return await requestServerResolvedTokens(options);
   } catch (error) {
     return null;
   }
