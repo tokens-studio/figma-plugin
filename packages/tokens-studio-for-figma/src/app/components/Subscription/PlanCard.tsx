@@ -97,12 +97,14 @@ export const DetailsLink = styled('button', {
 
 const PriceRow = styled('div', {
   display: 'flex',
-  alignItems: 'flex-end',
+  // The note can wrap; keep the price level with its first line.
+  alignItems: 'baseline',
   gap: '$2',
-  lineHeight: 1,
 });
 
 const Price = styled('span', {
+  flexShrink: 0,
+  lineHeight: 1.4,
   fontSize: '14px',
   fontWeight: '$sansMedium',
   color: '$fgDefault',
@@ -112,8 +114,8 @@ const PriceNote = styled('span', {
   fontSize: '11px',
   fontWeight: '$sansMedium',
   letterSpacing: '-0.11px',
+  lineHeight: 1.46,
   color: '$fgMuted',
-  paddingBottom: 1,
 });
 
 const Actions = styled('div', {
