@@ -85,6 +85,21 @@ describe('readSharedPluginData', () => {
     consoleSpy.mockRestore();
   });
 
+  it('should return the last saved value if the chunks were never written', async () => {
+    // What 2.13.5 left behind when Figma rejected the first chunk
+    const stored: Record<string, string> = {
+      values_meta: JSON.stringify({ type: 'chunked', count: 2 }),
+      values: 'last saved value',
+    };
+    mockNode.getSharedPluginData.mockImplementation((namespace, key) => stored[key] ?? '');
+    const consoleSpy = jest.spyOn(console, 'error').mockImplementation();
+
+    const result = await readSharedPluginData('namespace', 'values', mockNode as unknown as BaseNode);
+    expect(result).toBe('last saved value');
+
+    consoleSpy.mockRestore();
+  });
+
   it('should handle invalid metadata', async () => {
     // Mock invalid metadata
     mockNode.getSharedPluginData.mockImplementation((namespace, key) => {

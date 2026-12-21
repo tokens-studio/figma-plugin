@@ -58,7 +58,10 @@ export async function readSharedPluginData(
         // Check if any chunks are missing
         if (chunks.some((chunk) => !chunk)) {
           console.error('One or more chunks are missing');
-          return null;
+          // Up to 2.13.5 the metadata was written before the chunks, and Figma rejected the chunks. The last
+          // successful save is then still under the main key, which a complete chunked write always clears.
+          const lastSavedValue = node?.getSharedPluginData(namespace, key);
+          return lastSavedValue || null;
         }
 
         // Join chunks and return

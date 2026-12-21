@@ -1,34 +1,48 @@
 /**
- * Splits a string into chunks of specified maximum byte size
+ * Splits a string into chunks whose UTF-8 byte length does not exceed maxBytes,
+ * without breaking UTF-16 surrogate pairs.
  * @param str String to split
- * @param maxBytes Maximum bytes per chunk
+ * @param maxBytes Maximum UTF-8 bytes per chunk
  * @returns Array of string chunks
  */
 export function splitIntoChunks(str: string, maxBytes: number): string[] {
+  if (!str || maxBytes <= 0) {
+    return [];
+  }
+
   const chunks: string[] = [];
-  let currentChunk = '';
-  let currentLength = 0;
-  const maxChars = Math.floor(maxBytes / 2); // Convert bytes to character count for UTF-16
+  let chunkStart = 0;
+  let chunkBytes = 0;
+  let i = 0;
 
-  // Process the string character by character
-  for (let i = 0; i < str.length; i += 1) {
-    const char = str[i];
+  while (i < str.length) {
+    const code = str.charCodeAt(i);
+    let charUnits = 1;
+    let charBytes = 3;
 
-    // If adding this character would exceed the limit, start a new chunk
-    if (currentLength + 1 > maxChars) {
-      chunks.push(currentChunk);
-      currentChunk = char;
-      currentLength = 1;
-    } else {
-      currentChunk += char;
-      currentLength += 1;
+    if (code <= 0x7f) {
+      charBytes = 1;
+    } else if (code <= 0x7ff) {
+      charBytes = 2;
+    } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < str.length) {
+      const next = str.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        charUnits = 2;
+        charBytes = 4;
+      }
     }
+
+    if (chunkBytes > 0 && chunkBytes + charBytes > maxBytes) {
+      chunks.push(str.slice(chunkStart, i));
+      chunkStart = i;
+      chunkBytes = 0;
+    }
+
+    chunkBytes += charBytes;
+    i += charUnits;
   }
 
-  // Add the last chunk if it's not empty
-  if (currentChunk) {
-    chunks.push(currentChunk);
-  }
+  chunks.push(str.slice(chunkStart));
 
   return chunks;
 }
