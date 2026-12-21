@@ -262,10 +262,40 @@ describe('createTokenObj', () => {
     expect(gray500).toBe(baseTokens.input[0]);
   });
 
+  it('replaces duplicate token entries without inheriting fields from earlier tokens', () => {
+    const first = Object.freeze({
+      name: 'a.b',
+      value: '1',
+      description: 'first',
+      type: TokenTypes.OTHER,
+    });
+    const second = Object.freeze({
+      name: 'a.b',
+      value: '2',
+      type: TokenTypes.OTHER,
+    });
+
+    const result = createTokensObject([first, second]);
+    const leaf = (result.other?.values as any).a.b;
+    expect(leaf).toBe(second);
+    expect(leaf).toEqual({
+      name: 'a.b',
+      value: '2',
+      type: TokenTypes.OTHER,
+    });
+    expect('description' in leaf).toBe(false);
+  });
+
   it('preserves immutability on prefix-colliding token paths without mutating inputs', () => {
     const parentToken = Object.freeze({
       name: 'color.brand',
       value: '#ff0000',
+      description: 'first',
+      type: TokenTypes.COLOR,
+    });
+    const replacementParent = Object.freeze({
+      name: 'color.brand',
+      value: '#00ff00',
       type: TokenTypes.COLOR,
     });
     const childToken = Object.freeze({
@@ -282,6 +312,31 @@ describe('createTokenObj', () => {
     const reverse = createTokensObject([childToken, parentToken]);
     expect((reverse.color?.values as any).color.brand.value).toBe('#ff0000');
     expect((reverse.color?.values as any).color.brand.hover).toBe(childToken);
+
+    // Duplicate parent after child-before-parent replaces parent fields without inheriting description while preserving children
+    const childThenDuplicateParent = createTokensObject([childToken, parentToken, replacementParent]);
+    const brandReverseDup = (childThenDuplicateParent.color?.values as any).color.brand;
+    expect(brandReverseDup.value).toBe('#00ff00');
+    expect('description' in brandReverseDup).toBe(false);
+    expect(brandReverseDup.hover).toBe(childToken);
+
+    // Duplicate parent after parent-before-child also drops earlier parent fields while preserving children
+    const parentChildThenDuplicateParent = createTokensObject([parentToken, childToken, replacementParent]);
+    const brandForwardDup = (parentChildThenDuplicateParent.color?.values as any).color.brand;
+    expect(brandForwardDup.value).toBe('#00ff00');
+    expect('description' in brandForwardDup).toBe(false);
+    expect(brandForwardDup.hover).toBe(childToken);
+
+    // Child key colliding with an own property on the parent token does not leak stale parent values on later replacement
+    const collidingChild = Object.freeze({
+      name: 'color.brand.description',
+      value: '#111111',
+      type: TokenTypes.COLOR,
+    });
+    const collidingResult = createTokensObject([collidingChild, parentToken, replacementParent]);
+    const brandColliding = (collidingResult.color?.values as any).color.brand;
+    expect(brandColliding.value).toBe('#00ff00');
+    expect('description' in brandColliding).toBe(false);
   });
 
   it('filters tokens by substring, regex, and invalid regex safely', () => {

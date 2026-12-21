@@ -12,6 +12,7 @@ function setTokenAtPath(
   path: string,
   token: SingleToken,
   insertedTokens: WeakSet<Record<string, unknown>>,
+  childKeys: WeakMap<Record<string, unknown>, Set<string>>,
 ) {
   const keys = path.split('.').filter(isValidKey);
   if (keys.length === 0) return;
@@ -26,13 +27,31 @@ function setTokenAtPath(
       // Preserve immutability if an earlier token sits at a prefix of this path
       current[key] = { ...(existing as Record<string, unknown>) };
     }
-    current = current[key] as Record<string, unknown>;
+    const next = current[key] as Record<string, unknown>;
+    let children = childKeys.get(next);
+    if (!children) {
+      children = new Set<string>();
+      childKeys.set(next, children);
+    }
+    children.add(keys[i + 1]);
+    current = next;
   }
 
   const lastKey = keys[keys.length - 1];
   const existingLeaf = current[lastKey];
-  if (existingLeaf && typeof existingLeaf === 'object' && !Array.isArray(existingLeaf)) {
-    current[lastKey] = { ...(existingLeaf as Record<string, unknown>), ...token };
+  const existingChildren = childKeys.get(existingLeaf as Record<string, unknown>);
+  if (existingChildren) {
+    const merged: Record<string, unknown> = {};
+    existingChildren.forEach((childKey) => {
+      if (Object.prototype.hasOwnProperty.call(token, childKey)) {
+        existingChildren.delete(childKey);
+      } else {
+        merged[childKey] = (existingLeaf as Record<string, unknown>)[childKey];
+      }
+    });
+    Object.assign(merged, token);
+    childKeys.set(merged, existingChildren);
+    current[lastKey] = merged;
   } else {
     // Store the original token reference so React.memo(TokenButton) stays valid
     current[lastKey] = token;
@@ -116,6 +135,7 @@ export function createTokensObject(tokens: (Omit<SingleToken, 'type'> & { type?:
     }
 
     const insertedTokens = new WeakSet<Record<string, unknown>>();
+    const childKeys = new WeakMap<Record<string, unknown>, Set<string>>();
     const obj: CreateTokensObjectResult = {};
 
     for (let i = 0; i < tokens.length; i += 1) {
@@ -138,7 +158,13 @@ export function createTokensObject(tokens: (Omit<SingleToken, 'type'> & { type?:
           obj[propToSet] = { values: {} };
         }
 
-        setTokenAtPath(obj[propToSet]!.values as Record<string, unknown>, cur.name, cur as SingleToken, insertedTokens);
+        setTokenAtPath(
+          obj[propToSet]!.values as Record<string, unknown>,
+          cur.name,
+          cur as SingleToken,
+          insertedTokens,
+          childKeys,
+        );
       }
     }
     return obj;
