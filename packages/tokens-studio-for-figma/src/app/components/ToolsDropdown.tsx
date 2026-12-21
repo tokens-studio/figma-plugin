@@ -8,6 +8,7 @@ import { apiSelector, editProhibitedSelector } from '@/selectors';
 import FileLoadModal from './modals/FileLoadModal';
 import PresetLoadModal from './modals/PresetLoadModal';
 import ExportModal from './modals/ExportModal';
+import { StudioMenuItem } from './StudioPromo/StudioMenuItem';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 import { TOKENS_STUDIO_APP_URL } from '@/constants/TokensStudio';
 
@@ -69,6 +70,8 @@ export default function ToolsDropdown() {
             <DropdownMenu.Item onSelect={handleShowExportModal}>
               {t('exportToFile')}
             </DropdownMenu.Item>
+            <DropdownMenu.Separator />
+            <StudioMenuItem journey="code" source="export-menu">Export to code</StudioMenuItem>
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu>

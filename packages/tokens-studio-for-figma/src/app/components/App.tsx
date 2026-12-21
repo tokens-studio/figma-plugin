@@ -16,6 +16,9 @@ import LoadingBar from './LoadingBar';
 import { ConvertToDTCGModal } from './ConvertToDTCGModal';
 import Subscription from './Subscription';
 import { OAuthDeviceCodeModal } from './Login/OAuthDeviceCodeModal';
+import StudioHub from './StudioPromo/StudioHub';
+import { StudioJourneys } from './StudioPromo/StudioJourneys';
+import { PrototypeBar } from './StudioPromo/PrototypeBar';
 import { useServerTokenResolver } from '@/app/hooks/useServerTokenResolver';
 
 function App() {
@@ -54,6 +57,7 @@ function App() {
               }}
             >
               {activeTab === 'loading' && <FigmaLoading />}
+              {activeTab !== 'loading' && process.env.NODE_ENV !== 'production' && <PrototypeBar />}
               {activeTab !== 'start' && activeTab !== 'loading' && <Navbar />}
               {activeTab === 'start' && <StartScreen />}
               <Tokens isActive={activeTab === 'tokens'} />
@@ -61,12 +65,14 @@ function App() {
               {activeTab === 'secondscreen' && <SecondSceen />}
               {activeTab === 'settings' && <Settings />}
               {activeTab === 'subscription' && <Subscription />}
+              {activeTab === 'studio' && <StudioHub />}
             </Box>
             {activeTab !== 'loading' && activeTab !== 'start' && <Footer />}
           </Box>
 
         </PluginResizerWrapper>
         <ConvertToDTCGModal />
+        <StudioJourneys />
         <OAuthDeviceCodeModal />
       </IconoirProvider>
     </Box>

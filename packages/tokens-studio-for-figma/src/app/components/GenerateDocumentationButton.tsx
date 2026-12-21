@@ -5,6 +5,7 @@ import { SparksSolid } from 'iconoir-react';
 
 import { useGenerateDocumentation } from '@/app/hooks/useGenerateDocumentation';
 import ProBadge from './ProBadge';
+import { StudioMenuHeading, StudioMenuItem } from './StudioPromo/StudioMenuItem';
 
 export default function GenerateDocumentationButton() {
   const { t } = useTranslation(['tokens']);
@@ -34,6 +35,12 @@ export default function GenerateDocumentationButton() {
                 <ProBadge compact campaign="generate-documentation-dropdown" />
               </div>
             </DropdownMenu.Item>
+            <DropdownMenu.Separator />
+            <StudioMenuHeading />
+            <StudioMenuItem journey="checkup" source="tools-menu" badge={false}>Check token health</StudioMenuItem>
+            <StudioMenuItem journey="ask" source="tools-menu" badge={false}>Ask about your tokens</StudioMenuItem>
+            <StudioMenuItem journey="docs" source="tools-menu" badge={false}>Preview a docs site</StudioMenuItem>
+            <StudioMenuItem journey="card" source="tools-menu" badge={false}>Make your system card</StudioMenuItem>
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu>

@@ -23,6 +23,9 @@ import { TokensContext } from '@/context';
 import {
   activeTokenSetSelector, aliasBaseFontSizeSelector, manageThemesModalOpenSelector, scrollPositionSetSelector, showEditFormSelector, tokenFilterSelector, tokensSelector, tokenTypeSelector, usedTokenSetSelector, hideDeprecatedTokensSelector,
 } from '@/selectors';
+import { FileActivity } from './FigmaSync/FileActivity';
+import { WorkNudge } from './StudioPromo/WorkNudge';
+import { StudioStrip } from './StudioPromo/StudioStrip';
 import { ThemeSelector } from './ThemeSelector';
 import { ManageThemesModal } from './ManageThemesModal';
 import { activeTokensTabSelector } from '@/selectors/activeTokensTabSelector';
@@ -297,6 +300,7 @@ function Tokens({ isActive }: { isActive: boolean }) {
             </ToggleGroup>
           </Box>
         </Box>
+        <FileActivity />
         <Box
           css={{
             display: 'flex',
@@ -316,12 +320,18 @@ function Tokens({ isActive }: { isActive: boolean }) {
               flexGrow: 1,
               display: 'flex',
               flexDirection: 'column',
+              position: 'relative',
               height: '100%',
               overflow: 'hidden',
             }}
           >
+            <WorkNudge />
             {activeTokensTab === 'json' ? (
-              <Box css={{ position: 'relative', height: '100%' }}>
+              <Box css={{
+                position: 'relative', display: 'flex', flexDirection: 'column', height: '100%',
+              }}
+              >
+                <StudioStrip journey="code" source="json-view" action="Show me">Need this as CSS, Swift or Kotlin?</StudioStrip>
                 <JSONEditor stringTokens={stringTokens} handleChange={handleChangeJSON} />
                 <StatusToast
                   open={Boolean(error)}

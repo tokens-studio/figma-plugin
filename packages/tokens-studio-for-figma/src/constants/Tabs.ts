@@ -7,4 +7,5 @@ export enum Tabs {
   LOADING = 'loading',
   SECONDSCREEN = 'secondscreen',
   SUBSCRIPTION = 'subscription',
+  STUDIO = 'studio',
 }

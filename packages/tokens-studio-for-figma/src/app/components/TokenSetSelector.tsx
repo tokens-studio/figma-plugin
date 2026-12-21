@@ -15,6 +15,7 @@ import {
   editProhibitedSelector, tokensSelector, uiStateSelector,
 } from '@/selectors';
 import OnboardingExplainer from './OnboardingExplainer';
+import { SidebarPromo } from './StudioPromo/SidebarPromo';
 
 export default function TokenSetSelector({ saveScrollPositionSet }: { saveScrollPositionSet: (tokenSet: string) => void }) {
   const { t } = useTranslation(['tokens']);
@@ -241,6 +242,7 @@ export default function TokenSetSelector({ saveScrollPositionSet }: { saveScroll
             {t('sets.new')}
           </Button>
         </Stack>
+        {!uiState.onboardingExplainerSets && <SidebarPromo />}
         {uiState.onboardingExplainerSets && (
         <OnboardingExplainer data={onboardingData} closeOnboarding={closeOnboarding} />
         )}

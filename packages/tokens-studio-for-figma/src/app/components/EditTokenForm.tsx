@@ -48,6 +48,7 @@ import { SearchableMultiSelect } from './SearchableMultiSelect';
 import { tokenTypesToCreateVariable } from '@/constants/VariableTypes';
 import { ModalOptions } from '@/constants/ModalOptions';
 import { normalizeShadowValue } from '@/utils/normalizeShadowValue';
+import { TokenInCode } from './StudioPromo/TokenInCode';
 import FigmaVariableForm from './FigmaVariableForm';
 
 let lastUsedRenameOption: UpdateMode = UpdateMode.SELECTION;
@@ -986,6 +987,7 @@ function EditTokenForm({ resolvedTokens }: Props) {
           handleFigmaVariableChange={handleFigmaVariableChange}
           handleRemoveFigmaVariable={removeFigmaVariable}
         />
+        <TokenInCode token={internalEditToken} resolvedTokens={resolvedTokens} />
         {internalEditToken.status === EditTokenFormStatus.DUPLICATE && (
           <Stack direction="column" gap={2}>
             <Label>{t('selectTokenSets')}</Label>

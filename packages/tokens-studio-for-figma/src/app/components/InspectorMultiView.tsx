@@ -16,6 +16,7 @@ import { SelectionGroup } from '@/types';
 import { NodeInfo } from '@/types/NodeInfo';
 import { StyleIdBackupKeys } from '@/constants/StyleIdBackupKeys';
 import OnboardingExplainer from './OnboardingExplainer';
+import { LayerInCode } from './StudioPromo/LayerInCode';
 import BulkRemapModal from './modals/BulkRemapModal';
 
 export default function InspectorMultiView({ resolvedTokens, tokenToSearch }: { resolvedTokens: SingleToken[], tokenToSearch: string }) {
@@ -161,6 +162,7 @@ export default function InspectorMultiView({ resolvedTokens, tokenToSearch }: { 
           </Stack>
         )}
       </Box>
+      {uiState.selectionValues.length > 0 && <LayerInCode values={filteredSelectionValues} />}
       {bulkRemapModalVisible && (
         <BulkRemapModal
           isOpen={bulkRemapModalVisible}
