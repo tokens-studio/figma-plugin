@@ -75,4 +75,38 @@ describe('local tokens around the size limit of Figma', () => {
     }
     expect([...file].filter(([key, value]) => key.includes('_chunk_') && value)).toEqual([]);
   });
+
+  it.each([
+    ['growing', 3000, 6000],
+    ['shrinking', 6000, 3000],
+    ['shrinking to a single entry', 3000, 500],
+  ])('keeps the last save if Figma rejects any write while the file is %s', async (_, before, after) => {
+    const lastSave = createTokens(before);
+    const nextSave = createTokens(after, { 'com.figma.scopes': ['NONE'] });
+    await save(lastSave);
+    const savedFile = new Map(file);
+    const accept = mockRootSetSharedPluginData.getMockImplementation()!;
+
+    const saveAndRejectWrite = async (rejected: number) => {
+      file.clear();
+      savedFile.forEach((value, key) => file.set(key, value));
+      let writes = 0;
+      mockRootSetSharedPluginData.mockImplementation((namespace: string, key: string, value: string) => {
+        if (/^values/.test(key)) {
+          writes += 1;
+          if (writes === rejected) throw new Error('rejected');
+        }
+        accept(namespace, key, value);
+      });
+      return save(nextSave).then(() => false, () => true);
+    };
+
+    let rejected = 1;
+    while (await saveAndRejectWrite(rejected)) {
+      expect((await getTokenData())?.values).toEqual(lastSave);
+      rejected += 1;
+    }
+    expect(rejected).toBeGreaterThan(3);
+    expect((await getTokenData())?.values).toEqual(nextSave);
+  });
 });
