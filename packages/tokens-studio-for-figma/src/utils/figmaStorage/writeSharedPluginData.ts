@@ -1,7 +1,7 @@
-import { getUTF16StringSize } from '@/utils/getUTF16StringSize';
+import { getUTF8StringSize } from '@/utils/getUTF8StringSize';
 import { splitIntoChunks } from '@/utils/splitIntoChunks';
 
-// Maximum size for a single chunk in bytes (95KB to stay safely under Figma's 100KB limit)
+// Maximum size for a single chunk in UTF-8 bytes (95KB = 97,280 bytes, safely under Figma's 100,000-byte UTF-8 per-entry limit)
 const MAX_CHUNK_SIZE = 95 * 1024; // 95KB
 
 // Metadata suffix for storing information about chunked data
@@ -74,15 +74,16 @@ export async function writeSharedPluginData(
   // Read existing metadata BEFORE overwriting it so stale chunks can be removed
   const previousMeta = parseChunkMetadata(node?.getSharedPluginData(namespace, metaKey));
 
-  // Get the byte length
-  const byteLength = getUTF16StringSize(value);
+  // Get the UTF-8 byte length (Figma enforces its 100 kB per-entry limit in UTF-8 bytes)
+  const byteLength = getUTF8StringSize(value);
   // If the value is small enough, store it directly
   if (byteLength <= MAX_CHUNK_SIZE) {
+    // Store the data before updating metadata so a failed write cannot leave
+    // metadata pointing to stale or missing single-entry data
+    node?.setSharedPluginData(namespace, key, value);
+
     // Set metadata to indicate single storage
     node?.setSharedPluginData(namespace, metaKey, JSON.stringify({ type: 'single' }));
-
-    // Store the data
-    node?.setSharedPluginData(namespace, key, value);
 
     // Clean up any old chunks
     if (previousMeta?.type === 'chunked' && previousMeta.count) {
@@ -92,11 +93,18 @@ export async function writeSharedPluginData(
       }
     }
   } else {
-    // Split the data into chunks
+    // Split the data into chunks that each fit within Figma's UTF-8 per-entry limit
     const chunks = splitIntoChunks(value, MAX_CHUNK_SIZE);
     const numChunks = chunks.length;
 
-    // Set metadata to indicate chunked storage
+    // Store all chunks BEFORE updating metadata so a failed chunk write cannot
+    // leave metadata pointing to missing chunks
+    for (let i = 0; i < numChunks; i += 1) {
+      const chunkKey = `${key}${CHUNK_SUFFIX_PREFIX}${i}`;
+      node?.setSharedPluginData(namespace, chunkKey, chunks[i]);
+    }
+
+    // Set metadata to indicate chunked storage only after all chunks succeed
     node?.setSharedPluginData(
       namespace,
       metaKey,
@@ -105,12 +113,6 @@ export async function writeSharedPluginData(
         count: numChunks,
       }),
     );
-
-    // Store each chunk
-    for (let i = 0; i < numChunks; i += 1) {
-      const chunkKey = `${key}${CHUNK_SUFFIX_PREFIX}${i}`;
-      node?.setSharedPluginData(namespace, chunkKey, chunks[i]);
-    }
 
     // Clear the main key to avoid confusion
     node?.setSharedPluginData(namespace, key, '');
