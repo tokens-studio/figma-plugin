@@ -46,13 +46,6 @@ export async function readSharedPluginData(
       }
 
       if (metadata.type === 'chunked' && metadata.count) {
-        // A complete chunked save always clears the main key. If it still has a value, Figma rejected the chunks:
-        // up to 2.13.5 the metadata was written first. The main key then holds the last successful save.
-        const lastSavedValue = node?.getSharedPluginData(namespace, key);
-        if (lastSavedValue) {
-          return lastSavedValue;
-        }
-
         // Create an array of promises to read all chunks
         const chunkPromises = Array.from({ length: metadata.count }, (_, i) => {
           const chunkKey = `${key}${CHUNK_SUFFIX_PREFIX}${i}`;
@@ -61,6 +54,13 @@ export async function readSharedPluginData(
 
         // Wait for all chunks to be read
         const chunks = await Promise.all(chunkPromises);
+
+        // A complete chunked save always clears the main key. If it still has a value, Figma rejected the chunks:
+        // up to 2.13.5 the metadata was written first. The main key then holds the last successful save.
+        const lastSavedValue = node?.getSharedPluginData(namespace, key);
+        if (lastSavedValue) {
+          return lastSavedValue;
+        }
 
         // Check if any chunks are missing
         if (chunks.some((chunk) => !chunk)) {
