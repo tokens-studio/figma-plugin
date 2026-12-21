@@ -2,7 +2,7 @@ import { useAuthStore } from '../../useAuthStore';
 import { RefreshError } from '../../../services/RefreshError';
 import { StudioApiError } from '@/utils/tokensStudio/StudioApiError';
 import {
-  describeStudioSyncError, SIGN_IN_REQUIRED, StudioSignInRequiredError, VARIABLES_SOURCE_OF_TRUTH, withStudioAuth,
+  describeStudioSyncError, SIGN_IN_REQUIRED, StudioSignInRequiredError, VARIABLES_SOURCE_OF_TRUTH, tryGetStudioAccessToken, withStudioAuth,
 } from './studioAuth';
 
 const makeTokens = (accessToken: string, expiresInMs: number) => ({
@@ -99,6 +99,42 @@ describe('withStudioAuth', () => {
     useAuthStore.setState({ oauthTokens: null });
 
     await expect(withStudioAuth(jest.fn())).rejects.toBeInstanceOf(StudioSignInRequiredError);
+  });
+});
+
+describe('tryGetStudioAccessToken', () => {
+  const refreshTokens = jest.fn();
+
+  beforeEach(() => {
+    refreshTokens.mockReset();
+    refreshTokens.mockImplementation(async () => useAuthStore.setState({ oauthTokens: makeTokens('fresh', 86400000) }));
+    useAuthStore.setState({ refreshTokens });
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('renews an expired token first', async () => {
+    useAuthStore.setState({ oauthTokens: makeTokens('stale', -1000) });
+
+    await expect(tryGetStudioAccessToken()).resolves.toBe('fresh');
+    expect(refreshTokens).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives null instead of the expired token when the renewal fails', async () => {
+    useAuthStore.setState({ oauthTokens: makeTokens('stale', -1000) });
+    refreshTokens.mockRejectedValue(new RefreshError('transient', 'offline'));
+
+    await expect(tryGetStudioAccessToken()).resolves.toBeNull();
+  });
+
+  it('gives null when signed out', async () => {
+    useAuthStore.setState({ oauthTokens: null });
+
+    await expect(tryGetStudioAccessToken()).resolves.toBeNull();
+    expect(refreshTokens).not.toHaveBeenCalled();
   });
 });
 
