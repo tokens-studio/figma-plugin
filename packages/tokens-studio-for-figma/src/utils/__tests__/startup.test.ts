@@ -1,4 +1,4 @@
-import { mockRootGetSharedPluginData, mockRootSetSharedPluginData } from '../../../tests/__mocks__/figmaMock';
+import { mockDeleteAsync, mockRootGetSharedPluginData, mockRootSetSharedPluginData } from '../../../tests/__mocks__/figmaMock';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 import { startup } from '../plugin';
 import { TokenTypes } from '@/constants/TokenTypes';
@@ -22,9 +22,7 @@ describe('startup', () => {
       initialLoad: false,
       localTokenData: null,
       user: null,
-      authData: null,
       oauthTokens: null,
-      usedEmail: null,
       selectedExportThemes: [],
       activeOrganizationId: null,
     });
@@ -82,9 +80,7 @@ describe('startup', () => {
         },
       },
       user: null,
-      authData: null,
       oauthTokens: null,
-      usedEmail: null,
       selectedExportThemes: [],
       activeOrganizationId: null,
     });
@@ -133,6 +129,13 @@ describe('startup credential cleanup', () => {
     await expect(startup()).resolves.toEqual(expect.objectContaining({
       storageType: { provider: 'constructor', id: 'x' },
     }));
+  });
+
+  it('removes the saved Second Screen session and email from the device', async () => {
+    await startup();
+
+    expect(mockDeleteAsync).toHaveBeenCalledWith('auth');
+    expect(mockDeleteAsync).toHaveBeenCalledWith('usedEmail');
   });
 
   it('does not write to a clean file', async () => {

@@ -18,9 +18,6 @@ import PushDialog from '../PushDialog';
 import OnboardingFlow from '../OnboardingFlow';
 import { Initiator } from '../Initiator';
 import { globalStyles } from '../globalStyles';
-import { AuthContextProvider } from '@/context/AuthContext';
-import SecondScreenSync from '../SecondScreenSync';
-import AuthModal from '../AuthModal';
 import PullDialog from '../PullDialog';
 import { useFigmaTheme } from '@/hooks/useFigmaTheme';
 import Box from '../Box';
@@ -42,7 +39,6 @@ const applicationInitStepLabels = {
 };
 
 export const AppContainer = (params: Props) => {
-  const { authData } = params;
   const { isDarkTheme } = useFigmaTheme();
   const dispatch = useDispatch<Dispatch>();
   const startupProcess = useStartupProcess(params);
@@ -88,7 +84,7 @@ export const AppContainer = (params: Props) => {
 
   globalStyles();
 
-  const appContent = (
+  return (
     <Box css={{ backgroundColor: '$bgDefault', color: '$fgDefault' }}>
       <TermsUpdateModal />
       <LegacyLicenseSignInNotice />
@@ -108,13 +104,9 @@ export const AppContainer = (params: Props) => {
       }
       <WindowResizer />
       <OnboardingFlow />
-      <SecondScreenSync />
-      <AuthModal />
       <BitbucketMigrationDialog />
       <BitbucketSecurityNotice />
       <GenericVersionedHeaderMigrationDialog />
     </Box>
   );
-
-  return <AuthContextProvider authData={authData}>{appContent}</AuthContextProvider>;
 };

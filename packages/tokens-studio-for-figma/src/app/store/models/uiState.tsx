@@ -85,7 +85,6 @@ export interface UIState {
   manageThemesModalOpen: boolean;
   scrollPositionSet: Record<string, number>;
   figmaFonts: Font[]
-  secondScreenEnabled: boolean;
   showAutoSuggest: boolean;
   showConvertTokenFormatModal: boolean;
   sidebarWidth: number;
@@ -156,7 +155,6 @@ export const uiState = createModel<RootModel>()({
     manageThemesModalOpen: false,
     scrollPositionSet: {},
     figmaFonts: [],
-    secondScreenEnabled: false,
     showAutoSuggest: false,
     showConvertTokenFormatModal: false,
     sidebarWidth: 150,
@@ -411,12 +409,6 @@ export const uiState = createModel<RootModel>()({
       return {
         ...state,
         figmaFonts: payload,
-      };
-    },
-    toggleSecondScreen(state) {
-      return {
-        ...state,
-        secondScreenEnabled: !state.secondScreenEnabled,
       };
     },
     setShowAutoSuggest: (state, data: boolean) => ({

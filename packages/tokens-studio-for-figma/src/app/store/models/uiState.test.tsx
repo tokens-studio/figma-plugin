@@ -106,7 +106,6 @@ describe('uiState', () => {
     uiState.setShowBitbucketMigrationDialog(true);
     uiState.setTriggerMigrationEdit({ id: 'bitbucket' });
     uiState.setScrollPositionSet({ global: 120 });
-    uiState.toggleSecondScreen();
     uiState.setShowAutoSuggest(true);
 
     expect(store.getState().uiState).toEqual(expect.objectContaining({
@@ -121,7 +120,6 @@ describe('uiState', () => {
       showBitbucketMigrationDialog: true,
       triggerMigrationEdit: { id: 'bitbucket' },
       scrollPositionSet: { global: 120 },
-      secondScreenEnabled: true,
       showAutoSuggest: true,
     }));
     expect(track).toHaveBeenCalledWith('setDisplayType', { type: 'LIST' });

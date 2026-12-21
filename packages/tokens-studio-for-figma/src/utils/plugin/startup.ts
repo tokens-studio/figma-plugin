@@ -1,7 +1,8 @@
 import {
-  ApiProvidersProperty, AuthDataProperty, LicenseKeyProperty, InitialLoadProperty, OAuthTokensProperty, ActiveOrganizationIdProperty,
+  ApiProvidersProperty, LicenseKeyProperty, InitialLoadProperty, OAuthTokensProperty, ActiveOrganizationIdProperty,
   removeCredentialsFromSavedStorageType,
 } from '@/figmaStorage';
+import { removeSecondScreenData } from '@/figmaStorage/ClientStorageCleanup';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 import { getActiveTheme } from '@/utils/getActiveTheme';
 import { getSelectedExportThemes } from '@/utils/getSelectedExportThemes';
@@ -12,11 +13,11 @@ import { getUsedTokenSet } from '@/utils/getUsedTokenSet';
 import { getUISettings } from '@/utils/uiSettings';
 import { getUserId } from '../../plugin/helpers';
 import { getSavedStorageType, getTokenData } from '../../plugin/node';
-import { UsedEmailProperty } from '@/figmaStorage/UsedEmailProperty';
 
 export async function startup() {
   // Clean credentials that older versions saved into the file before anything reads the storage type
   await removeCredentialsFromSavedStorageType(figma.root);
+  await removeSecondScreenData();
 
   // on startup we need to fetch all the locally available data so we can bootstrap our UI
   const [
@@ -31,9 +32,7 @@ export async function startup() {
     licenseKey,
     initialLoad,
     localTokenData,
-    authData,
     oauthTokens,
-    usedEmail,
     variableExportSettings,
     selectedExportThemes,
     activeOrganizationId,
@@ -49,9 +48,7 @@ export async function startup() {
     LicenseKeyProperty.read(),
     InitialLoadProperty.read(),
     getTokenData(),
-    AuthDataProperty.read(),
     OAuthTokensProperty.read(),
-    UsedEmailProperty.read(),
     getVariableExportSettings(),
     getSelectedExportThemes(),
     ActiveOrganizationIdProperty.read(),
@@ -90,9 +87,7 @@ export async function startup() {
       figmaId: figma.currentUser.id,
       name: figma.currentUser.name,
     } : null,
-    authData,
     oauthTokens,
-    usedEmail,
     selectedExportThemes,
     activeOrganizationId,
   };

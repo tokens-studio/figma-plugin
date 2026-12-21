@@ -1,4 +1,4 @@
-import { cleanupOldTokenPrefixes } from '../ClientStorageCleanup';
+import { cleanupOldTokenPrefixes, removeSecondScreenData } from '../ClientStorageCleanup';
 
 // Mock the Figma API
 const mockKeysAsync = jest.fn();
@@ -75,5 +75,20 @@ describe('ClientStorageCleanup', () => {
     expect(mockDeleteAsync).toHaveBeenCalledWith('file456/tokens/themes');
     expect(mockDeleteAsync).not.toHaveBeenCalledWith('file789/other/data');
     expect(mockDeleteAsync).not.toHaveBeenCalledWith('randomKey');
+  });
+
+  it('should delete only the saved Second Screen session and email', async () => {
+    await removeSecondScreenData();
+
+    expect(mockDeleteAsync.mock.calls).toEqual([['auth'], ['usedEmail']]);
+  });
+
+  it('should not throw when the Second Screen data cannot be deleted', async () => {
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+    mockDeleteAsync.mockRejectedValue(new Error('storage unavailable'));
+
+    await expect(removeSecondScreenData()).resolves.toBeUndefined();
+    expect(consoleError).toHaveBeenCalled();
+    consoleError.mockRestore();
   });
 });
