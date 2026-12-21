@@ -10,6 +10,10 @@ import PresetLoadModal from './modals/PresetLoadModal';
 import ExportModal from './modals/ExportModal';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 import { TOKENS_STUDIO_APP_URL } from '@/constants/TokensStudio';
+import { ExportToCodeDialog } from './ExportToCode/ExportToCodeDialog';
+import { StudioBadge } from './ExportToCode/exportToCodeStyles';
+import { useStudioExportUrl } from './ExportToCode/useStudioExportUrl';
+import { track } from '@/utils/analytics';
 
 export default function ToolsDropdown() {
   const editProhibited = useSelector(editProhibitedSelector);
@@ -19,6 +23,8 @@ export default function ToolsDropdown() {
   const [fileLoadModalVisible, showFileLoadModal] = React.useState(false);
   const [presetLoadModalVisible, showPresetLoadModal] = React.useState(false);
   const [exportModalVisible, showExportModal] = React.useState(false);
+  const [codeStepsVisible, showCodeSteps] = React.useState(false);
+  const studioExportUrl = useStudioExportUrl();
 
   const handleCloseExportModal = useCallback(() => {
     showExportModal(false);
@@ -51,6 +57,25 @@ export default function ToolsDropdown() {
     showExportModal(true);
   }, []);
 
+  // A paid user whose file syncs with Studio goes straight to the project's exports; everyone else sees the steps.
+  const handleExportToCode = useCallback(() => {
+    track('Export To Code Clicked', { source: 'menu', direct: !!studioExportUrl });
+    if (studioExportUrl) {
+      window.open(studioExportUrl, '_blank');
+    } else {
+      showCodeSteps(true);
+    }
+  }, [studioExportUrl]);
+
+  const handleShowCodeStepsFromModal = useCallback(() => {
+    showExportModal(false);
+    showCodeSteps(true);
+  }, []);
+
+  const handleCloseCodeSteps = useCallback(() => {
+    showCodeSteps(false);
+  }, []);
+
   return (
     <>
       <DropdownMenu>
@@ -69,10 +94,18 @@ export default function ToolsDropdown() {
             <DropdownMenu.Item onSelect={handleShowExportModal}>
               {t('exportToFile')}
             </DropdownMenu.Item>
+            <DropdownMenu.Separator />
+            <DropdownMenu.Item onSelect={handleExportToCode} data-testid="export-to-code-menu-item">
+              <span style={{ flexGrow: 1, marginRight: 8 }}>
+                {t('exportToCode.menuItem')}
+              </span>
+              <StudioBadge>STUDIO</StudioBadge>
+            </DropdownMenu.Item>
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu>
-      {exportModalVisible && <ExportModal onClose={handleCloseExportModal} />}
+      {exportModalVisible && <ExportModal onClose={handleCloseExportModal} onShowCodeSteps={handleShowCodeStepsFromModal} />}
+      {codeStepsVisible && <ExportToCodeDialog onClose={handleCloseCodeSteps} />}
       {fileLoadModalVisible && <FileLoadModal onClose={handleCloseFileLoadModal} />}
       {presetLoadModalVisible && <PresetLoadModal onClose={handleClosePresetLoadModal} />}
     </>
