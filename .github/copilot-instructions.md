@@ -91,7 +91,7 @@ The project uses Webpack with the following key configurations:
 
 ### Running the Plugin in Figma
 
-- Use **design-bridge** to run and test a build in real Figma: see [`.claude/skills/design-bridge/SKILL.md`](../.claude/skills/design-bridge/SKILL.md)
+- Use **design-bridge** to run and test a build in real Figma: see [`.agents/skills/design-bridge/SKILL.md`](../.agents/skills/design-bridge/SKILL.md)
 - `tools/figma-bridge/` is the old CDP tool and no longer works with Figma 126.9 and newer
 
 ### Performance Testing
