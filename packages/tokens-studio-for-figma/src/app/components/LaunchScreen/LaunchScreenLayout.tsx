@@ -1,7 +1,7 @@
 import { styled } from '@/stitches.config';
 
 // Full-height dark backdrop shared by the loading and launch screens. Content sits
-// at the bottom; the space above is reserved for the launch artwork.
+// at the bottom; the space above holds the logo or the launch animation.
 export const LaunchScreenLayout = styled('div', {
   position: 'relative',
   display: 'flex',

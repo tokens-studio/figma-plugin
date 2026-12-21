@@ -29,7 +29,7 @@ type Setup = {
   launchScreenPending?: boolean
 };
 
-// Startup steps are stubbed, so lastOpened and the saved settings come straight from the store.
+// Startup steps are stubbed, so the store is seeded with what they would have saved.
 const renderApp = ({ lastOpened, launchScreenPending = false }: Setup) => {
   const store = createMockStore({
     uiState: { lastOpened },
@@ -37,7 +37,7 @@ const renderApp = ({ lastOpened, launchScreenPending = false }: Setup) => {
   });
   const result = render(
     <Provider store={store}>
-      <AppContainer {...({} as unknown as StartupMessage)} />
+      <AppContainer {...({ lastOpened } as unknown as StartupMessage)} />
     </Provider>,
   );
   return { store, ...result };
@@ -116,6 +116,33 @@ describe('AppContainer launch screen', () => {
     });
     // Users accept the Terms when they create their Studio account, so nothing else is asked.
     expect(result.queryByRole('dialog')).toBeNull();
+  });
+
+  it('does not come back when onboarding is reset', async () => {
+    const result = renderApp({ lastOpened: Date.now() });
+    await waitForStartup(result);
+
+    act(() => {
+      result.store.dispatch.uiState.setLastOpened(0);
+    });
+
+    expect(result.queryByTestId('launch-screen')).toBeNull();
+    expect(result.store.getState().settings.launchScreenPending).toBe(false);
+  });
+
+  it('does not come back after logging in and out in the first session', async () => {
+    const result = renderApp({ lastOpened: 0 });
+    await waitForStartup(result);
+
+    act(() => {
+      useAuthStore.setState({ isAuthenticated: true });
+    });
+    act(() => {
+      useAuthStore.setState({ isAuthenticated: false });
+    });
+
+    expect(result.queryByTestId('launch-screen')).toBeNull();
+    expect(result.store.getState().settings.launchScreenPending).toBe(false);
   });
 
   it('is skipped for users already signed in on a first launch, who get the onboarding flow', async () => {

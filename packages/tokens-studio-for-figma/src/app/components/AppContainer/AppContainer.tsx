@@ -1,6 +1,4 @@
-import React, {
-  useCallback, useEffect, useRef, useState,
-} from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import TermsUpdateModal from '../TermsUpdateModal';
 import LegacyLicenseSignInNotice from '../LegacyLicenseSignInNotice';
@@ -30,7 +28,6 @@ import AuthModal from '../AuthModal';
 import PullDialog from '../PullDialog';
 import { useFigmaTheme } from '@/hooks/useFigmaTheme';
 import Box from '../Box';
-import { getLastopened } from '@/selectors';
 import { darkThemeMode, lightThemeMode } from '@/stitches.config';
 import BitbucketMigrationDialog from '../BitbucketMigrationDialog';
 import BitbucketSecurityNotice from '../BitbucketSecurityNotice';
@@ -49,17 +46,12 @@ const applicationInitStepLabels = {
 };
 
 export const AppContainer = (params: Props) => {
-  const { authData } = params;
+  const { authData, lastOpened } = params;
   const { isDarkTheme } = useFigmaTheme();
   const dispatch = useDispatch<Dispatch>();
   const startupProcess = useStartupProcess(params);
   const [showLoadingScreen, setShowLoadingScreen] = useState(true);
   const launchScreenPending = useSelector((state: RootState) => state.settings.launchScreenPending);
-  // 0 only on the first-ever launch; anyone who opened the plugin before never sees the launch screen.
-  const isFirstLaunch = useSelector(getLastopened) === 0;
-  // lastOpened stays 0 for this session, so "Continue without Account" is also remembered here.
-  const [launchScreenDismissed, setLaunchScreenDismissed] = useState(false);
-  const firstLaunchHandled = useRef(false);
 
   const handleCreateAccount = useCallback(() => {
     window.open(`https://${TOKENS_STUDIO_APP_URL}/register`, '_blank');
@@ -70,17 +62,18 @@ export const AppContainer = (params: Props) => {
   } = useAuthStore();
 
   // New users keep seeing the launch screen until they log in or continue without an account.
-  const showLaunchScreen = !isAuthenticated && !launchScreenDismissed && (isFirstLaunch || !!launchScreenPending);
+  const showLaunchScreen = !isAuthenticated && !!launchScreenPending;
 
-  // On the first launch, save that the launch screen is pending so it comes back if the plugin is closed.
-  useEffect(() => {
-    if (showLoadingScreen || firstLaunchHandled.current || !isFirstLaunch) return;
-    firstLaunchHandled.current = true;
-    if (!isAuthenticated) dispatch.settings.setLaunchScreenPending(true);
-  }, [dispatch, showLoadingScreen, isFirstLaunch, isAuthenticated]);
+  // Decides once, as loading ends, whether this is a new user. It uses the startup param (0 only on the
+  // first-ever launch) because "Reset onboarding" sets lastOpened in the store back to 0 mid-session.
+  const finishLoading = useCallback(() => {
+    if (!showLoadingScreen) return;
+    // Read from the store, so a sign-in restored during startup doesn't re-run the startup effect.
+    if (lastOpened === 0 && !useAuthStore.getState().isAuthenticated) dispatch.settings.setLaunchScreenPending(true);
+    setShowLoadingScreen(false);
+  }, [dispatch, showLoadingScreen, lastOpened]);
 
   const handleContinueWithoutAccount = useCallback(() => {
-    setLaunchScreenDismissed(true);
     dispatch.settings.setLaunchScreenPending(false);
   }, [dispatch]);
 
@@ -105,8 +98,8 @@ export const AppContainer = (params: Props) => {
       type: AsyncMessageTypes.CANCEL_OPERATION,
     });
 
-    setShowLoadingScreen(false);
-  }, [dispatch, startupProcess]);
+    finishLoading();
+  }, [dispatch, startupProcess, finishLoading]);
 
   const handlePerformStartup = useCallback(async () => {
     if (
@@ -120,9 +113,9 @@ export const AppContainer = (params: Props) => {
         await startupProcess.next();
       }
     } else if (startupProcess.isComplete) {
-      setShowLoadingScreen(false);
+      finishLoading();
     }
-  }, [startupProcess]);
+  }, [startupProcess, finishLoading]);
 
   useEffect(() => {
     handlePerformStartup();
@@ -168,8 +161,8 @@ export const AppContainer = (params: Props) => {
         !showLoadingScreen && <PullDialog />
       }
       <WindowResizer />
-      {/* On a first launch, wait until the launch screen is gone. */}
-      {!showLaunchScreen && <OnboardingFlow />}
+      {/* On a first launch, wait until the loading and launch screens are gone. */}
+      {!showLoadingScreen && !showLaunchScreen && <OnboardingFlow />}
       <SecondScreenSync />
       <AuthModal />
       <BitbucketMigrationDialog />
