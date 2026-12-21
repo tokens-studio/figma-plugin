@@ -101,6 +101,20 @@ describe('readSharedPluginData', () => {
     expect(result).toBe('last saved value');
   });
 
+  it('should return the chunks of the last save if a later single save was rejected', async () => {
+    // What 2.13.5 leaves behind when it saves over a chunked file and Figma rejects the value
+    const stored: Record<string, string> = {
+      values_meta: JSON.stringify({ type: 'single' }),
+      values: '',
+      values_chunk_0: 'last saved ',
+      values_chunk_1: 'value',
+    };
+    mockNode.getSharedPluginData.mockImplementation((namespace, key) => stored[key] ?? '');
+
+    const result = await readSharedPluginData('namespace', 'values', mockNode as unknown as BaseNode);
+    expect(result).toBe('last saved value');
+  });
+
   it('should handle invalid metadata', async () => {
     // Mock invalid metadata
     mockNode.getSharedPluginData.mockImplementation((namespace, key) => {

@@ -42,7 +42,19 @@ export async function readSharedPluginData(
       if (metadata.type === 'single') {
         // If it's a single chunk, just read the data
         const value = node?.getSharedPluginData(namespace, key);
-        return value || null;
+        if (value) {
+          return value;
+        }
+
+        // A single save never stores an empty value, so Figma rejected this one: 2.13.5 writes the metadata first.
+        // If the save before it was chunked, its chunks are still there.
+        let lastSavedChunks = '';
+        let chunk = node?.getSharedPluginData(namespace, `${key}${CHUNK_SUFFIX_PREFIX}0`);
+        for (let i = 1; chunk; i += 1) {
+          lastSavedChunks += chunk;
+          chunk = node?.getSharedPluginData(namespace, `${key}${CHUNK_SUFFIX_PREFIX}${i}`);
+        }
+        return lastSavedChunks || null;
       }
 
       if (metadata.type === 'chunked' && metadata.count) {
