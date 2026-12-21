@@ -12,8 +12,8 @@ import {
   usedTokenSetSelector,
   editProhibitedSelector,
   localApiStateSelector,
+  hasChangesSelector,
 } from '@/selectors';
-import { useChangedState } from '@/hooks/useChangedState';
 import { isEqual } from '@/utils/isEqual';
 import { StorageTypeCredentials } from '@/types/StorageType';
 import { StorageProviderType } from '@/constants/StorageProviderType';
@@ -266,7 +266,6 @@ export function useTokensStudioOAuth() {
   const dispatch = useDispatch<Dispatch>();
   const { confirm } = useConfirm();
   const { t } = useTranslation(['sync', 'branch', 'general', 'storage']);
-  const { hasChanges } = useChangedState();
   const editProhibited = useSelector(editProhibitedSelector);
   const localApiState = useSelector(localApiStateSelector);
 
@@ -429,6 +428,7 @@ export function useTokensStudioOAuth() {
         throw new Error(message);
       }
 
+      const hasChanges = hasChangesSelector(store.getState());
       if (hasChanges && !editProhibited && localApiState?.provider !== StorageProviderType.LOCAL) {
         const confirmResult = await confirm({
           text: t('unSavedChanges', { ns: 'branch' }) as string,
@@ -511,7 +511,7 @@ export function useTokensStudioOAuth() {
         useAuthStore.setState({ isLoading: false });
       }
     },
-    [dispatch, hasChanges, editProhibited, localApiState, confirm, t],
+    [dispatch, editProhibited, localApiState, confirm, t],
   );
 
   return useMemo(
