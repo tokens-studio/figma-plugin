@@ -12,6 +12,7 @@ import {
   usedTokenSetSelector,
   editProhibitedSelector,
   localApiStateSelector,
+  hasChangesSelector,
 } from '@/selectors';
 import { isEqual } from '@/utils/isEqual';
 import { StorageTypeCredentials } from '@/types/StorageType';
@@ -427,7 +428,7 @@ export function useTokensStudioOAuth() {
         throw new Error(message);
       }
 
-      const hasChanges = store.getState().tokenState.checkForChanges;
+      const hasChanges = hasChangesSelector(store.getState());
       if (hasChanges && !editProhibited && localApiState?.provider !== StorageProviderType.LOCAL) {
         const confirmResult = await confirm({
           text: t('unSavedChanges', { ns: 'branch' }) as string,

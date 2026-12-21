@@ -14,6 +14,7 @@ import { fetchBranches, fetchChangeSetIdForBranch } from '@/utils/tokensStudio/f
 import { RefreshError } from '@/app/services/RefreshError';
 import { SIGN_IN_REQUIRED, VARIABLES_SOURCE_OF_TRUTH } from './studioAuth';
 import { StorageProviderType } from '@/constants/StorageProviderType';
+import { TokenTypes } from '@/constants/TokenTypes';
 
 const mockConfirm = jest.fn();
 
@@ -64,6 +65,14 @@ describe('useTokensStudioOAuth loadProjectTokens', () => {
     } as any);
     jest.mocked(notifyToUI).mockReset();
     mockConfirm.mockReset();
+    store.dispatch.tokenState.setTokenData({
+      values: { global: [] },
+      themes: [],
+      activeTheme: {},
+      hasChangedRemote: false,
+    });
+    const { tokens, themes, tokenFormat } = store.getState().tokenState;
+    store.dispatch.tokenState.setLastSyncedState(JSON.stringify([tokens, themes, tokenFormat], null, 2));
     store.dispatch.tokenState.updateCheckForChanges(false);
     store.dispatch.tokenState.setEditProhibited(false);
     store.dispatch.uiState.setLocalApiState({ provider: StorageProviderType.LOCAL });
@@ -84,8 +93,15 @@ describe('useTokensStudioOAuth loadProjectTokens', () => {
     expect(fetchProjectDataRest).toHaveBeenCalledWith('token', expect.any(String), 'project-1', 'main');
   });
 
-  it('prompts for confirmation when checkForChanges is true on remote storage and cancels if declined', async () => {
-    store.dispatch.tokenState.updateCheckForChanges(true);
+  it('prompts for confirmation when local tokens diverge from lastSyncedState on remote storage and cancels if declined', async () => {
+    store.dispatch.tokenState.setTokenData({
+      values: {
+        global: [{ name: 'color.primary', value: '#ff0000', type: TokenTypes.COLOR }],
+      },
+      themes: [],
+      activeTheme: {},
+      hasChangedRemote: false,
+    });
     store.dispatch.uiState.setLocalApiState({
       provider: StorageProviderType.GITHUB,
       id: 'owner/repo',
@@ -101,7 +117,14 @@ describe('useTokensStudioOAuth loadProjectTokens', () => {
   });
 
   it('loads project tokens after user confirms discarding unsaved remote changes', async () => {
-    store.dispatch.tokenState.updateCheckForChanges(true);
+    store.dispatch.tokenState.setTokenData({
+      values: {
+        global: [{ name: 'color.primary', value: '#ff0000', type: TokenTypes.COLOR }],
+      },
+      themes: [],
+      activeTheme: {},
+      hasChangedRemote: false,
+    });
     store.dispatch.uiState.setLocalApiState({
       provider: StorageProviderType.GITHUB,
       id: 'owner/repo',
@@ -113,6 +136,50 @@ describe('useTokensStudioOAuth loadProjectTokens', () => {
 
     await loadProjectTokens()('project-1', 'main', 'free');
     expect(mockConfirm).toHaveBeenCalledTimes(1);
+    expect(fetchProjectDataRest).toHaveBeenCalledWith('token', expect.any(String), 'project-1', 'main');
+  });
+
+  it('prompts to discard unsaved changes when switching Tokens Studio OAuth project after a failed push even though checkForChanges is false', async () => {
+    store.dispatch.tokenState.updateCheckForChanges(false);
+    store.dispatch.tokenState.setTokenData({
+      values: {
+        global: [{ name: 'color.unsynced', value: '#00ff00', type: TokenTypes.COLOR }],
+      },
+      themes: [],
+      activeTheme: {},
+      hasChangedRemote: false,
+    });
+    store.dispatch.uiState.setLocalApiState({
+      provider: StorageProviderType.TOKENS_STUDIO_OAUTH,
+      id: 'project-0',
+      name: 'Project 0',
+      branch: 'main',
+      orgId: 'free',
+    } as any);
+    mockConfirm.mockResolvedValueOnce(false);
+
+    expect(store.getState().tokenState.checkForChanges).toBe(false);
+    await expect(loadProjectTokens()('project-1', 'main', 'free')).rejects.toThrow('User cancelled pull');
+    expect(mockConfirm).toHaveBeenCalledTimes(1);
+    expect(fetchProjectDataRest).not.toHaveBeenCalled();
+
+    mockConfirm.mockResolvedValueOnce(true);
+    await loadProjectTokens()('project-1', 'main', 'free');
+    expect(mockConfirm).toHaveBeenCalledTimes(2);
+    expect(fetchProjectDataRest).toHaveBeenCalledWith('token', expect.any(String), 'project-1', 'main');
+  });
+
+  it('does not prompt when switching Tokens Studio OAuth project with no local divergence', async () => {
+    store.dispatch.uiState.setLocalApiState({
+      provider: StorageProviderType.TOKENS_STUDIO_OAUTH,
+      id: 'project-0',
+      name: 'Project 0',
+      branch: 'main',
+      orgId: 'free',
+    } as any);
+
+    await loadProjectTokens()('project-1', 'main', 'free');
+    expect(mockConfirm).not.toHaveBeenCalled();
     expect(fetchProjectDataRest).toHaveBeenCalledWith('token', expect.any(String), 'project-1', 'main');
   });
 
