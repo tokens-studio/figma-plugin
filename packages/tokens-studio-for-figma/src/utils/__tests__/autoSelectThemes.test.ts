@@ -100,4 +100,24 @@ describe('autoSelectFirstThemesPerGroup', () => {
 
     expect(result).toEqual({ mode: 'light', size: 'desktop' });
   });
+
+  it('skips the theme that a selected theme extends and selects the next one in its group', () => {
+    const result = autoSelectFirstThemesPerGroup([
+      theme('light', 'mode'),
+      theme('dark', 'mode'),
+      theme('light-brand', 'mode/brand', 'light'),
+    ], { 'mode/brand': 'light-brand' });
+
+    expect(result).toEqual({ 'mode/brand': 'light-brand', mode: 'dark' });
+  });
+
+  it('selects the first theme of each group when no selection is given', () => {
+    const result = autoSelectFirstThemesPerGroup([
+      theme('light', 'mode'),
+      theme('dark', 'mode'),
+      theme('desktop', 'size'),
+    ]);
+
+    expect(result).toEqual({ mode: 'light', size: 'desktop' });
+  });
 });
