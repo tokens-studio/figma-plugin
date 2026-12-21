@@ -1,8 +1,63 @@
-import set from 'set-value';
 import extend from 'just-extend';
 import tokenTypes from '../../config/tokenType.defs.json';
 import { DeepKeyTokenMap, SingleToken, TokenTypeSchema } from '@/types/tokens';
 import { TokenTypes } from '@/constants/TokenTypes';
+
+function isValidKey(key: string): boolean {
+  return key !== '__proto__' && key !== 'constructor' && key !== 'prototype';
+}
+
+function setTokenAtPath(
+  root: Record<string, unknown>,
+  path: string,
+  token: SingleToken,
+  insertedTokens: WeakSet<Record<string, unknown>>,
+  childKeys: WeakMap<Record<string, unknown>, Set<string>>,
+) {
+  const keys = path.split('.').filter(isValidKey);
+  if (keys.length === 0) return;
+
+  let current = root;
+  for (let i = 0; i < keys.length - 1; i += 1) {
+    const key = keys[i];
+    const existing = current[key];
+    if (!existing || typeof existing !== 'object' || Array.isArray(existing)) {
+      current[key] = {};
+    } else if (insertedTokens.has(existing as Record<string, unknown>)) {
+      // Preserve immutability if an earlier token sits at a prefix of this path
+      current[key] = { ...(existing as Record<string, unknown>) };
+    }
+    const next = current[key] as Record<string, unknown>;
+    let children = childKeys.get(next);
+    if (!children) {
+      children = new Set<string>();
+      childKeys.set(next, children);
+    }
+    children.add(keys[i + 1]);
+    current = next;
+  }
+
+  const lastKey = keys[keys.length - 1];
+  const existingLeaf = current[lastKey];
+  const existingChildren = childKeys.get(existingLeaf as Record<string, unknown>);
+  if (existingChildren) {
+    const merged: Record<string, unknown> = {};
+    existingChildren.forEach((childKey) => {
+      if (Object.prototype.hasOwnProperty.call(token, childKey)) {
+        existingChildren.delete(childKey);
+      } else {
+        merged[childKey] = (existingLeaf as Record<string, unknown>)[childKey];
+      }
+    });
+    Object.assign(merged, token);
+    childKeys.set(merged, existingChildren);
+    current[lastKey] = merged;
+  } else {
+    // Store the original token reference so React.memo(TokenButton) stays valid
+    current[lastKey] = token;
+    insertedTokens.add(token as Record<string, unknown>);
+  }
+}
 
 type CreateTokensObjectResult = Partial<Record<TokenTypes, {
   values: DeepKeyTokenMap
@@ -70,26 +125,48 @@ export function appendTypeToToken(token: Omit<SingleToken, 'type'> & { type?: To
 // Creates a tokens object so that tokens are displayed in groups in the UI.
 export function createTokensObject(tokens: (Omit<SingleToken, 'type'> & { type?: TokenTypes; })[], tokenFilter = '') {
   if (tokens.length > 0) {
-    const obj = tokens.reduce<CreateTokensObjectResult>((acc, cur) => {
-      let hasSubstring:boolean = false;
+    let filterRegex: RegExp | null = null;
+    if (tokenFilter !== '') {
       try {
-        hasSubstring = cur.name?.toLowerCase().search(tokenFilter?.toLowerCase()) >= 0;
+        filterRegex = new RegExp(tokenFilter.toLowerCase());
       } catch {
-        hasSubstring = cur.name?.indexOf(tokenFilter) >= 0;
+        filterRegex = null;
       }
-      if (tokenFilter === '' || hasSubstring) {
-        const propToSet = cur.type ? cur.type : transformName(cur.name.split('.').slice(0, 1).toString());
+    }
 
-        if (!acc[propToSet]?.values) {
-          acc[propToSet] = { values: {} };
+    const insertedTokens = new WeakSet<Record<string, unknown>>();
+    const childKeys = new WeakMap<Record<string, unknown>, Set<string>>();
+    const obj: CreateTokensObjectResult = {};
+
+    for (let i = 0; i < tokens.length; i += 1) {
+      const cur = tokens[i];
+      let matchesFilter = true;
+      if (tokenFilter !== '') {
+        if (filterRegex) {
+          matchesFilter = cur.name ? filterRegex.test(cur.name.toLowerCase()) : false;
+        } else {
+          matchesFilter = cur.name ? cur.name.indexOf(tokenFilter) >= 0 : false;
+        }
+      }
+
+      if (matchesFilter) {
+        const dotIndex = cur.name.indexOf('.');
+        const firstSegment = dotIndex >= 0 ? cur.name.slice(0, dotIndex) : cur.name;
+        const propToSet = cur.type ? cur.type : transformName(firstSegment);
+
+        if (!obj[propToSet]?.values) {
+          obj[propToSet] = { values: {} };
         }
 
-        // we can use ! here because in the previous block we are ensuring
-        // the values object exists
-        set(acc[propToSet]!.values, cur.name, extend(true, {}, cur) as SingleToken);
+        setTokenAtPath(
+          obj[propToSet]!.values as Record<string, unknown>,
+          cur.name,
+          cur as SingleToken,
+          insertedTokens,
+          childKeys,
+        );
       }
-      return acc;
-    }, {});
+    }
     return obj;
   }
   return {};

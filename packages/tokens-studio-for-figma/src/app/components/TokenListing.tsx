@@ -1,10 +1,8 @@
 import React from 'react';
-import { useDispatch, useSelector } from 'react-redux';
-import { HTML5Backend } from 'react-dnd-html5-backend';
-import { DndProvider } from 'react-dnd';
+import { useDispatch, useSelector, useStore } from 'react-redux';
 import { DeepKeyTokenMap, EditTokenObject, TokenTypeSchema } from '@/types/tokens';
 import TokenGroup from './TokenGroup/TokenGroup';
-import { Dispatch } from '../store';
+import { Dispatch, RootState } from '../store';
 import { TokenTypes } from '@/constants/TokenTypes';
 import { collapsedSelector, collapsedTokenTypeObjSelector, showEmptyGroupsSelector } from '@/selectors';
 import { EditTokenFormStatus } from '@/constants/EditTokenFormStatus';
@@ -25,9 +23,11 @@ const TokenListing: React.FC<React.PropsWithChildren<React.PropsWithChildren<Pro
   tokenKey, label, schema, values, isPro,
 }) => {
   const showEmptyGroups = useSelector(showEmptyGroupsSelector);
-  const collapsedTokenTypeObj = useSelector(collapsedTokenTypeObjSelector);
-  const collapsed = useSelector(collapsedSelector);
+  const isCollapsed = useSelector(
+    (state: RootState) => Boolean(collapsedTokenTypeObjSelector(state)[tokenKey as TokenTypes]),
+  );
   const dispatch = useDispatch<Dispatch>();
+  const store = useStore<RootState>();
 
   const showForm = React.useCallback(
     ({ token, name, status }: ShowFormOptions) => {
@@ -64,7 +64,10 @@ const TokenListing: React.FC<React.PropsWithChildren<React.PropsWithChildren<Pro
   const handleSetIntCollapsed = React.useCallback(
     (e: React.MouseEvent<HTMLButtonElement>) => {
       e.stopPropagation();
+      const state = store.getState();
+      const collapsedTokenTypeObj = collapsedTokenTypeObjSelector(state);
       if (e.altKey) {
+        const collapsed = collapsedSelector(state);
         dispatch.uiState.toggleCollapsed();
         const newCollapsedObj = Object.keys(collapsedTokenTypeObj).reduce<Record<string, boolean>>((acc, key) => {
           acc[key] = !collapsed;
@@ -78,7 +81,7 @@ const TokenListing: React.FC<React.PropsWithChildren<React.PropsWithChildren<Pro
         });
       }
     },
-    [dispatch, collapsedTokenTypeObj, tokenKey, collapsed],
+    [dispatch, store, tokenKey],
   );
 
   if (!values && !showEmptyGroups) return null;
@@ -92,18 +95,18 @@ const TokenListing: React.FC<React.PropsWithChildren<React.PropsWithChildren<Pro
         label={label}
         isPro={isPro}
         showNewForm={showNewForm}
-        isCollapsed={collapsedTokenTypeObj[tokenKey as TokenTypes]}
+        isCollapsed={isCollapsed}
       />
       {values && (
-        <DndProvider backend={HTML5Backend}>
-          <Box
-            data-testid={`tokenlisting-${tokenKey}-content`}
-            css={{
-              padding: '$4',
-              display: collapsedTokenTypeObj[tokenKey as TokenTypes] ? 'none' : 'block',
-              paddingTop: '$1',
-            }}
-          >
+        <Box
+          data-testid={`tokenlisting-${tokenKey}-content`}
+          css={{
+            padding: '$4',
+            display: isCollapsed ? 'none' : 'block',
+            paddingTop: '$1',
+          }}
+        >
+          {!isCollapsed && (
             <TokenGroup
               tokenValues={values}
               showNewForm={showNewForm}
@@ -111,8 +114,8 @@ const TokenListing: React.FC<React.PropsWithChildren<React.PropsWithChildren<Pro
               schema={schema}
               tokenKey={tokenKey}
             />
-          </Box>
-        </DndProvider>
+          )}
+        </Box>
       )}
     </Box>
   );

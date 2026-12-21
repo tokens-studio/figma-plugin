@@ -1,6 +1,6 @@
 import React from 'react';
 import { SingleToken } from '@/types/tokens';
-import { TokensContext } from '@/context';
+import { TokensContext, getResolvedToken } from '@/context';
 import StyledBrokenReferenceIndicator from './StyledBrokenReferenceIndicator';
 
 type Props = {
@@ -11,8 +11,8 @@ export default function BrokenReferenceIndicator({ token }: Props) {
   const tokensContext = React.useContext(TokensContext);
 
   const failedToResolve = React.useMemo(() => (
-    tokensContext.resolvedTokens.find((t) => t.name === token.name)?.failedToResolve
-  ), [token, tokensContext.resolvedTokens]);
+    getResolvedToken(tokensContext, token.name)?.failedToResolve
+  ), [token.name, tokensContext]);
 
   if (failedToResolve) {
     return (

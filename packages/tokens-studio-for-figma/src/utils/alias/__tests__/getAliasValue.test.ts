@@ -544,4 +544,28 @@ describe('getAliasValue', () => {
       expect(getAliasValue({ ...token, value: token.input, type: token.type } as SingleToken, allTokens as unknown as SingleToken[], false)).toEqual(token.value);
     });
   });
+
+  it('resolves aliases identically when given a ReadonlyMap lookup', () => {
+    const tokenMap = new Map<string, SingleToken>();
+    (allTokens as unknown as SingleToken[]).forEach((t) => {
+      if (!tokenMap.has(t.name)) {
+        tokenMap.set(t.name, t);
+      }
+    });
+
+    allTokens.forEach((token) => {
+      expect(
+        getAliasValue({ ...token, value: token.input, type: token.type } as SingleToken, tokenMap, false),
+      ).toEqual(token.value);
+    });
+  });
+
+  it('invalidates cached lookup when an array grows', () => {
+    const dynamicTokens: SingleToken[] = [
+      { name: 'color.base', value: '#112233', type: TokenTypes.COLOR },
+    ];
+    expect(getAliasValue('{color.late}', dynamicTokens)).toEqual('{color.late}');
+    dynamicTokens.push({ name: 'color.late', value: '#445566', type: TokenTypes.COLOR });
+    expect(getAliasValue('{color.late}', dynamicTokens)).toEqual('#445566');
+  });
 });

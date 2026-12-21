@@ -15,6 +15,33 @@ import { isSingleInternalTokenValueObject } from '../is/isSingleInternalTokenVal
 
 type TokenNameNodeType = string | undefined;
 
+type TokenLookup = SingleToken[] | ReadonlyMap<string, SingleToken>;
+
+const EMPTY_TOKEN_MAP: ReadonlyMap<string, SingleToken> = new Map();
+const tokenMapCache = new WeakMap<SingleToken[], { length: number; map: Map<string, SingleToken> }>();
+
+function getTokenLookupMap(tokens: TokenLookup): ReadonlyMap<string, SingleToken> {
+  if (tokens instanceof Map) {
+    return tokens;
+  }
+  if (!Array.isArray(tokens) || tokens.length === 0) {
+    return EMPTY_TOKEN_MAP;
+  }
+  const cached = tokenMapCache.get(tokens);
+  if (cached && cached.length === tokens.length) {
+    return cached.map;
+  }
+  const map = new Map<string, SingleToken>();
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i];
+    if (token && !map.has(token.name)) {
+      map.set(token.name, token);
+    }
+  }
+  tokenMapCache.set(tokens, { length: tokens.length, map });
+  return map;
+}
+
 function getReturnedValue(token: SingleToken | string | number) {
   if (
     typeof token === 'object'
@@ -50,15 +77,15 @@ function replaceAliasWithResolvedReference(
 
 export function getAliasValue(
   token: SingleToken | string | number,
-  tokens: SingleToken[] = [],
+  tokens: TokenLookup = [],
   isResolved: boolean = true,
   previousCount: number = 0,
 ): string | number | TokenTypographyValue | TokenBoxshadowValue | TokenBorderValue | TokenMotionValue | Array<TokenBoxshadowValue> | null {
-  // Big O((n ^ 3) (n = amount of tokens)
   let returnedValue: ReturnType<typeof getReturnedValue> | null = getReturnedValue(token);
   try {
     const tokenReferences: string[] | null = typeof returnedValue === 'string' ? getRootReferences(returnedValue) : null;
     if (tokenReferences?.length) {
+      const tokensMap = getTokenLookupMap(tokens);
       const resolvedReferences = Array.from(tokenReferences).map((ref) => {
         if (ref.length > 1) {
           let nameToLookFor: string;
@@ -72,7 +99,7 @@ export function getAliasValue(
           }
           const nameToLookForReferences = getRootReferences(nameToLookFor);
           if (nameToLookForReferences?.length) {
-            nameToLookFor = String(getAliasValue(nameToLookFor, tokens, isResolved, previousCount));
+            nameToLookFor = String(getAliasValue(nameToLookFor, tokensMap, isResolved, previousCount));
           }
 
           const tokenAliasSplitted = nameToLookFor.split('.');
@@ -80,14 +107,12 @@ export function getAliasValue(
           const tokenAliasLastExcluded = tokenAliasSplitted.join('.');
           const tokenAliasSplittedLastPrevious: number = Number(tokenAliasSplitted.pop());
           const tokenAliasLastPreviousExcluded = tokenAliasSplitted.join('.');
-          const foundToken = tokens.find(
-            (t) => t.name === nameToLookFor
-              || t.name === tokenAliasLastExcluded
-              || t.name === tokenAliasLastPreviousExcluded,
-          );
+          const foundToken = tokensMap.get(nameToLookFor)
+            ?? (tokenAliasLastExcluded ? tokensMap.get(tokenAliasLastExcluded) : undefined)
+            ?? (tokenAliasLastPreviousExcluded ? tokensMap.get(tokenAliasLastPreviousExcluded) : undefined);
 
           if (foundToken?.name === nameToLookFor) {
-            return getAliasValue(foundToken, tokens, isResolved, previousCount);
+            return getAliasValue(foundToken, tokensMap, isResolved, previousCount);
           }
 
           if (
@@ -98,7 +123,7 @@ export function getAliasValue(
             const { value } = foundToken;
             if (typeof value === 'object' && !Array.isArray(value)) {
               const resolvedValue = value[tokenAliasSplittedLast as keyof typeof value] as string | number;
-              return getAliasValue(resolvedValue, tokens, isResolved, previousCount);
+              return getAliasValue(resolvedValue, tokensMap, isResolved, previousCount);
             }
           }
 
@@ -113,7 +138,7 @@ export function getAliasValue(
             const rawValueEntry = foundToken?.rawValue[tokenAliasSplittedLastPrevious];
             return getAliasValue(
               rawValueEntry[tokenAliasSplittedLast as keyof typeof rawValueEntry] || tokenAliasSplittedLastPrevious,
-              tokens,
+              tokensMap,
               isResolved,
               previousCount,
             );
@@ -145,18 +170,19 @@ export function getAliasValue(
           && !isResolved
           && previousCount === 0
         ) {
+          const tokensMap = getTokenLookupMap(tokens);
           if (
             token?.$extensions?.['studio.tokens']?.modify?.type === ColorModifierTypes.MIX
             && checkIfAlias(token?.$extensions?.['studio.tokens']?.modify?.color)
           ) {
             return convertModifiedColorToHex(rgbColor, {
               ...token.$extensions?.['studio.tokens']?.modify,
-              value: String(getAliasValue(token?.$extensions?.['studio.tokens']?.modify?.value, tokens)),
+              value: String(getAliasValue(token?.$extensions?.['studio.tokens']?.modify?.value, tokensMap)),
               color:
                 String(
                   getAliasValue(
                     token?.$extensions?.['studio.tokens']?.modify?.color,
-                    tokens,
+                    tokensMap,
                     isResolved,
                     previousCount,
                   ),
@@ -166,7 +192,7 @@ export function getAliasValue(
           return convertModifiedColorToHex(rgbColor, {
             ...token.$extensions?.['studio.tokens']?.modify,
             value: String(
-              getAliasValue(token?.$extensions?.['studio.tokens']?.modify?.value, tokens, isResolved, previousCount),
+              getAliasValue(token?.$extensions?.['studio.tokens']?.modify?.value, tokensMap, isResolved, previousCount),
             ),
           });
         }

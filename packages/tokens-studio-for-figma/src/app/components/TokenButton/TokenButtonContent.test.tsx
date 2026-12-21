@@ -2,7 +2,7 @@ import React from 'react';
 import { Provider } from 'react-redux';
 import { createMockStore, render } from '../../../../tests/config/setupTest';
 import TokenButtonContent from './TokenButtonContent';
-import { TokensContext } from '@/context';
+import { TokensContext, createResolvedTokensMap } from '@/context';
 import { TokenTypes } from '@/constants/TokenTypes';
 import { SingleToken } from '@/types/tokens';
 import { ResolveTokenValuesResult } from '@/utils/tokenHelpers';
@@ -68,9 +68,44 @@ describe('TokenButtonContent', () => {
     expect(gradientTokenToCss).not.toHaveBeenCalled();
   });
 
-  it('rounds the corners of a border radius token by its value', () => {
+  it('rounds the corners of a border radius token by its value via inline style', () => {
     const radius = { name: 'radius.pill', type: TokenTypes.BORDER_RADIUS, value: '13' } as ResolveTokenValuesResult;
-    const { getByText } = renderButton(radius, { resolvedTokens: [radius] });
+    const { getByText, getByRole } = renderButton(radius, { resolvedTokens: [radius] });
     expect(getByText('pill')).toBeInTheDocument();
+    expect(getByRole('button')).toHaveStyle({ borderRadius: '13px' });
+  });
+
+  it('applies dynamic color swatch background via inline style using resolvedTokensMap', () => {
+    const mockStore = createMockStore({ uiState: { displayType: 'GRID' } });
+    const resolvedTokensMap = createResolvedTokensMap([brand]);
+    const { getByRole } = render(
+      <Provider store={mockStore}>
+        <TokensContext.Provider value={{ resolvedTokens: [], resolvedTokensMap }}>
+          <TokenButtonContent token={brand} type={TokenTypes.COLOR} active={false} onClick={jest.fn()} />
+        </TokensContext.Provider>
+      </Provider>,
+    );
+    expect(getByRole('button').style.getPropertyValue('--backgroundColor')).toBe('#ff0000');
+  });
+
+  it('renders BrokenReferenceIndicator from resolvedTokensMap when failedToResolve is true', () => {
+    const broken = {
+      name: 'color.broken',
+      value: '{missing.token}',
+      type: TokenTypes.COLOR,
+      failedToResolve: true,
+    } as ResolveTokenValuesResult;
+    const mockStore = createMockStore({ uiState: { displayType: 'LIST' } });
+    const resolvedTokensMap = createResolvedTokensMap([broken]);
+    const { container } = render(
+      <Provider store={mockStore}>
+        <TokensContext.Provider value={{ resolvedTokens: [], resolvedTokensMap }}>
+          <TokenButtonContent token={broken} type={TokenTypes.COLOR} active={false} onClick={jest.fn()} />
+        </TokensContext.Provider>
+      </Provider>,
+    );
+    // Button should have two children: BrokenReferenceIndicator + StyledTokenButtonText
+    const button = container.querySelector('button');
+    expect(button?.children.length).toBe(2);
   });
 });
