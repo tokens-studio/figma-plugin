@@ -30,8 +30,11 @@ import { isEqual } from '@/utils/isEqual';
 import { categorizeError } from '@/utils/error/categorizeError';
 import usePullDialog from '../hooks/usePullDialog';
 import { Tabs } from '@/constants/Tabs';
-import { useTokensStudio, useTokensStudioOAuth } from './providers/tokens-studio';
+import { useTokensStudioOAuth } from './providers/tokens-studio';
 import { notifyToUI } from '@/plugin/notifiers';
+import { BITBUCKET_SECURITY_NOTICE_MAX_VIEWS } from '@/constants/BitbucketSecurityNotice';
+import { savesNewBitbucketApiToken } from '@/utils/bitbucketSecurityNotice';
+import { apiProvidersSelector } from '@/selectors/apiProvidersSelector';
 
 export type PushOverrides = { branch: string; commitMessage: string };
 
@@ -52,6 +55,7 @@ export default function useRemoteTokens() {
   const tokens = useSelector(tokensSelector);
   const themes = useSelector(themesListSelector);
   const activeTab = useSelector(activeTabSelector);
+  const apiProviders = useSelector(apiProvidersSelector);
   const currentActiveTheme = useSelector(activeThemeSelector);
   const currentUsedTokenSet = useSelector(usedTokenSetSelector);
   const { showPullDialog, closePullDialog, showPullDialogError } = usePullDialog();
@@ -88,12 +92,6 @@ export default function useRemoteTokens() {
   const {
     addNewSupernovaCredentials, syncTokensWithSupernova, pushTokensToSupernova, pullTokensFromSupernova,
   } = useSupernova();
-  const {
-    addNewTokensStudioCredentials,
-    syncTokensWithTokensStudio,
-    pushTokensToTokensStudio,
-    pullTokensFromTokensStudio,
-  } = useTokensStudio();
   const {
     syncTokensWithTokensStudioOAuth,
     pullTokensFromTokensStudioOAuth,
@@ -156,11 +154,6 @@ export default function useRemoteTokens() {
             remoteData = await pullTokensFromSupernova(context);
             break;
           }
-          case StorageProviderType.TOKENS_STUDIO: {
-            remoteData = await pullTokensFromTokensStudio(context);
-            dispatch.tokenState.setTokenFormat(TokenFormatOptions.DTCG);
-            break;
-          }
           case StorageProviderType.TOKENS_STUDIO_OAUTH: {
             remoteData = await pullTokensFromTokensStudioOAuth(context as any);
             dispatch.tokenState.setTokenFormat(TokenFormatOptions.DTCG);
@@ -194,7 +187,10 @@ export default function useRemoteTokens() {
         const type = remoteData.errorType || 'other';
         const message = remoteData.errorMessage;
         const header = remoteData.errorHeader;
-        dispatch.uiState.setLastError({ type, message, header });
+        const code = remoteData.errorCode;
+        dispatch.uiState.setLastError({
+          type, message, header, code,
+        });
         showPullDialogError();
         return remoteData;
       }
@@ -258,13 +254,15 @@ export default function useRemoteTokens() {
               case StorageProviderType.URL: {
                 break;
               }
-              case StorageProviderType.TOKENS_STUDIO: {
-                dispatch.tokenState.setTokenSetMetadata(remoteData.metadata?.tokenSetsData ?? {});
-                break;
-              }
               case StorageProviderType.TOKENS_STUDIO_OAUTH: {
                 dispatch.tokenState.setTokenSetMetadata(remoteData.metadata?.tokenSetsData ?? {});
                 if (remoteData.metadata?.changeSetId) {
+                  // In-session only: updateCredentials early-returns for OAuth
+                  // (see src/utils/credentials.ts), so we can't persist the
+                  // changeSetId to Figma pluginData here. After a plugin reload
+                  // the credentials come back without it and the first push
+                  // trips the "no changeSetId" guard in pushToTokensStudioOAuth.
+                  // Re-selecting the branch resolves a fresh changeSetId.
                   dispatch.uiState.setApiData({
                     ...context,
                     changeSetId: remoteData.metadata.changeSetId,
@@ -347,7 +345,6 @@ export default function useRemoteTokens() {
       showPullDialogError,
       closePullDialog,
       pullTokensFromSupernova,
-      pullTokensFromTokensStudio,
       pullTokensFromTokensStudioOAuth,
     ],
   );
@@ -379,11 +376,6 @@ export default function useRemoteTokens() {
         }
         case StorageProviderType.SUPERNOVA: {
           content = await syncTokensWithSupernova(context);
-          break;
-        }
-        case StorageProviderType.TOKENS_STUDIO: {
-          content = await syncTokensWithTokensStudio(context);
-          dispatch.tokenState.setTokenFormat(TokenFormatOptions.DTCG);
           break;
         }
         case StorageProviderType.TOKENS_STUDIO_OAUTH: {
@@ -419,7 +411,6 @@ export default function useRemoteTokens() {
       syncTokensWithBitbucket,
       syncTokensWithADO,
       syncTokensWithSupernova,
-      syncTokensWithTokensStudio,
       syncTokensWithTokensStudioOAuth,
     ],
   );
@@ -447,10 +438,6 @@ export default function useRemoteTokens() {
         }
         case StorageProviderType.SUPERNOVA: {
           pushResult = await pushTokensToSupernova(context);
-          break;
-        }
-        case StorageProviderType.TOKENS_STUDIO: {
-          pushResult = await pushTokensToTokensStudio(context);
           break;
         }
         case StorageProviderType.TOKENS_STUDIO_OAUTH: {
@@ -491,7 +478,6 @@ export default function useRemoteTokens() {
       pushTokensToBitbucket,
       pushTokensToADO,
       pushTokensToSupernova,
-      pushTokensToTokensStudio,
       pushTokensToTokensStudioOAuth,
       tokens,
       themes,
@@ -500,6 +486,8 @@ export default function useRemoteTokens() {
 
   const addNewProviderItem = useCallback(
     async (credentials: StorageTypeFormValues<false>): Promise<RemoteResponseStatus> => {
+      // Checked before saving, while the saved syncs still hold the old token.
+      const replacesBitbucketApiToken = savesNewBitbucketApiToken(credentials, apiProviders);
       let content: RemoteResponseData | null = null;
       switch (credentials.provider) {
         case StorageProviderType.JSONBIN: {
@@ -558,10 +546,6 @@ export default function useRemoteTokens() {
           content = await addNewSupernovaCredentials(credentials);
           break;
         }
-        case StorageProviderType.TOKENS_STUDIO: {
-          content = await addNewTokensStudioCredentials(credentials);
-          break;
-        }
         case StorageProviderType.TOKENS_STUDIO_OAUTH: {
           content = await syncTokensWithTokensStudioOAuth(credentials as any);
           break;
@@ -579,6 +563,10 @@ export default function useRemoteTokens() {
         dispatch.uiState.setLocalApiState(credentials as StorageTypeCredentials); // in JSONBIN the ID can technically be omitted, but this function handles this by creating a new JSONBin and assigning the ID
         dispatch.uiState.setApiData(credentials as StorageTypeCredentials);
         setStorageType({ provider: credentials as StorageTypeCredentials, shouldSetInDocument: true });
+        if (replacesBitbucketApiToken) {
+          // A new or replaced Bitbucket API token was saved on this version: the security notice is no longer needed.
+          dispatch.settings.setBitbucketSecurityNoticeViews2026(BITBUCKET_SECURITY_NOTICE_MAX_VIEWS);
+        }
         return {
           status: 'success',
         };
@@ -590,6 +578,7 @@ export default function useRemoteTokens() {
     },
     [
       dispatch,
+      apiProviders,
       addJSONBinCredentials,
       addGenericVersionedCredentials,
       addNewGitLabCredentials,
@@ -597,7 +586,6 @@ export default function useRemoteTokens() {
       addNewBitbucketCredentials,
       addNewADOCredentials,
       addNewSupernovaCredentials,
-      addNewTokensStudioCredentials,
       syncTokensWithTokensStudioOAuth,
       createNewJSONBin,
       createNewGenericVersionedStorage,

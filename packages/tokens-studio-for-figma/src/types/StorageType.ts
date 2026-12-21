@@ -66,23 +66,18 @@ StorageProviderType.BITBUCKET,
 {
   name: string; // this is only for reference
   id: string; // this should be the repository identifier; eg {workspace}/{repo_slug}
-  username: string; // this is the bitbucket user, required for app password interaction
   branch: string; // this is the base branch
   filePath: string; // this is the path to the token file or files (depends on multifile support)
   baseUrl?: string; // this is the base API url. This is important for self hosted environments
-  apiToken?: string; // this is the new API Token for authentication (preferred over app password)
 }
 >;
 
-export type TokensStudioStorageType = GenericStorageType<
-StorageProviderType.TOKENS_STUDIO,
-{
-  name: string; // this is only for reference
-  orgId: string; // this is the organization id
-  id: string; // this is the project id
-  baseUrl?: string; // this is the base URL for the Studio instance (optional for backward compatibility)
-}
->;
+// The API token and the account it belongs to are credentials, so they live on the credential type and never
+// on BitbucketStorageType, which is saved into the file's shared plugin data.
+export type BitbucketStorageTypeCredential<Required extends boolean = true> = StorageTypeCredential<BitbucketStorageType, Required> & {
+  username: string; // the Atlassian account email (API token) or Bitbucket username (app password)
+  apiToken?: string; // the API token for authentication (preferred over app password)
+};
 
 export type TokensStudioOAuthStorageType = GenericStorageType<
 StorageProviderType.TOKENS_STUDIO_OAUTH,
@@ -137,7 +132,6 @@ export type StorageType =
   | ADOStorageType
   | BitbucketStorageType
   | SupernovaStorageType
-  | TokensStudioStorageType
   | TokensStudioOAuthStorageType;
 
 export type StorageTypeCredentials =
@@ -146,10 +140,9 @@ export type StorageTypeCredentials =
   | StorageTypeCredential<GitHubStorageType>
   | StorageTypeCredential<GitLabStorageType>
   | StorageTypeCredential<GenericVersionedStorageType, false>
-  | StorageTypeCredential<BitbucketStorageType>
+  | BitbucketStorageTypeCredential
   | StorageTypeCredential<ADOStorageType>
   | StorageTypeCredential<SupernovaStorageType>
-  | StorageTypeCredential<TokensStudioStorageType>
   | StorageTypeCredential<TokensStudioOAuthStorageType, false>;
 
 export type StorageTypeFormValues<Incomplete extends boolean = false> =
@@ -171,7 +164,7 @@ export type StorageTypeFormValues<Incomplete extends boolean = false> =
   >)
   | ({ new?: boolean; migrating?: boolean; provider: StorageProviderType.BITBUCKET } & OptionalPartial<
   Incomplete,
-  Omit<StorageTypeCredential<BitbucketStorageType>, 'provider'>
+  Omit<BitbucketStorageTypeCredential, 'provider'>
   >)
   | ({ new?: boolean; provider: StorageProviderType.SUPERNOVA } & OptionalPartial<
   Incomplete,
@@ -184,10 +177,6 @@ export type StorageTypeFormValues<Incomplete extends boolean = false> =
   | ({ new?: boolean; id?: string; provider: StorageProviderType.GENERIC_VERSIONED_STORAGE } & OptionalPartial<
   Incomplete,
   Omit<StorageTypeCredential<GenericVersionedStorageType>, 'provider'>
-  >)
-  | ({ new?: boolean; provider: StorageProviderType.TOKENS_STUDIO } & OptionalPartial<
-  Incomplete,
-  Omit<StorageTypeCredential<TokensStudioStorageType>, 'provider'>
   >)
   | ({ new?: boolean; provider: StorageProviderType.TOKENS_STUDIO_OAUTH } & OptionalPartial<
   Incomplete,

@@ -1,20 +1,4 @@
 const MockEnv = () => {
-  const branches = [
-    {
-      name: 'main',
-      commit: {
-        sha: 'main-sha',
-        url: 'http://localhost:58630/six7/api/v3/repos/122/figma-tokens/commits/main-sha'
-      }
-    },
-    {
-      name: 'development',
-      commit: {
-        sha: 'development-sha',
-        url: 'http://localhost:58630/six7/api/v3/repos/122/figma-tokens/commits/development-sha'
-      }
-    },
-  ];
   cy.intercept('GET', 'http://localhost:58630/six7/api/v3/user', {
     type: 'User',
     id: 1000,
@@ -64,6 +48,25 @@ const MockEnv = () => {
     ]
   })).as('getContent');
 
+  // Branches on the mocked remote. Creating a ref (see createRef below) adds to this list,
+  // so branch fetches made after a branch is created include it, like the GitHub API does.
+  const branches = [
+    {
+      name: 'main',
+      commit: {
+        sha: 'main-sha',
+        url: 'http://localhost:58630/six7/api/v3/repos/122/figma-tokens/commits/main-sha'
+      }
+    },
+    {
+      name: 'development',
+      commit: {
+        sha: 'development-sha',
+        url: 'http://localhost:58630/six7/api/v3/repos/122/figma-tokens/commits/development-sha'
+      }
+    },
+  ];
+
   cy.intercept('GET', '**/repos/122/figma-tokens/branches*', (req) => {
     req.reply(branches);
   }).as('getBranches');
@@ -75,21 +78,15 @@ const MockEnv = () => {
   }).as('getMainRef');
 
   cy.intercept('POST', 'http://localhost:58630/six7/api/v3/repos/122/figma-tokens/git/refs', (req) => {
-    const createdBranchName = req.body?.ref?.replace('refs/heads/', '') || 'new-branch';
-    const createdBranch = {
-      name: createdBranchName,
+    const { ref, sha } = req.body;
+    branches.push({
+      name: ref.replace('refs/heads/', ''),
       commit: {
-        sha: `${createdBranchName}-sha`,
-        url: `http://localhost:58630/six7/api/v3/repos/122/figma-tokens/commits/${createdBranchName}-sha`
+        sha,
+        url: `http://localhost:58630/six7/api/v3/repos/122/figma-tokens/commits/${sha}`
       }
-    };
-    if (!branches.find((branch) => branch.name === createdBranchName)) {
-      branches.push(createdBranch);
-    }
-
-    req.reply({
-      ref: createdBranchName,
     });
+    req.reply({ ref });
   }).as('createRef');
 
   cy.intercept('GET', 'http://localhost:58630/six7/api/v3/repos/122/figma-tokens/contents/tokens.json?ref=new-branch', {}).as(
