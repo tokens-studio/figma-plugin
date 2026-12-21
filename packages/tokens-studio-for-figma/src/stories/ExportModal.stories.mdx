@@ -16,7 +16,7 @@ export const ExportModalDefaultStory = () => {
       Click to Open a Export Modal
     </Button>
 		<Provider store={store}>
-			{isOpen && <ExportModal onClose={() => setIsOpen(false)} />}
+			{isOpen && <ExportModal onClose={() => setIsOpen(false)} onShowCodeSteps={() => setIsOpen(false)} />}
 		</Provider>
 		</>
 	)
