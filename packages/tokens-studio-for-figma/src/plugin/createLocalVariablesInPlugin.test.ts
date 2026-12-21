@@ -105,4 +105,83 @@ describe('createLocalVariablesInPlugin', () => {
       totalVariables: 0,
     });
   });
+
+  it('pre-aggregates codeSyntax platforms in the single generateTokensToCreate pass when creating variables', async () => {
+    const mockSetVariableCodeSyntax = jest.fn();
+    const mockSetValueForMode = jest.fn();
+    const createdVar = {
+      id: 'VariableID:syntax:1',
+      key: 'syntax-key-1',
+      name: 'button/primary/borderRadius',
+      resolvedType: 'FLOAT',
+      variableCollectionId: 'VariableCollectionId:334:16746',
+      valuesByMode: {},
+      codeSyntax: {},
+      description: '',
+      scopes: [],
+      hiddenFromPublishing: false,
+      setValueForMode: mockSetValueForMode,
+      setVariableCodeSyntax: mockSetVariableCodeSyntax,
+      removeVariableCodeSyntax: jest.fn(),
+      remove: jest.fn(),
+    } as unknown as Variable;
+
+    const mockCollection = {
+      id: 'VariableCollectionId:334:16746',
+      modes: [{ name: 'light', modeId: '123' }],
+      name: 'color',
+      addMode: mockAddMode,
+      renameMode: mockRenameMode,
+    } as unknown as VariableCollection;
+
+    mockGetLocalVariableCollections.mockReturnValue([mockCollection]);
+    figma.variables.getLocalVariableCollectionsAsync = jest.fn().mockResolvedValue([mockCollection]);
+    figma.variables.getLocalVariablesAsync = jest.fn().mockResolvedValue([]);
+    figma.variables.createVariable = jest.fn().mockReturnValue(createdVar);
+
+    const tokensWithCodeSyntax = {
+      disabled: [
+        {
+          name: 'ignored.token',
+          value: '4',
+          type: TokenTypes.SIZING,
+        } as SingleToken,
+      ],
+      global: [
+        {
+          name: 'button.primary.borderRadius',
+          value: '8',
+          type: TokenTypes.BORDER_RADIUS,
+          $extensions: {
+            'com.figma': {
+              codeSyntax: {
+                WEB: 'var(--button-radius)',
+              },
+            },
+            'com.figma.codeSyntax': {
+              WEB: 'var(--button-radius)',
+            },
+          },
+        } as SingleToken,
+        {
+          name: 'button.primary.shadow',
+          value: {
+            x: 0, y: 2, blur: 4, spread: 0, color: '#000', type: 'dropShadow',
+          },
+          type: TokenTypes.BOX_SHADOW,
+        } as unknown as SingleToken,
+      ],
+    };
+
+    const result = await createLocalVariablesInPlugin(
+      tokensWithCodeSyntax,
+      { ...settings, variablesNumber: true } as SettingsState,
+      ['light'],
+    );
+
+    expect(result.allVariableCollectionIds.light.variableIds).toEqual({
+      'button.primary.borderRadius': 'syntax-key-1',
+    });
+    expect(mockSetVariableCodeSyntax).toHaveBeenCalledWith('WEB', 'var(--button-radius)');
+  });
 });

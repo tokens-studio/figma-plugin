@@ -874,4 +874,87 @@ describe('resolve tokens with multiple nested references', () => {
     const resolvedTokens = defaultTokenResolver.setTokens(nestedTokens);
     expect(resolvedTokens).toEqual(resolvedTokensOutput);
   });
+
+  it('detects unresolved nested aliases in composite tokens without js-yaml and handles consecutive failed aliases cleanly', () => {
+    const resolvedTokens = defaultTokenResolver.setTokens([
+      { name: 'broken.a', value: '{missing.one}', type: TokenTypes.COLOR },
+      { name: 'broken.b', value: '{missing.two}', type: TokenTypes.COLOR },
+      {
+        name: 'typo.partial',
+        type: TokenTypes.TYPOGRAPHY,
+        value: {
+          fontFamily: 'Inter',
+          fontSize: '{missing.size}',
+        },
+      },
+      {
+        name: 'typo.aliasBroken',
+        type: TokenTypes.TYPOGRAPHY,
+        value: '{typo.partial}',
+      },
+      {
+        name: 'typo.good',
+        type: TokenTypes.TYPOGRAPHY,
+        value: {
+          fontFamily: 'Inter',
+          fontSize: '16px',
+        },
+      },
+      {
+        name: 'typo.aliasGood',
+        type: TokenTypes.TYPOGRAPHY,
+        value: '{typo.good}',
+      },
+      {
+        name: 'empty.text',
+        type: TokenTypes.TEXT,
+        value: '',
+      },
+      {
+        name: 'shadow.arrayBroken',
+        type: TokenTypes.BOX_SHADOW,
+        value: [
+          {
+            x: '0',
+            y: '2',
+            blur: '{missing.blur}',
+            spread: '0',
+            color: '#000000',
+            type: 'dropShadow',
+          },
+        ],
+      },
+      {
+        name: 'shadow.aliasBroken',
+        type: TokenTypes.BOX_SHADOW,
+        value: '{shadow.arrayBroken}',
+      },
+      {
+        name: 'nested.missingKey',
+        type: TokenTypes.COLOR,
+        value: '{colors.{unknownKey}.500}',
+      },
+      {
+        name: 'nested.key',
+        type: TokenTypes.OTHER,
+        value: 'self',
+      },
+      {
+        name: 'nested.self',
+        type: TokenTypes.COLOR,
+        value: '{nested.{nested.key}}',
+      },
+    ]);
+
+    const byName = new Map(resolvedTokens.map((t) => [t.name, t]));
+    expect(byName.get('broken.a')?.failedToResolve).toBe(true);
+    expect(byName.get('broken.b')?.failedToResolve).toBe(true);
+    expect(byName.get('typo.aliasBroken')?.failedToResolve).toBe(true);
+    expect(byName.get('typo.aliasGood')?.failedToResolve).toBeUndefined();
+    expect(byName.get('typo.aliasGood')?.value).toEqual({ fontFamily: 'Inter', fontSize: '16px' });
+    expect(byName.get('empty.text')?.value).toEqual('');
+    expect(byName.get('shadow.aliasBroken')?.failedToResolve).toBe(true);
+    expect(byName.get('nested.missingKey')?.failedToResolve).toBe(true);
+    expect(byName.get('nested.self')?.failedToResolve).toBe(true);
+  });
 });

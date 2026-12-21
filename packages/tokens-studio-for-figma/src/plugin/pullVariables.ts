@@ -20,25 +20,45 @@ const isVariableAlias = (value: unknown): value is VariableAlias => (
   typeof value === 'object' && value !== null && 'type' in value && (value as VariableAlias).type === 'VARIABLE_ALIAS'
 );
 
-// Alias target's token name, normalized the same way as imported variable names
-// so references resolve. Undefined when the target variable can't be found.
-const aliasName = (alias: VariableAlias): string | undefined => {
-  const name = figma.variables.getVariableById(alias.id)?.name;
-  return name ? normalizeVariableName(name) : undefined;
-};
-
-const aliasReference = (alias: VariableAlias): string | null => {
-  const name = aliasName(alias);
-  return name ? `{${name}}` : null;
-};
+type CollectionModeEntry = { name: string; modeId: string; parentModeId?: string };
 
 type CollectionEntry = {
+  id: string;
+  name: string;
+  modes: CollectionModeEntry[];
+  modeById: Map<string, CollectionModeEntry>;
+  modeByParentId?: Map<string, CollectionModeEntry>;
+  isExtension?: boolean;
+  parentCollectionId?: string;
+  variableOverrides?: { [variableId: string]: { [modeId: string]: any } };
+};
+
+const createCollectionEntry = (
   id: string,
   name: string,
-  modes: { name: string, modeId: string, parentModeId?: string }[],
-  isExtension?: boolean,
+  modes: CollectionModeEntry[],
+  isExtension = false,
   parentCollectionId?: string,
-  variableOverrides?: { [variableId: string]: { [modeId: string]: any } }
+  variableOverrides?: { [variableId: string]: { [modeId: string]: any } },
+): CollectionEntry => {
+  const modeById = new Map<string, CollectionModeEntry>();
+  const modeByParentId = isExtension ? new Map<string, CollectionModeEntry>() : undefined;
+  modes.forEach((mode) => {
+    modeById.set(mode.modeId, mode);
+    if (modeByParentId && mode.parentModeId) {
+      modeByParentId.set(mode.parentModeId, mode);
+    }
+  });
+  return {
+    id,
+    name,
+    modes,
+    modeById,
+    modeByParentId,
+    isExtension,
+    parentCollectionId,
+    variableOverrides,
+  };
 };
 
 export default async function pullVariables(options: PullVariablesOptions, themes: ThemeObjectsList, proUser: boolean): Promise<void> {
@@ -66,6 +86,51 @@ export default async function pullVariables(options: PullVariablesOptions, theme
 
   const localVariables = await getVariablesWithoutZombies();
 
+  // Pre-index local variables by ID (for O(1) alias resolution without per-alias
+  // figma.variables.getVariableById calls) and by collectionId (for O(V) theme
+  // variableReferences construction instead of filtering per mode).
+  const localVariablesById = new Map<string, Variable>();
+  const variablesByCollectionId = new Map<string, Variable[]>();
+  for (const variable of localVariables) {
+    if (variable.id) {
+      localVariablesById.set(variable.id, variable);
+    }
+    const bucket = variablesByCollectionId.get(variable.variableCollectionId);
+    if (bucket) {
+      bucket.push(variable);
+    } else {
+      variablesByCollectionId.set(variable.variableCollectionId, [variable]);
+    }
+  }
+
+  // Alias target's token name, normalized the same way as imported variable names
+  // so references resolve. Checks localVariablesById first, falling back to
+  // figma.variables.getVariableById (memoized per run for remote aliases).
+  const aliasNameCache = new Map<string, string | undefined>();
+  const aliasName = (alias: VariableAlias): string | undefined => {
+    if (aliasNameCache.has(alias.id)) {
+      return aliasNameCache.get(alias.id);
+    }
+    const localVar = localVariablesById.get(alias.id);
+    const rawName = localVar ? localVar.name : figma.variables.getVariableById(alias.id)?.name;
+    const normalized = rawName ? normalizeVariableName(rawName) : undefined;
+    aliasNameCache.set(alias.id, normalized);
+    return normalized;
+  };
+
+  const aliasReference = (alias: VariableAlias): string | null => {
+    const name = aliasName(alias);
+    return name ? `{${name}}` : null;
+  };
+
+  // Pre-index selected modes per collection for O(1) membership checks
+  const selectedModesByCollectionId = new Map<string, Set<string>>();
+  if (options.selectedCollections) {
+    Object.entries(options.selectedCollections).forEach(([collectionId, selected]) => {
+      selectedModesByCollectionId.set(collectionId, new Set(selected.selectedModes));
+    });
+  }
+
   // Fetch all collections upfront to detect extended collections (Enterprise-only)
   const allFigmaCollections = await figma.variables.getLocalVariableCollectionsAsync();
   const hasExtendedCollections = allFigmaCollections.some((c) => (c as any).isExtension);
@@ -75,29 +140,38 @@ export default async function pullVariables(options: PullVariablesOptions, theme
 
   // Cache for collection lookups by ID
   const collectionsCache = new Map<string, CollectionEntry>();
+  const extendedChildrenByParentId = new Map<string, CollectionEntry[]>();
 
   // Always pre-populate cache from getLocalVariableCollectionsAsync results —
   // avoids a separate getVariableCollectionByIdAsync call per variable on the standard path
   for (const collectionData of allFigmaCollections) {
     const extendedCollection = collectionData as any;
-    const collection: CollectionEntry = {
-      id: collectionData.id,
-      name: collectionData.name,
-      modes: collectionData.modes.map((mode) => ({
+    const isExtension = Boolean(extendedCollection.isExtension);
+    const parentCollectionId = isExtension
+      ? extendedCollection.parentVariableCollectionId
+      : undefined;
+    const collection = createCollectionEntry(
+      collectionData.id,
+      collectionData.name,
+      collectionData.modes.map((mode) => ({
         name: mode.name,
         modeId: mode.modeId,
         parentModeId: (mode as any).parentModeId,
       })),
-      isExtension: extendedCollection.isExtension || false,
-      parentCollectionId: extendedCollection.isExtension
-        ? extendedCollection.parentVariableCollectionId
-        : undefined,
-      variableOverrides: extendedCollection.isExtension
-        ? extendedCollection.variableOverrides
-        : undefined,
-    };
+      isExtension,
+      parentCollectionId,
+      isExtension ? extendedCollection.variableOverrides : undefined,
+    );
     collections.set(collection.name, collection);
     collectionsCache.set(collection.id, collection);
+    if (isExtension && parentCollectionId) {
+      const children = extendedChildrenByParentId.get(parentCollectionId);
+      if (children) {
+        children.push(collection);
+      } else {
+        extendedChildrenByParentId.set(parentCollectionId, [collection]);
+      }
+    }
   }
 
   const createFigmaExtensions = (variable: Variable) => {
@@ -144,21 +218,22 @@ export default async function pullVariables(options: PullVariablesOptions, theme
     collection: CollectionEntry,
     callback: (value: VariableValue, parent: string) => void,
   ) => {
+    const selectedModes = options.selectedCollections
+      ? selectedModesByCollectionId.get(collection.id)
+      : undefined;
+
     Object.entries(variable.valuesByMode).forEach(([parentModeId, value]) => {
       let actualModeId = parentModeId;
       if (collection.isExtension) {
-        const childMode = collection.modes.find((m) => m.parentModeId === parentModeId);
+        const childMode = collection.modeByParentId?.get(parentModeId);
         if (!childMode) {
           return;
         }
         actualModeId = childMode.modeId;
       }
 
-      if (options.selectedCollections) {
-        const selectedCollection = options.selectedCollections[collection.id];
-        if (selectedCollection && !selectedCollection.selectedModes.includes(actualModeId)) {
-          return;
-        }
+      if (selectedModes && !selectedModes.has(actualModeId)) {
+        return;
       }
 
       let actualValue = value;
@@ -169,7 +244,7 @@ export default async function pullVariables(options: PullVariablesOptions, theme
         }
       }
 
-      const modeName = collection.modes.find((m) => m.modeId === actualModeId)?.name;
+      const modeName = collection.modeById.get(actualModeId)?.name;
       callback(actualValue, `${collection.name}/${modeName}`);
     });
   };
@@ -187,11 +262,11 @@ export default async function pullVariables(options: PullVariablesOptions, theme
         // Standard path: lazy lookup per variable (original behaviour, keeps tests working)
         const collectionData = await figma.variables.getVariableCollectionByIdAsync(variable.variableCollectionId);
         if (collectionData) {
-          collection = {
-            id: collectionData.id,
-            name: collectionData.name,
-            modes: collectionData.modes.map((mode) => ({ name: mode.name, modeId: mode.modeId })),
-          };
+          collection = createCollectionEntry(
+            collectionData.id,
+            collectionData.name,
+            collectionData.modes.map((mode) => ({ name: mode.name, modeId: mode.modeId })),
+          );
           collectionsCache.set(collectionData.id, collection);
           collections.set(collectionData.name, collection);
         }
@@ -211,18 +286,15 @@ export default async function pullVariables(options: PullVariablesOptions, theme
     const collectionsToProcess: CollectionEntry[] = collection ? [collection] : [];
 
     if (hasExtendedCollections && collection) {
-      // Scan the id-keyed cache so duplicate collection names don't drop a child.
-      collectionsCache.forEach((extCollection) => {
-        if (extCollection.isExtension && extCollection.parentCollectionId === collection!.id) {
-          if (options.selectedCollections) {
-            const isExtendedCollectionSelected = options.selectedCollections[extCollection.id];
-            if (!isExtendedCollectionSelected) {
-              return;
-            }
+      const extendedChildren = extendedChildrenByParentId.get(collection.id);
+      if (extendedChildren) {
+        for (const extCollection of extendedChildren) {
+          if (options.selectedCollections && !options.selectedCollections[extCollection.id]) {
+            continue;
           }
           collectionsToProcess.push(extCollection);
         }
-      });
+      }
     }
 
     // Mark every collection this variable contributes to as non-empty — the
@@ -231,9 +303,15 @@ export default async function pullVariables(options: PullVariablesOptions, theme
     collectionsToProcess.forEach((c) => collectionIdsWithVariables.add(c.id));
 
     const variableName = normalizeVariableName(variable.name);
+    // Compute Figma extensions lazily once per variable instead of once per mode
+    let figmaExtensions: Record<string, any> | undefined;
+    let hasComputedExtensions = false;
 
     const pushToken = (target: VariableToCreateToken[], type: TokenTypes, value: VariableToCreateToken['value'], parent: string) => {
-      const figmaExtensions = createFigmaExtensions(variable);
+      if (!hasComputedExtensions) {
+        figmaExtensions = createFigmaExtensions(variable);
+        hasComputedExtensions = true;
+      }
       target.push({
         name: variableName,
         value,
@@ -376,11 +454,19 @@ export default async function pullVariables(options: PullVariablesOptions, theme
       type: AsyncMessageTypes.GET_THEME_INFO,
     });
 
-    // Extract token sets from themes
+    // Extract token sets and pre-index existing themes by collectionId:modeId
     const existingTokenSets = new Set<string>();
     const activeTokenSets = new Set<string>();
+    const existingThemeByCollectionMode = new Map<string, ThemeObject>();
+    const renamedCollectionTargets = new Set<string>();
 
     themeInfo.themes?.forEach((theme) => {
+      if (theme.$figmaCollectionId && theme.$figmaModeId) {
+        const key = `${theme.$figmaCollectionId}:${theme.$figmaModeId}`;
+        if (!existingThemeByCollectionMode.has(key)) {
+          existingThemeByCollectionMode.set(key, theme);
+        }
+      }
       Object.entries(theme.selectedTokenSets || {}).forEach(([tokenSet, status]) => {
         existingTokenSets.add(tokenSet);
         if (status === TokenSetStatus.ENABLED) {
@@ -417,43 +503,45 @@ export default async function pullVariables(options: PullVariablesOptions, theme
         return;
       }
 
+      // Extended collections inherit their variables from the parent collection
+      // (variables carry the parent's variableCollectionId). Source references
+      // from the parent so extended themes get populated $figmaVariableReferences —
+      // otherwise single-token edits via updateVariablesFromPlugin never match them.
+      // Build once per collection (O(V)) instead of per mode with object spread (O(M * V^2)).
+      const variableSourceCollectionId = collection.isExtension && collection.parentCollectionId
+        ? collection.parentCollectionId
+        : collection.id;
+      const collectionVariables = variablesByCollectionId.get(variableSourceCollectionId) || [];
+      const collectionVariableReferences: Record<string, string> = {};
+      for (const variable of collectionVariables) {
+        collectionVariableReferences[normalizeVariableName(variable.name)] = variable.key;
+      }
+
+      const selectedModes = options.selectedCollections
+        ? selectedModesByCollectionId.get(collection.id)
+        : undefined;
+
       await Promise.all(collection.modes.map(async (mode) => {
-        if (options.selectedCollections) {
-          const selectedCollection = options.selectedCollections[collection.id];
-          if (selectedCollection && !selectedCollection.selectedModes.includes(mode.modeId)) {
-            return;
-          }
+        if (selectedModes && !selectedModes.has(mode.modeId)) {
+          return;
         }
-
-        // Extended collections inherit their variables from the parent collection
-        // (variables carry the parent's variableCollectionId). Source references
-        // from the parent so extended themes get populated $figmaVariableReferences —
-        // otherwise single-token edits via updateVariablesFromPlugin never match them.
-        const variableSourceCollectionId = collection.isExtension && collection.parentCollectionId
-          ? collection.parentCollectionId
-          : collection.id;
-        const collectionVariables = localVariables.filter((v) => v.variableCollectionId === variableSourceCollectionId);
-
-        const variableReferences = collectionVariables.reduce((acc, variable) => ({
-          ...acc,
-          [normalizeVariableName(variable.name)]: variable.key,
-        }), {});
 
         const tokenSetName = `${collection.name}/${mode.name}`;
         const themeId = `${collection.name.toLowerCase()}-${mode.name.toLowerCase()}`;
+        const collectionModeKey = `${collection.id}:${mode.modeId}`;
 
-        processedThemes.add(`${collection.id}:${mode.modeId}`);
+        processedThemes.add(collectionModeKey);
 
-        const matchingTheme = themeInfo.themes?.find((t) => t.$figmaCollectionId === collection.id
-          && t.$figmaModeId === mode.modeId);
+        const matchingTheme = existingThemeByCollectionMode.get(collectionModeKey);
 
         if (matchingTheme) {
           Object.keys(matchingTheme.selectedTokenSets || {}).forEach((existingTokenSet) => {
             if (existingTokenSet !== tokenSetName
               && existingTokenSet.includes('/')
               && !renamedCollections.has(existingTokenSet)
-              && !Array.from(renamedCollections.values()).includes(tokenSetName)) {
+              && !renamedCollectionTargets.has(tokenSetName)) {
               renamedCollections.set(existingTokenSet, tokenSetName);
+              renamedCollectionTargets.add(tokenSetName);
             }
           });
         }
@@ -466,7 +554,7 @@ export default async function pullVariables(options: PullVariablesOptions, theme
             [tokenSetName]: TokenSetStatus.ENABLED,
           },
           $figmaStyleReferences: {},
-          $figmaVariableReferences: variableReferences,
+          $figmaVariableReferences: { ...collectionVariableReferences },
           $figmaModeId: mode.modeId,
           $figmaCollectionId: collection.id,
         };
