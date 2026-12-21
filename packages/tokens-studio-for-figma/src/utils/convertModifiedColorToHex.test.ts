@@ -64,6 +64,26 @@ describe('convertModifiedColorToHex', () => {
       } as ColorModifier),
     ).toMatch(/^#[0-9a-f]{6}$/);
 
+    // Exact LCH mix parity with main (preserves intermediate mix string rounding on hue boundary)
+    expect(
+      convertModifiedColorToHex('#2a1de9', {
+        type: ColorModifierTypes.MIX,
+        space: ColorSpaceTypes.LCH,
+        value: '0',
+        color: '#d513e1',
+      } as ColorModifier),
+    ).toEqual('#301be8');
+
+    // Invalid mix color on a valid non-hex base color still converts baseColor to hex
+    expect(
+      convertModifiedColorToHex('hsl(200, 50%, 50%)', {
+        type: ColorModifierTypes.MIX,
+        space: ColorSpaceTypes.SRGB,
+        value: '0.5',
+        color: '{x}',
+      } as ColorModifier),
+    ).toEqual('#4095bf');
+
     // Invalid base color falls back to returning baseColor unchanged
     expect(
       convertModifiedColorToHex('not-a-color', {

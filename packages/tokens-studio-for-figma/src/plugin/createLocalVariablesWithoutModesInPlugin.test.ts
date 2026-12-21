@@ -52,10 +52,16 @@ describe('createLocalVariablesWithoutModesInPlugin', () => {
     } as unknown as VariableCollection;
     mockGetLocalVariableCollections.mockImplementationOnce(() => mockLocalVariableCollections);
     mockCreateVariableCollection.mockImplementationOnce(() => mockNewCollection);
-    const selectedSets = [{
-      set: 'global',
-      status: TokenSetStatus.ENABLED,
-    }];
+    const selectedSets = [
+      {
+        set: 'global',
+        status: TokenSetStatus.ENABLED,
+      },
+      {
+        set: 'missing-set',
+        status: TokenSetStatus.ENABLED,
+      },
+    ];
     expect(await createLocalVariablesWithoutModesInPlugin(tokens, settings, selectedSets)).toEqual({
       allVariableCollectionIds: {},
       totalVariables: 0,
@@ -96,10 +102,16 @@ describe('createLocalVariablesWithoutModesInPlugin', () => {
     figma.variables.getLocalVariableCollectionsAsync = jest.fn().mockResolvedValue([mockCollection]);
     figma.variables.getLocalVariablesAsync = jest.fn().mockResolvedValue([]);
 
-    const selectedSets = [{
-      set: 'global',
-      status: TokenSetStatus.ENABLED,
-    }];
+    const selectedSets = [
+      {
+        set: 'global',
+        status: TokenSetStatus.ENABLED,
+      },
+      {
+        set: 'missing-set',
+        status: TokenSetStatus.ENABLED,
+      },
+    ];
 
     const result = await createLocalVariablesWithoutModesInPlugin(
       tokens,

@@ -69,10 +69,16 @@ describe('checkAndEvaluateMath', () => {
     expect(checkAndEvaluateMath('16px')).toEqual('16px');
     expect(checkAndEvaluateMath('0px')).toEqual('0px');
     expect(checkAndEvaluateMath('-4px')).toEqual('-4px');
+    expect(checkAndEvaluateMath('-0.5px')).toEqual('-0.5px');
     expect(checkAndEvaluateMath('1.5rem')).toEqual('1.5rem');
     expect(checkAndEvaluateMath('40%')).toEqual('40%');
     expect(checkAndEvaluateMath('200ms')).toEqual('200ms');
     expect(checkAndEvaluateMath('16.0px')).toEqual('16px');
+    expect(checkAndEvaluateMath('16PX')).toEqual('16px');
+    expect(checkAndEvaluateMath('1.5REM')).toEqual('1.5rem');
+    expect(checkAndEvaluateMath('-0px')).toEqual('0px');
+    expect(checkAndEvaluateMath('-0%')).toEqual('0%');
+    expect(checkAndEvaluateMath('1000000000000000000000px')).toEqual('1e+21px');
     expect(checkAndEvaluateMath('PI')).toEqual(3.142);
     expect(checkAndEvaluateMath('E')).toEqual(2.718);
     expect(checkAndEvaluateMath('')).toEqual('');

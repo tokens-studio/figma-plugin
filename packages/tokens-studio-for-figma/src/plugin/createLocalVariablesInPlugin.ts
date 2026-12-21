@@ -1,6 +1,10 @@
 import { AsyncMessageChannel } from '@/AsyncMessageChannel';
 import { AsyncMessageTypes } from '@/types/AsyncMessages';
-import { AnyTokenList, CodeSyntax, FigmaExtensions } from '@/types/tokens';
+import {
+  AnyTokenList, CodeSyntax, FigmaExtensions, SingleToken,
+} from '@/types/tokens';
+import { TokenSetStatus } from '@/constants/TokenSetStatus';
+import { tokenTypesToCreateVariable } from '@/constants/VariableTypes';
 import { SettingsState } from '@/app/store/models/settings';
 import updateVariables from './updateVariables';
 import { ReferenceVariableType } from './setValuesOnVariable';
@@ -14,8 +18,7 @@ import { createNecessaryVariableCollections } from './createNecessaryVariableCol
 import { truncateModeName } from '@/utils/truncateName';
 import { getVariablesWithoutZombies } from './getVariablesWithoutZombies';
 import { getCodeSyntaxValue } from '@/utils/figma';
-import { getOverallConfig } from '@/utils/tokenHelpers';
-import { generateTokensToCreate } from './generateTokensToCreate';
+import { getOverallConfig, ResolveTokenValuesResult } from '@/utils/tokenHelpers';
 import checkIfTokenCanCreateVariable from '@/utils/checkIfTokenCanCreateVariable';
 import { ProgressTracker } from './ProgressTracker';
 
@@ -72,21 +75,28 @@ export default async function createLocalVariablesInPlugin(tokens: Record<string
     const overallConfig = getOverallConfig(themeInfo.themes, selectedThemes);
     const collections = await createNecessaryVariableCollections(themeInfo.themes, selectedThemes, settings);
 
-    // Precompute generateTokensToCreate ONCE per theme (instead of 3x: progress count,
-    // codeSyntax pre-flight scan, and updateVariables) and collect both totalVariableTokens
-    // and providedPlatformsByVariable in a single pass.
-    const generatedByThemeId = new Map<string, ReturnType<typeof generateTokensToCreate>>();
+    // Lightweight pre-flight scan over raw tokens (no TokenResolver / no retained
+    // resolved token arrays) to collect totalVariableTokens and providedPlatformsByVariable
+    // across all selected themes. Each theme's tokens are then resolved once inside
+    // updateVariables and immediately released when the theme finishes (O(1 theme) peak memory).
     const providedPlatformsByVariable: Record<string, Set<string>> = {};
     let totalVariableTokens = 0;
+    const tokenSetNames = Object.keys(tokens);
 
     selectedThemeObjects.forEach((theme) => {
-      const generated = generateTokensToCreate({
-        theme, tokens, overallConfig, serverResolvedTokens: deltaFor(serverResolvedTokens, theme.id),
+      const winningByName = new Map<string, { token: SingleToken; enabled: boolean }>();
+      tokenSetNames.forEach((setName) => {
+        const status = theme.selectedTokenSets[setName];
+        if (status !== TokenSetStatus.ENABLED && status !== TokenSetStatus.SOURCE) return;
+        const enabled = status === TokenSetStatus.ENABLED;
+        tokens[setName].forEach((token) => {
+          winningByName.set(token.name, { token, enabled });
+        });
       });
-      generatedByThemeId.set(theme.id, generated);
 
-      generated.tokensToCreate.forEach((token) => {
-        if (checkIfTokenCanCreateVariable(token, settings)) {
+      winningByName.forEach(({ token, enabled }) => {
+        if (!enabled || !tokenTypesToCreateVariable.includes(token.type)) return;
+        if (checkIfTokenCanCreateVariable(token as ResolveTokenValuesResult, settings)) {
           totalVariableTokens += 1;
         }
         const figmaExtensions = token.$extensions?.['com.figma'] as FigmaExtensions;
@@ -180,7 +190,6 @@ export default async function createLocalVariablesInPlugin(tokens: Record<string
           metadataUpdateTracker,
           providedPlatformsByVariable,
           serverResolvedTokens: deltaFor(serverResolvedTokens, theme.id),
-          preGeneratedTokens: generatedByThemeId.get(theme.id),
           localVariables: sharedLocalVariables,
           aliasLookupCache,
         });

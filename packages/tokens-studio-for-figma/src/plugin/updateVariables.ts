@@ -6,7 +6,6 @@ import checkIfTokenCanCreateVariable from '@/utils/checkIfTokenCanCreateVariable
 import setValuesOnVariable from './setValuesOnVariable';
 import { mapTokensToVariableInfo } from '@/utils/mapTokensToVariableInfo';
 import { TokenResolver } from '@/utils/TokenResolver';
-import { ResolveTokenValuesResult } from '@/utils/tokenHelpers';
 import { getAliasValue } from '@/utils/alias';
 import { resolveCollectionContext } from './extendedCollections/collectionContext';
 import { getVariablesWithoutZombies } from './getVariablesWithoutZombies';
@@ -25,10 +24,6 @@ export type CreateVariableTypes = {
   metadataUpdateTracker?: Record<string, boolean>;
   providedPlatformsByVariable?: Record<string, Set<string>>;
   serverResolvedTokens?: Record<string, string> | null;
-  preGeneratedTokens?: {
-    tokensToCreate: ResolveTokenValuesResult[];
-    resolvedTokens: ResolveTokenValuesResult[];
-  };
   localVariables?: Variable[];
   aliasLookupCache?: Map<string, Variable | null>;
 };
@@ -47,11 +42,10 @@ export default async function updateVariables({
   metadataUpdateTracker,
   providedPlatformsByVariable,
   serverResolvedTokens,
-  preGeneratedTokens,
   localVariables,
   aliasLookupCache,
 }: CreateVariableTypes) {
-  const { tokensToCreate, resolvedTokens } = preGeneratedTokens ?? generateTokensToCreate({
+  const { tokensToCreate, resolvedTokens } = generateTokensToCreate({
     theme,
     tokens,
     filterByTokenSet,

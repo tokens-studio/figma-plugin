@@ -140,6 +140,13 @@ describe('createLocalVariablesInPlugin', () => {
     figma.variables.createVariable = jest.fn().mockReturnValue(createdVar);
 
     const tokensWithCodeSyntax = {
+      disabled: [
+        {
+          name: 'ignored.token',
+          value: '4',
+          type: TokenTypes.SIZING,
+        } as SingleToken,
+      ],
       global: [
         {
           name: 'button.primary.borderRadius',
@@ -156,6 +163,13 @@ describe('createLocalVariablesInPlugin', () => {
             },
           },
         } as SingleToken,
+        {
+          name: 'button.primary.shadow',
+          value: {
+            x: 0, y: 2, blur: 4, spread: 0, color: '#000', type: 'dropShadow',
+          },
+          type: TokenTypes.BOX_SHADOW,
+        } as unknown as SingleToken,
       ],
     };
 

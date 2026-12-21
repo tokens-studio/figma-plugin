@@ -14,8 +14,9 @@ import { mergeVariableReferencesWithLocalVariables } from './mergeVariableRefere
 import { LocalVariableInfo } from './createLocalVariablesInPlugin';
 import { findCollectionAndModeIdForTheme } from './findCollectionAndModeIdForTheme';
 import { createNecessaryVariableCollections } from './createNecessaryVariableCollections';
+import { tokenTypesToCreateVariable } from '@/constants/VariableTypes';
+import { ResolveTokenValuesResult } from '@/utils/tokenHelpers';
 import { getVariablesWithoutZombies } from './getVariablesWithoutZombies';
-import { generateTokensToCreate } from './generateTokensToCreate';
 import checkIfTokenCanCreateVariable from '@/utils/checkIfTokenCanCreateVariable';
 import { ProgressTracker } from './ProgressTracker';
 
@@ -65,17 +66,21 @@ export default async function createLocalVariablesWithoutModesInPlugin(tokens: R
       return acc;
     }, {} as UsedTokenSetsMap);
 
-    // Precompute generateTokensToCreate ONCE per enabled set instead of twice
-    const generatedBySetName = new Map<string, ReturnType<typeof generateTokensToCreate>>();
+    // Lightweight pre-flight count over raw tokens so each set's resolved tokens
+    // are computed once inside updateVariables and released immediately after (O(1 set) memory).
     let totalVariableTokens = 0;
     selectedSets.forEach((set) => {
       if (set.status === TokenSetStatus.ENABLED) {
-        const theme = { id: '123', name: set.set, selectedTokenSets: { [set.set]: set.status } };
-        const generated = generateTokensToCreate({
-          theme, tokens, overallConfig, filterByTokenSet: set.set, serverResolvedTokens,
+        const setTokens = tokens[set.set];
+        if (!setTokens) return;
+        setTokens.forEach((token) => {
+          if (
+            tokenTypesToCreateVariable.includes(token.type)
+            && checkIfTokenCanCreateVariable(token as ResolveTokenValuesResult, settings)
+          ) {
+            totalVariableTokens += 1;
+          }
         });
-        generatedBySetName.set(set.set, generated);
-        totalVariableTokens += generated.tokensToCreate.filter((token) => checkIfTokenCanCreateVariable(token, settings)).length;
       }
     });
 
@@ -123,7 +128,6 @@ export default async function createLocalVariablesWithoutModesInPlugin(tokens: R
             filterByTokenSet: set.set,
             progressTracker: globalProgressTracker,
             serverResolvedTokens,
-            preGeneratedTokens: generatedBySetName.get(set.set),
             localVariables: sharedLocalVariables,
             aliasLookupCache,
           });

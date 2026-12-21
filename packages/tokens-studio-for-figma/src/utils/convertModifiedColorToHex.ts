@@ -31,6 +31,10 @@ export function convertModifiedColorToHex(baseColor: string, modifier: ColorModi
     const modifiedColor = normalizeColorPrecision3(modifyColorToColor(baseColor, modifier));
     return modifiedColor.to('srgb').toString({ format: 'hex' });
   } catch (e) {
-    return baseColor;
+    try {
+      return new Color(baseColor).to('srgb').toString({ format: 'hex' });
+    } catch {
+      return baseColor;
+    }
   }
 }

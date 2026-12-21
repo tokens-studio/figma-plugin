@@ -71,7 +71,10 @@ function hasTopLevelComma(input: string): boolean {
 // Fast-path patterns for common non-math token values so we skip
 // postcss-calc-ast-parser + expr-eval (and exception throwing on non-math strings).
 const PLAIN_NUMBER_RE = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/;
-const PLAIN_DIMENSION_RE = /^-?(?:0|[1-9]\d*)(?:\.\d*[1-9])?(?:px|rem|em|%|pt|vw|vh|vmin|vmax|ch|ex|cm|mm|in|pc|ms|s|deg|rad|grad|turn)$/i;
+// Lowercase units only (uppercase like "16PX" must fall through to calcAstParser for unit
+// lowercasing) and exclude "-0<unit>" (must normalize to "0<unit>") and extreme digit counts
+// that JS formats in scientific notation.
+const PLAIN_DIMENSION_RE = /^(?:(?:0|[1-9]\d{0,14})(?:\.\d{0,5}[1-9])?|-(?:[1-9]\d{0,14}(?:\.\d{0,5}[1-9])?|0\.\d{0,5}[1-9]))(?:px|rem|em|%|pt|vw|vh|vmin|vmax|ch|ex|cm|mm|in|pc|ms|s|deg|rad|grad|turn)$/;
 const CSS_NON_MATH_FN_RE = /^(?:rgba?|hsla?|oklch|oklab|lch|lab|color|linear-gradient|radial-gradient|conic-gradient|var|url|cubic-bezier)\s*\(/i;
 // Plain alphabetic words (font names, keywords like "Inter", "SemiBold", "sans-serif", "none")
 // with no digits or math operators. Excludes expr-eval constants PI and E.
