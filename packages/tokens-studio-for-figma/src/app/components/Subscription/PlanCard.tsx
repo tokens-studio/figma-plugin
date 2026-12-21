@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { NavArrowRight } from 'iconoir-react';
 import { styled } from '@/stitches.config';
 import type { BillingCycle, PlanConfig } from './plans';
@@ -138,22 +139,22 @@ export function PlanCard({
 }: Props) {
   const handleCta = React.useCallback(() => onCta(plan), [onCta, plan]);
   const handleShowDetails = React.useCallback(() => onShowDetails(plan), [onShowDetails, plan]);
-  const price = plan.price[billing];
+  const { t } = useTranslation(['subscription']);
 
   return (
     <Card current={current} data-testid={`plan-card-${plan.tier}`}>
-      <Name>{plan.name}</Name>
+      <Name>{t(`plans.${plan.tier}.name`)}</Name>
       <Underline css={{ backgroundColor: plan.color }} />
       <div>
-        <Description>{plan.description}</Description>
+        <Description>{t(`plans.${plan.tier}.description`)}</Description>
         <DetailsLink type="button" onClick={handleShowDetails} css={{ marginTop: '6px' }}>
-          What’s included
+          {t('whatsIncluded')}
           <NavArrowRight width={12} height={12} />
         </DetailsLink>
       </div>
       <PriceRow>
-        <Price>{price ?? 'Free'}</Price>
-        <PriceNote>{plan.priceNote[billing]}</PriceNote>
+        <Price>{`€${plan.price[billing]}`}</Price>
+        <PriceNote>{t(`plans.${plan.tier}.priceNote.${billing}`)}</PriceNote>
       </PriceRow>
       <Actions>
         <PlanButton

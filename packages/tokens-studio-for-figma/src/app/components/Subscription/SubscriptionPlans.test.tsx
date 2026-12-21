@@ -1,6 +1,9 @@
 import React from 'react';
 import userEvent from '@testing-library/user-event';
-import { render, screen, within } from '@testing-library/react';
+import {
+  act, render, resetStore, screen, within,
+} from '../../../../tests/config/setupTest';
+import { store } from '@/app/store';
 import SubscriptionPlans, { REGISTER_URL } from './SubscriptionPlans';
 import { useAuthStore } from '@/app/store/useAuthStore';
 import type { Organization } from '@/types/oauth';
@@ -25,18 +28,21 @@ describe('SubscriptionPlans', () => {
   const openSpy = jest.spyOn(window, 'open').mockImplementation(() => null);
 
   afterEach(() => {
-    useAuthStore.setState({ isAuthenticated: false, activeOrganization: null });
+    act(() => {
+      useAuthStore.setState({ isAuthenticated: false, activeOrganization: null });
+      resetStore();
+    });
     openSpy.mockClear();
   });
 
   it('shows Free, Team and Organization and sends sign-ups to Studio’s register page when signed out', async () => {
     render(<SubscriptionPlans />);
 
-    expect(screen.queryByText('Current Plan')).toBeNull();
+    expect(screen.queryByText('currentPlan')).toBeNull();
     expect(screen.getByTestId('subscription-banner-none')).toBeTruthy();
     expect(cardTiers()).toEqual(['free', 'team', 'organization']);
 
-    await userEvent.click(within(screen.getByTestId('plan-card-free')).getByText('Create an Account'));
+    await userEvent.click(within(screen.getByTestId('plan-card-free')).getByText('createAccount'));
     expect(REGISTER_URL).toMatch(/\/register$/);
     expect(openSpy).toHaveBeenCalledWith(REGISTER_URL, '_blank');
   });
@@ -45,13 +51,12 @@ describe('SubscriptionPlans', () => {
     signIn(orgOn('team'));
     render(<SubscriptionPlans />);
 
-    expect(screen.getByText('Current Plan')).toBeTruthy();
+    expect(screen.getByText('currentPlan')).toBeTruthy();
     expect(screen.getByTestId('subscription-banner-team')).toBeTruthy();
     expect(cardTiers()).toEqual(['team', 'organization']);
-    expect(within(screen.getByTestId('plan-card-organization')).getByText('Try for Free 14 days')).toBeTruthy();
-    expect(screen.queryByText('Switch to Free')).toBeNull();
+    expect(within(screen.getByTestId('plan-card-organization')).getByText('upgrade')).toBeTruthy();
 
-    await userEvent.click(screen.getByText('Manage Plan'));
+    await userEvent.click(screen.getByText('managePlan'));
     expect(openSpy).toHaveBeenCalledWith(expect.stringContaining('/organizations/org-1/subscription'), '_blank');
   });
 
@@ -61,7 +66,7 @@ describe('SubscriptionPlans', () => {
 
     expect(cardTiers()).toEqual(['organization']);
     expect(screen.getByTestId('subscription-banner-organization')).toBeTruthy();
-    expect(screen.queryByText('Plans & Upgrades')).toBeNull();
+    expect(screen.queryByText('plansAndUpgrades')).toBeNull();
   });
 
   it('switches prices between yearly and monthly billing', async () => {
@@ -72,24 +77,77 @@ describe('SubscriptionPlans', () => {
     const org = screen.getByTestId('plan-card-organization');
     expect(within(team).getByText('€39')).toBeTruthy();
     expect(within(org).getByText('€499')).toBeTruthy();
-    await userEvent.click(screen.getByText('Monthly'));
+    await userEvent.click(screen.getByText('monthly'));
     expect(within(team).getByText('€49')).toBeTruthy();
     expect(within(org).getByText('€599')).toBeTruthy();
   });
 
-  it('opens the plan details from the banner and dismisses the banner', async () => {
+  it('opens the plan details from the banner and keeps the banner dismissed after leaving the tab', async () => {
     signIn(orgOn('free', 'free'));
-    render(<SubscriptionPlans />);
+    const { unmount } = render(<SubscriptionPlans />);
 
-    await userEvent.click(within(screen.getByTestId('subscription-banner-free')).getByText('Learn more'));
+    await userEvent.click(within(screen.getByTestId('subscription-banner-free')).getByText('learnMore'));
     const details = await screen.findByTestId('plan-details-team');
-    expect(within(details).getByText('All paid Figma plugin features')).toBeTruthy();
-    expect(screen.getByText('What’s included in Team plan?')).toBeTruthy();
+    expect(within(details).getByText('plans.team.benefits.plugin.title')).toBeTruthy();
+    expect(screen.getByText('whatsIncludedIn')).toBeTruthy();
 
     await userEvent.click(screen.getByTestId('close-button'));
     expect(screen.queryByTestId('plan-details-team')).toBeNull();
 
-    await userEvent.click(screen.getByLabelText('Dismiss'));
+    await userEvent.click(screen.getByLabelText('dismiss'));
     expect(screen.queryByTestId('subscription-banner-free')).toBeNull();
+
+    unmount();
+    render(<SubscriptionPlans />);
+    expect(screen.queryByTestId('subscription-banner-free')).toBeNull();
+    expect(store.getState().settings.dismissedSubscriptionBanners).toEqual(['free']);
+  });
+
+  describe('customers who already pay', () => {
+    const expectNoUpsell = () => {
+      expect(screen.queryByTestId(/^subscription-banner-/)).toBeNull();
+      expect(screen.queryByText('plansAndUpgrades')).toBeNull();
+      expect(screen.queryByText('upgrade')).toBeNull();
+    };
+
+    it('shows only the active licence to a signed-out licence holder', () => {
+      store.dispatch.userState.setLicenseKey('key');
+      render(<SubscriptionPlans />);
+
+      expect(screen.getByTestId('subscription-licence-active')).toBeTruthy();
+      expect(cardTiers()).toEqual([]);
+      expectNoUpsell();
+    });
+
+    it('shows the licence and the current plan, without upgrades, for a licence with a Free org', () => {
+      store.dispatch.userState.setLicenseKey('key');
+      signIn(orgOn('free', 'free'));
+      render(<SubscriptionPlans />);
+
+      expect(screen.getByTestId('subscription-licence-active')).toBeTruthy();
+      expect(cardTiers()).toEqual(['free']);
+      expectNoUpsell();
+    });
+
+    it('still offers plans when the licence key has an error', () => {
+      store.dispatch.userState.setLicenseKey('key');
+      store.dispatch.userState.setLicenseError('expired');
+      render(<SubscriptionPlans />);
+
+      expect(screen.queryByTestId('subscription-licence-active')).toBeNull();
+      expect(cardTiers()).toEqual(['free', 'team', 'organization']);
+    });
+
+    it('names the plan of a paid org on a custom plan and links to it, without upgrades', async () => {
+      signIn(orgOn('custom'));
+      render(<SubscriptionPlans />);
+
+      expect(within(screen.getByTestId('subscription-other-plan')).getByText('custom')).toBeTruthy();
+      expect(cardTiers()).toEqual([]);
+      expectNoUpsell();
+
+      await userEvent.click(screen.getByText('managePlan'));
+      expect(openSpy).toHaveBeenCalledWith(expect.stringContaining('/organizations/org-1/subscription'), '_blank');
+    });
   });
 });

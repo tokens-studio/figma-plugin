@@ -1,10 +1,16 @@
 import React from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { useTranslation } from 'react-i18next';
 import { Xmark } from 'iconoir-react';
 import { styled } from '@/stitches.config';
 import { useAuthStore } from '@/app/store/useAuthStore';
 import { TOKENS_STUDIO_APP_URL } from '@/constants/TokensStudio';
 import { track } from '@/utils/analytics';
-import { PlanCard } from './PlanCard';
+import { getPlanDisplayName, isActivePlanStatus, isFreePlan } from '@/utils/tokensStudio/organizationAccess';
+import { licenseKeySelector } from '@/selectors/licenseKeySelector';
+import { licenseKeyErrorSelector } from '@/selectors/licenseKeyErrorSelector';
+import type { Dispatch, RootState } from '@/app/store';
+import { PlanButton, PlanCard } from './PlanCard';
 import { PlanDetailsModal } from './PlanDetailsModal';
 import {
   BillingCycle, PLANS, PlanConfig, PlanTier, getPlanOffers, getPlanTier,
@@ -12,7 +18,7 @@ import {
 
 const PRICING_URL = 'https://tokens.studio/pricing';
 const CONTACT_URL = 'https://tokens.studio/contact';
-// Studio's sign-up page. A trial needs an account, so signed-out trial buttons go here too.
+// Studio's sign-up page. Upgrading needs an account, so signed-out upgrade buttons go here too.
 export const REGISTER_URL = `https://${TOKENS_STUDIO_APP_URL}/register`;
 
 // ─── Styled ──────────────────────────────────────────────────────────
@@ -76,6 +82,22 @@ const PlansGrid = styled('div', {
   display: 'grid',
   gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
   gap: '$4',
+});
+
+// Shown instead of a plan card when Pro comes from a licence key or from a plan the plugin has no card for.
+const StatusRow = styled('div', {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: '$4',
+  minHeight: 28,
+  padding: '$4 $5',
+  border: '1px solid $borderSubtle',
+  borderRadius: '8px',
+  backgroundColor: '$bgSubtle',
+  fontSize: '12px',
+  fontWeight: '$sansMedium',
+  color: '$fgDefault',
 });
 
 // Upsell banner in the plan colour, with two soft circles like the Figma banners.
@@ -162,9 +184,8 @@ const FooterLink = styled('a', {
 
 // ─── Banner per current plan ─────────────────────────────────────────
 
+// Titles and texts are in the `subscription` translations, under `banners.<key>`.
 type BannerConfig = {
-  title: string;
-  text: string;
   background: string;
   color: string;
   // The plan the banner's "Learn more" opens, or an external page.
@@ -173,34 +194,10 @@ type BannerConfig = {
 };
 
 const BANNERS: Record<PlanTier | 'none', BannerConfig> = {
-  none: {
-    title: 'Unlock endless possibilities',
-    text: 'Create a free account to try the Studio platform with one project and one editor, and unlimited viewers.',
-    background: PLANS.free.color,
-    color: PLANS.free.onColor,
-    detailsTier: 'free',
-  },
-  free: {
-    title: 'Get more with Team',
-    text: 'Unlock all paid plugin features like Multi-file Sync, Branching, Documentation and Token Flow, plus 5 projects in Studio.',
-    background: PLANS.team.color,
-    color: PLANS.team.onColor,
-    detailsTier: 'team',
-  },
-  team: {
-    title: 'Ready for organization-level power?',
-    text: 'Get 5 included editors, unlimited projects and branches, and onboarding with priority support.',
-    background: PLANS.organization.color,
-    color: PLANS.organization.onColor,
-    detailsTier: 'organization',
-  },
-  organization: {
-    title: 'Need a design system coach?',
-    text: 'Our experts help teams improve workflows, governance, and adoption at scale.',
-    background: '#FFC93C',
-    color: '#2F2302',
-    href: CONTACT_URL,
-  },
+  none: { background: PLANS.free.color, color: PLANS.free.onColor, detailsTier: 'free' },
+  free: { background: PLANS.team.color, color: PLANS.team.onColor, detailsTier: 'team' },
+  team: { background: PLANS.organization.color, color: PLANS.organization.onColor, detailsTier: 'organization' },
+  organization: { background: '#FFC93C', color: '#2F2302', href: CONTACT_URL },
 };
 
 // ─── Component ───────────────────────────────────────────────────────
@@ -209,37 +206,57 @@ export default function SubscriptionPlans() {
   const { isAuthenticated, activeOrganization } = useAuthStore();
   const [billing, setBilling] = React.useState<BillingCycle>('yearly');
   const [detailsPlan, setDetailsPlan] = React.useState<PlanConfig | null>(null);
-  const [dismissedBanners, setDismissedBanners] = React.useState<string[]>([]);
+  const { t } = useTranslation(['subscription']);
+  const dispatch = useDispatch<Dispatch>();
+  const licenseKey = useSelector(licenseKeySelector);
+  const licenseKeyError = useSelector(licenseKeyErrorSelector);
+  const dismissedBanners = useSelector((state: RootState) => state.settings.dismissedSubscriptionBanners);
 
   const currentTier = isAuthenticated ? getPlanTier(activeOrganization) : null;
   const signedOut = !isAuthenticated;
+  const hasLicence = Boolean(licenseKey) && !licenseKeyError;
+  // A paid plan the plugin has no card for, e.g. an enterprise or custom one.
+  const hasUnlistedPaidPlan = !signedOut
+    && !currentTier
+    && !isFreePlan(activeOrganization)
+    && isActivePlanStatus(activeOrganization?.subscription?.plan_status);
+  // These customers already pay for something the plans here don't describe, so don't offer them one. Paid Team orgs
+  // still see Organization. Not `useIsProUser`: that needs an editor seat, and viewers of a paid org count too.
+  const suppressUpsell = hasLicence || hasUnlistedPaidPlan;
   const bannerKey = signedOut ? 'none' : currentTier;
+  const showBanner = !suppressUpsell && bannerKey && !dismissedBanners?.includes(bannerKey);
   const banner = bannerKey ? BANNERS[bannerKey] : null;
 
   const subscriptionUrl = activeOrganization
     ? `https://${TOKENS_STUDIO_APP_URL}/organizations/${activeOrganization.id}/subscription`
     : null;
 
-  const ctaFor = React.useCallback((plan: PlanConfig): { label: string; variant: 'plan' | 'outline' } | null => {
-    if (plan.tier === currentTier) return { label: 'Manage Plan', variant: 'outline' };
-    if (signedOut && plan.tier === 'free') return { label: 'Create an Account', variant: 'outline' };
+  const ctaFor = React.useCallback((plan: PlanConfig): { action: 'managePlan' | 'createAccount' | 'upgrade'; variant: 'plan' | 'outline' } | null => {
+    if (plan.tier === currentTier) return { action: 'managePlan', variant: 'outline' };
+    if (signedOut && plan.tier === 'free') return { action: 'createAccount', variant: 'outline' };
     if (plan.tier === 'free') return null;
-    return { label: 'Try for Free 14 days', variant: 'plan' };
+    return { action: 'upgrade', variant: 'plan' };
   }, [currentTier, signedOut]);
 
-  // A signed-in org on a plan the plugin doesn't sell (e.g. Variables) has no Free button to show.
+  // A signed-in user with no current plan has no Free button to show.
   const offers = React.useMemo(
-    () => getPlanOffers(currentTier).filter(({ plan }) => ctaFor(plan)),
-    [currentTier, ctaFor],
+    () => (suppressUpsell ? [] : getPlanOffers(currentTier).filter(({ plan }) => ctaFor(plan))),
+    [suppressUpsell, currentTier, ctaFor],
   );
 
   const handleCta = React.useCallback((plan: PlanConfig) => {
     track('Subscription Plan CTA Clicked', {
-      plan: plan.tier, currentPlan: currentTier ?? 'none', action: ctaFor(plan)?.label,
+      plan: plan.tier, currentPlan: currentTier ?? 'none', action: ctaFor(plan)?.action,
     });
     setDetailsPlan(null);
     window.open(subscriptionUrl ?? REGISTER_URL, '_blank');
   }, [ctaFor, currentTier, subscriptionUrl]);
+
+  const handleManagePlan = React.useCallback(() => {
+    if (!subscriptionUrl) return;
+    track('Subscription Plan CTA Clicked', { plan: 'other', currentPlan: 'other', action: 'managePlan' });
+    window.open(subscriptionUrl, '_blank');
+  }, [subscriptionUrl]);
 
   const handleShowDetails = React.useCallback((plan: PlanConfig) => {
     track('Subscription Plan Details Opened', { plan: plan.tier, currentPlan: currentTier ?? 'none' });
@@ -257,38 +274,43 @@ export default function SubscriptionPlans() {
   }, [banner, handleShowDetails]);
 
   const handleDismissBanner = React.useCallback(() => {
-    if (bannerKey) setDismissedBanners((keys) => [...keys, bannerKey]);
-  }, [bannerKey]);
+    if (bannerKey) dispatch.settings.dismissSubscriptionBanner(bannerKey);
+  }, [bannerKey, dispatch]);
 
   const currentPlan = currentTier ? PLANS[currentTier] : null;
   const detailsCta = detailsPlan ? ctaFor(detailsPlan) : null;
 
   return (
     <ContentBox>
+      {(currentPlan || suppressUpsell) && <SectionTitle>{t('currentPlan')}</SectionTitle>}
+      {hasLicence && <StatusRow data-testid="subscription-licence-active">{t('proLicenceActive')}</StatusRow>}
       {currentPlan && (
-        <>
-          <SectionTitle>Current Plan</SectionTitle>
-          <PlanCard
-            current
-            plan={currentPlan}
-            billing={billing}
-            ctaLabel="Manage Plan"
-            ctaVariant="outline"
-            onCta={handleCta}
-            onShowDetails={handleShowDetails}
-          />
-        </>
+        <PlanCard
+          current
+          plan={currentPlan}
+          billing={billing}
+          ctaLabel={t('managePlan')}
+          ctaVariant="outline"
+          onCta={handleCta}
+          onShowDetails={handleShowDetails}
+        />
+      )}
+      {hasUnlistedPaidPlan && (
+        <StatusRow data-testid="subscription-other-plan">
+          {getPlanDisplayName(activeOrganization?.subscription)}
+          <PlanButton type="button" css={{ flex: 'none' }} onClick={handleManagePlan}>{t('managePlan')}</PlanButton>
+        </StatusRow>
       )}
 
-      {banner && bannerKey && !dismissedBanners.includes(bannerKey) && (
+      {banner && showBanner && (
         <Banner data-testid={`subscription-banner-${bannerKey}`} css={{ backgroundColor: banner.background, color: banner.color }}>
-          <BannerTitle>{banner.title}</BannerTitle>
+          <BannerTitle>{t(`banners.${bannerKey}.title`)}</BannerTitle>
           <BannerText>
-            {banner.text}
+            {t(`banners.${bannerKey}.text`)}
             {' '}
-            <BannerLink type="button" onClick={handleBannerLearnMore}>Learn more</BannerLink>
+            <BannerLink type="button" onClick={handleBannerLearnMore}>{t('learnMore')}</BannerLink>
           </BannerText>
-          <BannerClose type="button" aria-label="Dismiss" onClick={handleDismissBanner}>
+          <BannerClose type="button" aria-label={t('dismiss') as string} onClick={handleDismissBanner}>
             <Xmark width={20} height={20} />
           </BannerClose>
         </Banner>
@@ -298,13 +320,13 @@ export default function SubscriptionPlans() {
       {offers.length > 0 && (
         <>
           <SectionHeader>
-            <SectionTitle>Plans &amp; Upgrades</SectionTitle>
-            <Segmented role="group" aria-label="Billing period">
+            <SectionTitle>{t('plansAndUpgrades')}</SectionTitle>
+            <Segmented role="group" aria-label={t('billingPeriod') as string}>
               <Segment type="button" active={billing === 'yearly'} aria-pressed={billing === 'yearly'} onClick={handleSetYearly}>
-                Yearly (20% off)
+                {t('yearly')}
               </Segment>
               <Segment type="button" active={billing === 'monthly'} aria-pressed={billing === 'monthly'} onClick={handleSetMonthly}>
-                Monthly
+                {t('monthly')}
               </Segment>
             </Segmented>
           </SectionHeader>
@@ -317,7 +339,7 @@ export default function SubscriptionPlans() {
                   key={plan.tier}
                   plan={plan}
                   billing={billing}
-                  ctaLabel={cta?.label ?? ''}
+                  ctaLabel={cta ? t(cta.action) : ''}
                   ctaVariant={cta?.variant ?? 'outline'}
                   onCta={handleCta}
                   onShowDetails={handleShowDetails}
@@ -329,7 +351,7 @@ export default function SubscriptionPlans() {
       )}
 
       <FooterNote>
-        More info about pricing and plan details you can find on
+        {t('pricingNote')}
         {' '}
         <FooterLink href={PRICING_URL} target="_blank" rel="noreferrer">
           tokens.studio/pricing
@@ -338,7 +360,7 @@ export default function SubscriptionPlans() {
 
       <PlanDetailsModal
         plan={detailsPlan}
-        ctaLabel={detailsCta?.label}
+        ctaLabel={detailsCta ? t(detailsCta.action) as string : undefined}
         ctaVariant={detailsCta?.variant}
         onCta={handleCta}
         onClose={handleCloseDetails}

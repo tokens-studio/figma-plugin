@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { CheckCircleSolid } from 'iconoir-react';
 import { styled } from '@/stitches.config';
 import Modal from '../Modal';
@@ -125,6 +126,7 @@ type Props = {
 export function PlanDetailsModal({
   plan, ctaLabel, ctaVariant = 'plan', onCta, onClose,
 }: Props) {
+  const { t } = useTranslation(['subscription']);
   const handleCta = React.useCallback(() => {
     if (plan) onCta(plan);
   }, [plan, onCta]);
@@ -138,7 +140,7 @@ export function PlanDetailsModal({
       showClose
       stickyFooter
       close={onClose}
-      title={`What’s included in ${plan.name} plan?`}
+      title={t('whatsIncludedIn', { plan: t(`plans.${plan.tier}.name`) }) as string}
       footer={ctaLabel ? (
         <FooterRow>
           <PlanButton
@@ -155,18 +157,18 @@ export function PlanDetailsModal({
     >
       <Body data-testid={`plan-details-${plan.tier}`}>
         <Hero css={{ backgroundColor: plan.color, color: plan.onColor }}>
-          <HeroTitle>{plan.name}</HeroTitle>
-          {plan.badge && <HeroBadge>{plan.badge}</HeroBadge>}
+          <HeroTitle>{t(`plans.${plan.tier}.name`)}</HeroTitle>
+          {plan.hasBadge && <HeroBadge>{t(`plans.${plan.tier}.badge`)}</HeroBadge>}
         </Hero>
-        <Intro>{plan.detailsDescription}</Intro>
-        <BenefitsTitle>Benefits:</BenefitsTitle>
+        <Intro>{t(`plans.${plan.tier}.details`)}</Intro>
+        <BenefitsTitle>{t('benefits')}</BenefitsTitle>
         <BenefitList>
           {plan.benefits.map((benefit) => (
-            <Benefit key={benefit.title}>
+            <Benefit key={benefit}>
               <CheckCircleSolid width={14} height={14} />
               <div>
-                <BenefitTitle>{benefit.title}</BenefitTitle>
-                <BenefitDescription>{benefit.description}</BenefitDescription>
+                <BenefitTitle>{t(`plans.${plan.tier}.benefits.${benefit}.title`)}</BenefitTitle>
+                <BenefitDescription>{t(`plans.${plan.tier}.benefits.${benefit}.description`)}</BenefitDescription>
               </div>
             </Benefit>
           ))}
