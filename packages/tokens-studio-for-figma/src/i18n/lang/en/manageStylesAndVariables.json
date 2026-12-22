@@ -19,6 +19,35 @@
   "exportChanges_one": "Export {{count}} change",
   "exportChanges_other": "Export {{count}} changes"
 },
+"receipt": {
+  "title": "Export to Figma",
+  "upToDate": "Figma is up to date.",
+  "nothing": "Figma was already up to date.",
+  "at": "Today at {{time}}",
+  "collections_one": "Collection {{names}}",
+  "collections_other": "Collections {{names}}",
+  "created_one": "{{count}} created",
+  "created_other": "{{count}} created",
+  "updated_one": "{{count}} updated",
+  "updated_other": "{{count}} updated",
+  "removed_one": "{{count}} removed",
+  "removed_other": "{{count}} removed",
+  "newCollections_one": "{{count}} new collection",
+  "newCollections_other": "{{count}} new collections",
+  "inSync": "In sync",
+  "undo": "Undo",
+  "done": "Done",
+  "undone": "Figma is back as it was before the export.",
+  "undoGone": "This export can't be undone any more.",
+  "undoFailed": "Couldn't put back: {{names}}",
+  "undoBlocked": {
+    "removed": "Undo is off because this export removed variables or styles. Bringing them back would give them new ids, so layers that used them would stay unlinked.",
+    "overrides": "Undo is off because this export changed overrides in an extended collection, which Figma can't clear one by one."
+  },
+  "door": "The plugin keeps this receipt only while it's open.",
+  "doorDetail": "Studio keeps a history of every change to your tokens.",
+  "doorAction": "Keep the history"
+},
 "changes": {
   "inSync": "Figma matches the tokens. Last export {{since}}.",
   "summary_one": "{{count}} change since the last export · {{since}}",

@@ -36,6 +36,7 @@ import { TokenFormatBadge } from './TokenFormatBadge';
 import { isEqual } from '@/utils/isEqual';
 import { useStorageSizeWarning } from '../hooks/useStorageSizeWarning';
 import { FigmaSyncStatus } from './FigmaSync/FigmaSyncStatus';
+import { FigmaWriteReceiptDialog } from './FigmaSync/FigmaWriteReceiptDialog';
 
 export default function Footer() {
   const storageType = useSelector(storageTypeSelector);
@@ -161,6 +162,7 @@ export default function Footer() {
       </Stack>
       <Stack direction="row" gap={4} align="center">
         <FigmaSyncStatus />
+        <FigmaWriteReceiptDialog />
         <Box css={{ color: '$fgMuted', fontSize: '$xsmall', flexShrink: 0 }}>
           <a href="https://tokens.studio/changelog" target="_blank" rel="noreferrer" style={{ whiteSpace: 'nowrap' }}>{`V ${pjs.version}`}</a>
         </Box>

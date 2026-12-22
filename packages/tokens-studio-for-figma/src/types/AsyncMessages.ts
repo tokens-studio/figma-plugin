@@ -26,6 +26,7 @@ import { ExportTokenSet } from './ExportTokenSet';
 import type { VariableCollectionInfo } from './VariableCollectionSelection';
 import { OAuthTokens } from './oauth';
 import type { ExportRecord } from './ExportRecord';
+import type { FigmaWriteReceipt, FigmaWriteUndoResult } from './FigmaWriteReceipt';
 
 export enum AsyncMessageTypes {
   // the below messages are going from UI to plugin
@@ -72,6 +73,9 @@ export enum AsyncMessageTypes {
   SET_ACTIVE_ORGANIZATION_ID = 'async/set-active-organization-id',
   GET_EXPORT_RECORD = 'async/get-export-record',
   SET_EXPORT_RECORD = 'async/set-export-record',
+  TAKE_FIGMA_SNAPSHOT = 'async/take-figma-snapshot',
+  GET_FIGMA_WRITE_RECEIPT = 'async/get-figma-write-receipt',
+  UNDO_FIGMA_WRITE = 'async/undo-figma-write',
   // the below messages are going from plugin to UI
   STARTUP = 'async/startup',
   GET_THEME_INFO = 'async/get-theme-info',
@@ -440,9 +444,25 @@ export type GetExportRecordMessageResult = AsyncMessage<AsyncMessageTypes.GET_EX
 export type SetExportRecordMessage = AsyncMessage<AsyncMessageTypes.SET_EXPORT_RECORD, { record: ExportRecord }>;
 export type SetExportRecordMessageResult = AsyncMessage<AsyncMessageTypes.SET_EXPORT_RECORD>;
 
+export type TakeFigmaSnapshotMessage = AsyncMessage<AsyncMessageTypes.TAKE_FIGMA_SNAPSHOT>;
+export type TakeFigmaSnapshotMessageResult = AsyncMessage<AsyncMessageTypes.TAKE_FIGMA_SNAPSHOT, { snapshotId: string }>;
+
+export type GetFigmaWriteReceiptMessage = AsyncMessage<AsyncMessageTypes.GET_FIGMA_WRITE_RECEIPT, { snapshotId: string }>;
+export type GetFigmaWriteReceiptMessageResult = AsyncMessage<AsyncMessageTypes.GET_FIGMA_WRITE_RECEIPT, { receipt: FigmaWriteReceipt | null }>;
+
+export type UndoFigmaWriteMessage = AsyncMessage<AsyncMessageTypes.UNDO_FIGMA_WRITE, {
+  snapshotId: string;
+  // The export record from before the write, put back with the file.
+  previousRecord: ExportRecord | null;
+}>;
+export type UndoFigmaWriteMessageResult = AsyncMessage<AsyncMessageTypes.UNDO_FIGMA_WRITE, { result: FigmaWriteUndoResult | null }>;
+
 export type AsyncMessages =
   | GetExportRecordMessage
   | SetExportRecordMessage
+  | TakeFigmaSnapshotMessage
+  | GetFigmaWriteReceiptMessage
+  | UndoFigmaWriteMessage
   | CreateStylesAsyncMessage
   | RenameStylesAsyncMessage
   | RemoveStylesAsyncMessage
@@ -503,6 +523,9 @@ export type AsyncMessages =
 export type AsyncMessageResults =
   | GetExportRecordMessageResult
   | SetExportRecordMessageResult
+  | TakeFigmaSnapshotMessageResult
+  | GetFigmaWriteReceiptMessageResult
+  | UndoFigmaWriteMessageResult
   | CreateStylesAsyncMessageResult
   | RenameStylesAsyncMessageResult
   | RemoveStylesAsyncMessageResult

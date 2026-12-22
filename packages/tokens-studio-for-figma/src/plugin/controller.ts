@@ -82,6 +82,9 @@ AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.SET_VARIABLE_EXPORT_
 AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.SET_SELECTED_EXPORT_THEMES, asyncHandlers.setSelectedExportThemes);
 AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.GET_EXPORT_RECORD, asyncHandlers.getExportRecord);
 AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.SET_EXPORT_RECORD, asyncHandlers.setExportRecord);
+AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.TAKE_FIGMA_SNAPSHOT, asyncHandlers.takeFigmaSnapshotHandler);
+AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.GET_FIGMA_WRITE_RECEIPT, asyncHandlers.getFigmaWriteReceiptHandler);
+AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.UNDO_FIGMA_WRITE, asyncHandlers.undoFigmaWriteHandler);
 AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.SET_OAUTH_TOKENS, asyncHandlers.setOAuthTokens);
 AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.GET_OAUTH_TOKENS, asyncHandlers.getOAuthTokens);
 AsyncMessageChannel.PluginInstance.handle(
