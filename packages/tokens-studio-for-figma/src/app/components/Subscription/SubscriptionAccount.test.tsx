@@ -110,7 +110,6 @@ describe('SubscriptionAccount', () => {
       render(<SubscriptionAccount />);
 
       expect(screen.queryByText('licence:licenseKey')).not.toBeInTheDocument();
-      expect(screen.queryByText('subscription:signOutToEnterLicense')).not.toBeInTheDocument();
       expect(screen.queryByTestId('settings-license-key-input')).not.toBeInTheDocument();
     });
   });

@@ -17,6 +17,5 @@
   "codeExpiresIn": "Code expires in:",
   "waitingForAuthorization": "Waiting for authorization...",
   "activatePlanDescriptionPrefix": "To activate plan go through registration process and then check your email or this link",
-  "activatePlanDescriptionSuffix": "to grab license key",
-  "signOutToEnterLicense": "Please sign out of your Tokens Studio account to enter or manage a legacy license key."
+  "activatePlanDescriptionSuffix": "to grab license key"
 }
