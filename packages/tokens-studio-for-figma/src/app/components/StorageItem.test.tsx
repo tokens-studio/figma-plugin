@@ -6,6 +6,7 @@ import { createMockStore, render } from '../../../tests/config/setupTest';
 import StorageItem from './StorageItem';
 import { useAuthStore } from '@/app/store/useAuthStore';
 import { StorageProviderType } from '@/constants/StorageProviderType';
+import { getStudioSimpleView } from '@/selectors/studioSimpleViewSelector';
 import type { Organization } from '@/types/oauth';
 import type { StorageTypeCredentials } from '@/types/StorageType';
 
@@ -273,6 +274,28 @@ describe('StorageItem', () => {
 
         expect(mockSetActiveProject).toHaveBeenCalledWith('project-two');
         expect(mockLoadProjectTokens).toHaveBeenCalledWith('project-two', undefined, 'free');
+      });
+
+      it('keeps the Simple view read for the project it applies, switching from another project of the org', async () => {
+        const mockStore = createMockStore({
+          uiState: {
+            storageType: card('project-one'), localApiState: card('project-one'), api: card('project-one'), apiProviders: [],
+          } as any,
+        });
+        mockLoadProjectTokens.mockImplementationOnce(async (projectId: string) => {
+          mockStore.dispatch.tokenState.setStudioSimpleView({ projectId, active: true, collections: [] });
+        });
+        const result = render(
+          <Provider store={mockStore}>
+            <StorageItem item={card('project-two')} onEdit={onEdit} />
+          </Provider>,
+        );
+
+        await act(async () => {
+          await userEvent.click(result.getByTestId('button-storage-item-apply'));
+        });
+
+        expect(getStudioSimpleView(mockStore.getState())).toEqual({ projectId: 'project-two', active: true, collections: [] });
       });
 
       it('is active only for the project this file syncs with', () => {

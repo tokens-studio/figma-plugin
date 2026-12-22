@@ -12,6 +12,7 @@ import { store } from '@/app/store';
 import { TOKENS_STUDIO_APP_URL } from '@/constants/TokensStudio';
 import { isProOrganization } from '@/utils/tokensStudio/organizationAccess';
 import { isTokensStudioOAuthType } from '@/utils/is';
+import { readThemesSimpleViewActive } from '@/utils/tokensStudio/simpleView';
 
 interface DeviceCodeState {
   userCode: string;
@@ -443,6 +444,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           slug: p.slug || (p.attributes?.slug) || '',
           avatarSeed: p.avatar_seed || p.attributes?.avatar_seed || undefined,
           imageUrl: p.image_url || p.attributes?.image_url || undefined,
+          ...(readThemesSimpleViewActive(p) ? { themesSimpleViewActive: true } : {}),
         }));
 
         set((state) => {

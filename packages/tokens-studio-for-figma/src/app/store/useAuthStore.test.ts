@@ -196,7 +196,13 @@ describe('useAuthStore Pro and plan labels', () => {
         return jsonResponse({
           data: [
             { type: 'projects', id: 'p1', attributes: { name: 'One', avatar_seed: 'a1b2c3d4e5f6', image_url: null } },
-            { type: 'projects', id: 'p2', attributes: { name: 'Two', avatar_seed: 'b2', image_url: 'https://example.com/two.png' } },
+            {
+              type: 'projects',
+              id: 'p2',
+              attributes: {
+                name: 'Two', avatar_seed: 'b2', image_url: 'https://example.com/two.png', themes_simple_view_active: true,
+              },
+            },
           ],
         });
       }
@@ -210,8 +216,11 @@ describe('useAuthStore Pro and plan labels', () => {
     const projects = useAuthStore.getState().organizations.find((o) => o.id === 'paid')?.projects.data;
     expect(projects).toEqual([
       expect.objectContaining({ id: 'p1', avatarSeed: 'a1b2c3d4e5f6', imageUrl: undefined }),
-      expect.objectContaining({ id: 'p2', avatarSeed: 'b2', imageUrl: 'https://example.com/two.png' }),
+      expect.objectContaining({
+        id: 'p2', avatarSeed: 'b2', imageUrl: 'https://example.com/two.png', themesSimpleViewActive: true,
+      }),
     ]);
+    expect(projects?.[0]).not.toHaveProperty('themesSimpleViewActive');
   });
 });
 
