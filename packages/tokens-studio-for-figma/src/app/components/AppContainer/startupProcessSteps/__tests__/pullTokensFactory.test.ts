@@ -2,6 +2,7 @@ import { StorageProviderType } from '@/constants/StorageProviderType';
 import { createMockStore } from '../../../../../../tests/config/setupTest';
 import type { StartupMessage } from '@/types/AsyncMessages';
 import { TokenTypes } from '@/constants/TokenTypes';
+import { TokenSetStatus } from '@/constants/TokenSetStatus';
 import { pullTokensFactory } from '../pullTokensFactory';
 import type useConfirm from '@/app/hooks/useConfirm';
 import type useRemoteTokens from '@/app/store/remoteTokens';
@@ -94,6 +95,36 @@ describe('pullTokensFactory', () => {
     expect(state.uiState.activeTab).toEqual(Tabs.TOKENS);
   });
 
+  it('keeps the sets the file has switched on by hand when it has themes but none active', async () => {
+    const mockStore = createMockStore({
+      uiState: {
+        storageType: {
+          provider: StorageProviderType.LOCAL,
+        },
+      },
+    });
+    const mockParams = {
+      activeTheme: {},
+      localTokenData: {
+        values: {
+          light: [{ type: TokenTypes.COLOR, name: 'bg', value: '#fff' }],
+          dark: [{ type: TokenTypes.COLOR, name: 'bg', value: '#000' }],
+        },
+        themes: [
+          { id: 'light', name: 'Light', selectedTokenSets: { light: TokenSetStatus.ENABLED } },
+          { id: 'dark', name: 'Dark', selectedTokenSets: { dark: TokenSetStatus.ENABLED } },
+        ],
+        usedTokenSet: { light: TokenSetStatus.DISABLED, dark: TokenSetStatus.ENABLED },
+      },
+    } as unknown as StartupMessage;
+
+    await pullTokensFactory(mockStore, mockStore.dispatch, mockParams, mockUseConfirm, mockUseRemoteTokens)();
+
+    const { tokenState } = mockStore.getState();
+    expect(tokenState.activeTheme).toEqual({});
+    expect(tokenState.usedTokenSet).toEqual({ light: TokenSetStatus.DISABLED, dark: TokenSetStatus.ENABLED });
+  });
+
   it('should show the start tab if there are no local tokens', async () => {
     const mockStore = createMockStore({
       uiState: {
@@ -171,6 +202,7 @@ describe('pullTokensFactory', () => {
     expect(state.uiState.api).toEqual({ ...mockStorageType, secret: 'secret' });
     expect(state.uiState.localApiState).toEqual({ ...mockStorageType, secret: 'secret' });
     expect(mockPullTokens).toBeCalledTimes(1);
+    expect(mockPullTokens).toBeCalledWith(expect.objectContaining({ restoresSelection: true }));
     expect(state.uiState.activeTab).toEqual(Tabs.TOKENS);
   });
 

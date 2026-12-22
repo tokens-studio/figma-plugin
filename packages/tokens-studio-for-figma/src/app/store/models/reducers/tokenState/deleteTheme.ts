@@ -1,5 +1,6 @@
 import type { TokenState } from '../../tokenState';
 import { buildChildrenMap, collectDescendants } from '@/utils/themeHierarchy';
+import { selectFirstThemes } from './selectFirstThemes';
 
 /**
  * Deletes a theme and all its child (extended) themes recursively
@@ -16,16 +17,26 @@ export function deleteTheme(state: TokenState, themeId: string): TokenState {
 
   // Update active theme - remove any deleted themes
   const newActiveTheme = { ...state.activeTheme };
+  const groupsThatLostTheirTheme: string[] = [];
   Object.keys(newActiveTheme).forEach((group) => {
     if (themesToDelete.has(newActiveTheme[group])) {
       delete newActiveTheme[group];
+      groupsThatLostTheirTheme.push(group);
     }
   });
 
   // Filter out all themes to delete
-  return {
+  const nextState = {
     ...state,
     themes: state.themes.filter((theme) => !themesToDelete.has(theme.id)),
     activeTheme: newActiveTheme,
   };
+  if (groupsThatLostTheirTheme.length === 0) return nextState;
+
+  // A group that lost its active theme gets its first theme left. A group the user left empty stays empty.
+  return selectFirstThemes(
+    nextState,
+    { themes: state.themes, activeTheme: state.activeTheme },
+    (group) => groupsThatLostTheirTheme.includes(group),
+  );
 }

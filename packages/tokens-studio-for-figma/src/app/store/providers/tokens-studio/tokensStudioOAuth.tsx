@@ -29,7 +29,9 @@ import { TOKENS_STUDIO_APP_URL } from '@/constants/TokensStudio';
 import { RestTimeoutError } from '@/utils/tokensStudio/RestTimeoutError';
 import { TokenFormat } from '@/plugin/TokenFormatStoreClass';
 import { canSyncWithStudio } from '@/utils/tokensStudio/organizationAccess';
-import { followRenamedSet, followUsedTokenSets, rekeyActiveTheme } from '@/utils/tokensStudio/simpleViewReload';
+import {
+  followRenamedSet, followUsedTokenSets, groupsLeftEmpty, rekeyActiveTheme,
+} from '@/utils/tokensStudio/simpleViewReload';
 import { convertTokenValueForStudio } from '../../models/effects/tokenState/utils/sanitizeForStudio';
 import {
   createTokenRest,
@@ -326,7 +328,7 @@ let reloadQueued: Promise<void> | null = null;
  * Pull the connected Tokens Studio project again and replace the plugin's copy, without asking: Studio
  * already has every change the plugin made, since OAuth sync writes each one immediately. Used after a
  * Simple view refusal and after Simple view writes that change sets on the server (a new mode, a renamed
- * collection). Keeps the active themes that still exist.
+ * collection). Keeps the active themes that still exist, and the collections the user left without one.
  *
  * While writes are on their way, the pull waits until they are through: the plugin already shows them, and a
  * copy pulled before Studio has them would take them out again.
@@ -398,6 +400,8 @@ function pullStudioProject(): Promise<void> {
         setsAfter,
       }),
       hasChangedRemote: true,
+      restoresSelection: true,
+      emptyGroupsToKeep: groupsLeftEmpty(oldActiveTheme, localThemes, themes),
     });
     // Keep the open set open when Studio renamed it with its mode or collection.
     const openSet = followRenamedSet(activeTokenSet, setsBefore, setsAfter);

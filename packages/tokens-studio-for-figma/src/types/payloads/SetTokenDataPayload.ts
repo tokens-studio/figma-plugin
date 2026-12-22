@@ -15,4 +15,11 @@ export type SetTokenDataPayload = {
   shouldUpdate?: boolean;
   usedTokenSet?: UsedTokenSetsMap | null
   hasChangedRemote?: boolean
+  /**
+   * `activeTheme` and `usedTokenSet` are the selection saved for these tokens, in the file or in the open plugin,
+   * not one left over from other tokens. Sets switched on with no theme active are then kept as chosen by hand.
+   */
+  restoresSelection?: boolean
+  /** Theme groups that stay without an active theme, because the user left them empty. */
+  emptyGroupsToKeep?: string[]
 };

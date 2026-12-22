@@ -44,6 +44,7 @@ import { RenameTokensAcrossSetsPayload } from '@/types/payloads/RenameTokensAcro
 import { wrapTransaction } from '@/profiling/transaction';
 import addIdPropertyToTokens from '@/utils/addIdPropertyToTokens';
 import { TokenFormat, TokenFormatOptions, setFormat } from '@/plugin/TokenFormatStoreClass';
+import { track } from '@/utils/analytics';
 import { pushToTokensStudioOAuth } from '../providers/tokens-studio';
 import type { StudioSimpleView } from '@/types/StudioSimpleView';
 import { getStudioSimpleView } from '@/selectors/studioSimpleViewSelector';
@@ -1038,12 +1039,22 @@ export const tokenState = createModel<RootModel>()({
 
       reorderStudioTokenSets(dispatch, rootState, data);
     },
-    setTokenData(payload: SetTokenDataPayload) {
+    setTokenData(payload: SetTokenDataPayload, rootState) {
       // When tokens update we set the format to the format that we parsed
       dispatch.tokenState.setTokenFormat(TokenFormat.format);
 
+      // The reducer ignores a load without tokens, so the active theme is then still the one from before it.
+      const loaded = !(Array.isArray(payload.values) && payload.values.length === 0);
+      const { activeTheme } = rootState.tokenState;
+      const pickedTheme = loaded
+        && Object.entries(activeTheme).some(([group, themeId]) => payload.activeTheme?.[group] !== themeId);
+      if (pickedTheme) track('Auto-selected themes', { themes: activeTheme });
       if (payload.shouldUpdate) {
         dispatch.tokenState.updateDocument();
+      } else if (pickedTheme) {
+        // Saves the theme picked for a group without one to the file. Layers and Figma variable modes are left
+        // as they are: loading tokens doesn't change the canvas.
+        dispatch.tokenState.updateDocument({ shouldUpdateNodes: false, updateRemote: false });
       }
     },
     setServerResolvedTokens() {

@@ -7,6 +7,7 @@ import removeIdPropertyFromTokens from '@/utils/removeIdPropertyFromTokens';
 import { TokenFormat } from '@/plugin/TokenFormatStoreClass';
 import { TokenStore } from '@/types/tokens';
 import { checkStorageSize } from '@/utils/checkStorageSize';
+import { selectFirstThemes } from './selectFirstThemes';
 
 export function setTokenData(state: TokenState, payload: SetTokenDataPayload): TokenState {
   if (payload.values.length === 0) {
@@ -26,6 +27,7 @@ export function setTokenData(state: TokenState, payload: SetTokenDataPayload): T
   const usedTokenSets = Object.fromEntries(
     allAvailableTokenSets.map((tokenSet) => [tokenSet, payload.usedTokenSet?.[tokenSet] ?? TokenSetStatus.DISABLED]),
   );
+  const storedActiveTheme = { ...(payload.activeTheme ?? {}) };
   const newActiveTheme = payload.activeTheme;
   Object.entries(newActiveTheme ?? {}).forEach(([group, activeTheme]) => {
     if (!payload.themes?.find((t) => t.id === activeTheme) && newActiveTheme) {
@@ -40,7 +42,7 @@ export function setTokenData(state: TokenState, payload: SetTokenDataPayload): T
 
   // @README (1) for the sake of normalization we will set the DISABLED status for all available token sets
   // this way we can always be certain the status is available. This behavior is also reflected in the createTokenSet logic
-  return {
+  const nextState: TokenState = {
     ...state,
     lastSyncedState,
     tokens: values,
@@ -63,4 +65,14 @@ export function setTokenData(state: TokenState, payload: SetTokenDataPayload): T
     themesSize,
     serverResolvedTokens: null,
   };
+
+  const hadActiveTheme = Object.keys(storedActiveTheme).length > 0;
+  const hasSetsChosenByHand = payload.restoresSelection && !hadActiveTheme
+    && Object.values(nextState.usedTokenSet).some((status) => status !== TokenSetStatus.DISABLED);
+  if (hasSetsChosenByHand) return nextState;
+  return selectFirstThemes(
+    nextState,
+    hadActiveTheme ? { themes: nextState.themes, activeTheme: storedActiveTheme } : null,
+    (group) => !payload.emptyGroupsToKeep?.includes(group),
+  );
 }

@@ -22,6 +22,20 @@ export function rekeyActiveTheme(activeTheme: Record<string, string>, themes: Th
   return result;
 }
 
+/**
+ * The groups that had no active theme before the reload, under the name each has now: the user left them empty,
+ * so the reload keeps them empty. A group that is new, or whose active theme was deleted, isn't among them.
+ */
+export function groupsLeftEmpty(
+  activeTheme: Record<string, string>,
+  themesBefore: ThemeObjectsList,
+  themesAfter: ThemeObjectsList,
+): string[] {
+  const groupOf = (theme: ThemeObjectsList[number]) => theme.group ?? INTERNAL_THEMES_NO_GROUP;
+  const emptyThemeIds = themesBefore.filter((theme) => !(groupOf(theme) in activeTheme)).map((theme) => theme.id);
+  return [...new Set(themesAfter.filter((theme) => emptyThemeIds.includes(theme.id)).map(groupOf))];
+}
+
 function selectionOf(themes: ThemeObjectsList, themeIds: string[], rename: (name: string) => string = (name) => name) {
   const selection: UsedTokenSetsMap = {};
   themes.filter((theme) => themeIds.includes(theme.id)).forEach((theme) => {

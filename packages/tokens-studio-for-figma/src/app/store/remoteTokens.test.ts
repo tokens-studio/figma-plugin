@@ -1,5 +1,6 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { Selector } from 'reselect';
+import { TokenSetStatus } from '@/constants/TokenSetStatus';
 import useRemoteTokens from './remoteTokens';
 import { StorageTypeCredentials } from '@/types/StorageType';
 import {
@@ -456,6 +457,40 @@ describe('remoteTokens', () => {
       mockRetrieve.mockImplementation(() => null);
       expect(await result.current.pullTokens({ context: context as StorageTypeCredentials })).toEqual(null);
     });
+  });
+
+  const pullChangedRemote = () => mockRetrieve.mockResolvedValueOnce({
+    metadata: {},
+    themes: [{ id: 'light', name: 'Light', selectedTokenSets: { global: 'enabled' } }],
+    tokens: { global: [{ value: '#000000', type: 'color', name: 'black' }] },
+    status: 'success',
+  });
+
+  it('loads the saved selection as stored, so the load can tell a deleted theme from one never chosen', async () => {
+    pullChangedRemote();
+    await result.current.pullTokens({
+      context: gitHubContext as StorageTypeCredentials,
+      activeTheme: { mode: 'deleted' },
+      usedTokenSet: { global: TokenSetStatus.ENABLED },
+      updateLocalTokens: true,
+      skipConfirmation: true,
+      restoresSelection: true,
+    });
+
+    expect(mockSetTokenData).toBeCalledWith(expect.objectContaining({
+      activeTheme: { mode: 'deleted' },
+      usedTokenSet: { global: TokenSetStatus.ENABLED },
+      restoresSelection: true,
+    }));
+  });
+
+  it('does not treat the selection as the saved one unless told to', async () => {
+    pullChangedRemote();
+    await result.current.pullTokens({
+      context: gitHubContext as StorageTypeCredentials, updateLocalTokens: true, skipConfirmation: true,
+    });
+
+    expect(mockSetTokenData).toBeCalledWith(expect.objectContaining({ restoresSelection: false }));
   });
 
   it('Pull tokens from JSONbin, should return error message when secret is not defined', async () => {

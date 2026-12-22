@@ -92,6 +92,37 @@ describe('Simple view theme management', () => {
     expect(notifyToUI).toHaveBeenCalledWith('Added collection "Density" to Tokens Studio');
   });
 
+  it('keeps a collection set to "None" empty through the pull after a write, and gives a collection added meanwhile its first mode', async () => {
+    const theme = (id: string, name: string, group: string) => ({
+      id, name, group, selectedTokenSets: { [`${group}/${name}`]: 'enabled' },
+    });
+    const colorModes = [theme('o-light', 'Light', 'Color-mode'), theme('o-dark', 'Dark', 'Color-mode')];
+    const brandModes = [theme('b-default', 'Default', 'Brand'), theme('b-alt', 'Alt', 'Brand')];
+    store.dispatch.tokenState.setTokenData({
+      values: {
+        'Color-mode/Light': [], 'Color-mode/Dark': [], 'Brand/Default': [], 'Brand/Alt': [],
+      },
+      themes: [...colorModes, ...brandModes] as any,
+      activeTheme: { 'Color-mode': 'o-dark', Brand: 'b-default' },
+    });
+    store.dispatch.tokenState.setActiveTheme({ newActiveTheme: { 'Color-mode': 'o-dark' }, shouldUpdateNodes: false });
+    jest.mocked(fetchProjectDataRest).mockResolvedValue({
+      tokens: {
+        'Color-mode/Light': [], 'Color-mode/Dark': [], 'Brand/Default': [], 'Brand/Alt': [], 'Density/Default': [],
+      },
+      themes: [...colorModes, ...brandModes, theme('d-default', 'Default', 'Density')],
+      tokenSets: {},
+      themeGroups: {},
+      tokenSetOrder: ['Color-mode/Light', 'Color-mode/Dark', 'Brand/Default', 'Brand/Alt', 'Density/Default'],
+      changeSetId: 'cs1',
+      simpleView: { projectId: 'p1', active: true, collections: [collection] },
+    } as any);
+
+    await addSimpleCollection('Density');
+
+    expect(store.getState().tokenState.activeTheme).toEqual({ 'Color-mode': 'o-dark', Density: 'd-default' });
+  });
+
   it('adds a mode with its own set, never seeded from another mode', async () => {
     await addSimpleMode(collection, 'High contrast');
 

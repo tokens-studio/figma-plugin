@@ -99,6 +99,7 @@ export function pullTokensFactory(
             usedTokenSet: params.localTokenData?.usedTokenSet,
             collapsedTokenSets: params.localTokenData?.collapsedTokenSets,
             updateLocalTokens: shouldPull,
+            restoresSelection: true,
           });
 
           if (shouldPull) {
@@ -156,7 +157,7 @@ export function pullTokensFactory(
       }
     } else if (params.localTokenData) {
       if (params.localTokenData.tokenFormat) dispatch.tokenState.setTokenFormat(params.localTokenData.tokenFormat);
-      dispatch.tokenState.setTokenData({ ...params.localTokenData, activeTheme });
+      dispatch.tokenState.setTokenData({ ...params.localTokenData, activeTheme, restoresSelection: true });
       // Local storage should never have editProhibited set to true
       dispatch.tokenState.setEditProhibited(false);
       const existTokens = hasTokenValues(params.localTokenData.values);
@@ -206,7 +207,7 @@ export function pullTokensFactory(
       } else {
         if (params.localTokenData.tokenFormat) dispatch.tokenState.setTokenFormat(params.localTokenData.tokenFormat);
         // User confirmed to recover local changes
-        dispatch.tokenState.setTokenData({ ...params.localTokenData, activeTheme });
+        dispatch.tokenState.setTokenData({ ...params.localTokenData, activeTheme, restoresSelection: true });
 
         if (hasLocalData) {
           // local tokens found
