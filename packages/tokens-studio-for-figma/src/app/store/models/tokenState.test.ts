@@ -1991,6 +1991,16 @@ describe('editToken', () => {
         expect(track).not.toHaveBeenCalledWith('Auto-selected themes', expect.anything());
       });
 
+      it('neither saves nor reports anything when the tokens are cleared with a theme active', () => {
+        store.dispatch.tokenState.setTokenData({
+          values, themes, activeTheme: { mode: 'dark', size: 'small' }, usedTokenSet: { 'mode/dark': TokenSetStatus.ENABLED },
+        });
+        store.dispatch.tokenState.setEmptyTokens();
+
+        expect(mockedUpdateTokensOnSources).not.toHaveBeenCalled();
+        expect(track).not.toHaveBeenCalledWith('Auto-selected themes', expect.anything());
+      });
+
       it('saves only once when the load already updates the document', () => {
         store.dispatch.tokenState.setTokenData({
           values, themes, activeTheme: {}, shouldUpdate: true,
