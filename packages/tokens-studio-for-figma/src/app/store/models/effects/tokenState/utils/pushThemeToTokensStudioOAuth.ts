@@ -6,10 +6,11 @@ import { OAuthService } from '@/app/services/OAuthService';
 import { TOKENS_STUDIO_APP_URL } from '@/constants/TokensStudio';
 import { useAuthStore } from '@/app/store/useAuthStore';
 import { notifyToUI } from '@/plugin/notifiers';
-import { RestApiError } from '@/utils/tokensStudio/restApi';
+import { RestTimeoutError } from '@/utils/tokensStudio/RestTimeoutError';
 import { studioApiErrorFromResponse } from '@/utils/tokensStudio/StudioApiError';
 import { withStudioAuth } from '@/app/store/providers/tokens-studio/studioAuth';
-import { describeSimpleViewRefusal, simpleViewRuleMessage } from '@/utils/tokensStudio/simpleView';
+import { describeStudioWriteError } from '@/app/store/providers/tokens-studio/studioWrites';
+import { simpleViewRuleMessage } from '@/utils/tokensStudio/simpleView';
 import { getStudioSimpleView } from '@/selectors/studioSimpleViewSelector';
 import {
   lookupBySanitized,
@@ -27,7 +28,8 @@ export type ThemePushFailure = {
 };
 
 // `skipped` means nothing reached Tokens Studio and nothing was refused, so a caller must not report a save.
-export type ThemePushResult = { ok: true; skipped?: true } | { ok: false; failure: ThemePushFailure };
+// `id` is the id Studio gave a new theme.
+export type ThemePushResult = { ok: true; skipped?: true; id?: string } | { ok: false; failure: ThemePushFailure };
 
 /**
  * Fetch existing theme groups from the REST API to resolve group name → ID.
@@ -61,18 +63,6 @@ async function fetchThemeGroupId(projectId: string, groupName: string, changeSet
   }
 }
 
-/**
- * What to tell the user about a refused write. The API's own wording is the most useful: a plan limit
- * reads "Your plan includes 1 theme group. Upgrade to add more."
- */
-function failureDetail(error: unknown): string {
-  // Simple view refusals get the plugin's own wording rather than Studio's, which names API calls.
-  const simpleViewRefusal = describeSimpleViewRefusal(error);
-  if (simpleViewRefusal) return simpleViewRefusal.message;
-  if (error instanceof RestApiError && error.detail) return error.detail;
-  return error instanceof Error ? error.message : 'Unknown error';
-}
-
 export function themePushFailureMessage(failure: ThemePushFailure): string {
   if (failure.groupName) return `Couldn't create theme group "${failure.groupName}": ${failure.reason}`;
   return `Couldn't ${failure.action} theme "${failure.themeName}": ${failure.reason}`;
@@ -102,7 +92,12 @@ export async function pushThemeToTokensStudioOAuth(
   rootState: any,
   dispatch: any,
   // A caller pushing several themes collects the outcomes and reports them in one message instead.
-  { notifyOnFailure = true, notifyOnSuccess = true }: { notifyOnFailure?: boolean; notifyOnSuccess?: boolean } = {},
+  // `localThemeId` is the id the reducer gave a new theme, which a rename before Studio answers leaves in place.
+  // `rethrowTimeout` leaves a theme Studio didn't answer in time to the caller, which can't tell it from a refusal
+  // otherwise.
+  {
+    notifyOnFailure = true, notifyOnSuccess = true, localThemeId, rethrowTimeout = false,
+  }: { notifyOnFailure?: boolean; notifyOnSuccess?: boolean; localThemeId?: string; rethrowTimeout?: boolean } = {},
 ): Promise<ThemePushResult> {
   if (rootState?.uiState?.api?.provider !== StorageProviderType.TOKENS_STUDIO_OAUTH) return { ok: true, skipped: true };
 
@@ -118,13 +113,16 @@ export async function pushThemeToTokensStudioOAuth(
   // Themes that came from Tokens Studio. A rollback must never take one of these out.
   const remoteThemeIds = new Set<string>((liveState.tokenState?.remoteData?.themes || []).map((t: any) => t.id));
 
-  // The theme this push created locally. The reducer appends new themes, so take the last match, and skip any
-  // theme Tokens Studio already has: a same-named theme earlier in the list is someone else's, not this one.
-  const findLocalTheme = () => [...store.getState().tokenState.themes].reverse().find(
-    (t: any) => !remoteThemeIds.has(t.id)
-      && sanitizeDisplayName(t.name ?? '') === themeName
-      && sanitizeDisplayName(t.group ?? '') === groupName,
-  );
+  // The theme this push created locally: the one with the id the reducer gave it, when the caller knows it. Otherwise
+  // the reducer appended it, so take the last match, and skip any theme Tokens Studio already has: a same-named theme
+  // earlier in the list is someone else's, not this one.
+  const findLocalTheme = () => (localThemeId
+    ? store.getState().tokenState.themes.find((t: any) => t.id === localThemeId)
+    : [...store.getState().tokenState.themes].reverse().find(
+      (t: any) => !remoteThemeIds.has(t.id)
+        && sanitizeDisplayName(t.name ?? '') === themeName
+        && sanitizeDisplayName(t.group ?? '') === groupName,
+    ));
 
   // The reducer already added the theme locally. When the API refuses the create, take it back out
   // again so the UI doesn't show a theme that exists nowhere else and vanishes on the next pull.
@@ -206,7 +204,7 @@ export async function pushThemeToTokensStudioOAuth(
         themeName: payload?.name,
         action: 'create',
         groupName,
-        reason: createError ? failureDetail(createError) : 'the theme group could not be found or created.',
+        reason: createError ? describeStudioWriteError(createError) : 'the theme group could not be found or created.',
       });
     }
 
@@ -260,6 +258,17 @@ export async function pushThemeToTokensStudioOAuth(
       notifyOnSuccess,
     });
   } catch (error) {
+    if (error instanceof RestTimeoutError) {
+      if (rethrowTimeout) throw error;
+      // Studio may have saved the theme: keep it, and its group, until the pull that follows a timeout.
+      const failure: ThemePushFailure = {
+        themeName: payload?.name,
+        action: isNewTheme ? 'create' : 'update',
+        reason: describeStudioWriteError(error),
+      };
+      if (notifyOnFailure) notifyThemePushFailures([failure]);
+      return { ok: false, failure };
+    }
     if (createdGroupId) {
       // The group was made for this theme only; don't leave it empty, where it still counts toward a plan's limit.
       await pushToTokensStudioOAuth({
@@ -281,7 +290,7 @@ export async function pushThemeToTokensStudioOAuth(
     return fail({
       themeName: payload?.name,
       action: isNewTheme ? 'create' : 'update',
-      reason: failureDetail(error),
+      reason: describeStudioWriteError(error),
     });
   }
 
@@ -301,6 +310,7 @@ export async function pushThemeToTokensStudioOAuth(
         },
       });
     }
+    return { ok: true, id: result.data.id };
   }
 
   return { ok: true };

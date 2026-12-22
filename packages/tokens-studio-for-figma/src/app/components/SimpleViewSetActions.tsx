@@ -8,9 +8,10 @@ import {
 } from '@tokens-studio/ui';
 import IconAdd from '@/icons/add.svg';
 import Modal from './Modal';
-import { editProhibitedSelector, studioSimpleWritePendingSelector } from '@/selectors';
+import { editProhibitedSelector } from '@/selectors';
 import type { StudioSimpleView } from '@/types/StudioSimpleView';
 import { findCollectionByFolder, findModeBySetName } from '@/utils/tokensStudio/simpleView';
+import { stableId } from '@/app/store/providers/tokens-studio/studioWrites';
 import {
   addSimpleCollection, addSimpleMode, renameSimpleCollection, renameSimpleMode,
 } from '@/app/store/providers/tokens-studio/simpleViewActions';
@@ -35,8 +36,6 @@ export function SimpleViewSetActions({
 }: Props) {
   const { t } = useTranslation(['tokens']);
   const editProhibited = useSelector(editProhibitedSelector);
-  // While a write and the pull after it run, adds and renames wait: they would act on the sets before it.
-  const writePending = useSelector(studioSimpleWritePendingSelector);
   const [addingCollection, setAddingCollection] = useState(false);
   const [name, setName] = useState('');
 
@@ -55,11 +54,12 @@ export function SimpleViewSetActions({
   );
 
   // Each pull, rebuild or confirmed write stores a new Simple view object, so the targets above are new objects too.
-  // The name is reset only when a dialog opens for another collection or mode, which their ids tell apart.
-  const addModeKey = addModeCollection ? `collection:${addModeCollection.id}` : null;
+  // The name is reset only when a dialog opens for another collection or mode, which their stable ids tell apart:
+  // the id changes when Studio confirms one created in the plugin.
+  const addModeKey = addModeCollection ? `collection:${stableId(addModeCollection.id)}` : null;
   let renameKey: string | null = null;
-  if (renameTarget?.kind === 'mode') renameKey = `mode:${renameTarget.mode.id}`;
-  if (renameTarget?.kind === 'collection') renameKey = `collection:${renameTarget.collection.id}`;
+  if (renameTarget?.kind === 'mode') renameKey = `mode:${stableId(renameTarget.mode.id)}`;
+  if (renameTarget?.kind === 'collection') renameKey = `collection:${stableId(renameTarget.collection.id)}`;
   const renameStartName = renameTarget?.kind === 'mode' ? renameTarget.mode.name : renameTarget?.collection.name;
 
   useEffect(() => {
@@ -85,26 +85,25 @@ export function SimpleViewSetActions({
   const handleAddSubmit = useCallback((event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmed = name.trim();
-    if (!trimmed || writePending) return;
+    if (!trimmed) return;
     if (addModeCollection) {
       addSimpleMode(addModeCollection, trimmed);
     } else {
       addSimpleCollection(trimmed);
     }
     closeAdding();
-  }, [addModeCollection, closeAdding, name, writePending]);
+  }, [addModeCollection, closeAdding, name]);
 
   const handleRenameSubmit = useCallback((event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmed = name.trim();
-    if (writePending) return;
     if (renameTarget?.kind === 'mode' && trimmed && trimmed !== renameTarget.mode.name) {
       renameSimpleMode(renameTarget.mode, trimmed);
     } else if (renameTarget?.kind === 'collection' && trimmed && trimmed !== renameTarget.collection.name) {
       renameSimpleCollection(renameTarget.collection, trimmed);
     }
     onCloseRename();
-  }, [name, onCloseRename, renameTarget, writePending]);
+  }, [name, onCloseRename, renameTarget]);
 
   let renameTitle = '';
   if (renameTarget?.kind === 'mode') renameTitle = t('simpleView.renameModeTitle', { name: renameTarget.mode.name });
@@ -118,7 +117,7 @@ export function SimpleViewSetActions({
           size="small"
           data-testid="button-simple-add-collection"
           type="button"
-          disabled={editProhibited || writePending}
+          disabled={editProhibited}
           onClick={openAddCollection}
           css={{ justifyContent: 'center' }}
         >
@@ -146,7 +145,7 @@ export function SimpleViewSetActions({
             </Stack>
             <Stack direction="row" gap={4} justify="end">
               <Button variant="secondary" onClick={closeAdding}>{t('cancel')}</Button>
-              <Button data-testid="simple-add-submit" type="submit" variant="primary" disabled={!name.trim() || writePending}>{t('create')}</Button>
+              <Button data-testid="simple-add-submit" type="submit" variant="primary" disabled={!name.trim()}>{t('create')}</Button>
             </Stack>
           </Stack>
         </form>
@@ -168,7 +167,7 @@ export function SimpleViewSetActions({
             </Stack>
             <Stack direction="row" gap={4} justify="end">
               <Button variant="secondary" onClick={onCloseRename}>{t('cancel')}</Button>
-              <Button type="submit" variant="primary" disabled={!name.trim() || writePending} data-testid="simple-rename-submit">{t('change')}</Button>
+              <Button type="submit" variant="primary" disabled={!name.trim()} data-testid="simple-rename-submit">{t('change')}</Button>
             </Stack>
           </Stack>
         </form>
