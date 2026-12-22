@@ -25,6 +25,7 @@ import { TokenFormatOptions } from '@/plugin/TokenFormatStoreClass';
 import { ExportTokenSet } from './ExportTokenSet';
 import type { VariableCollectionInfo } from './VariableCollectionSelection';
 import { OAuthTokens } from './oauth';
+import type { ExportRecord } from './ExportRecord';
 
 export enum AsyncMessageTypes {
   // the below messages are going from UI to plugin
@@ -69,6 +70,8 @@ export enum AsyncMessageTypes {
   SET_OAUTH_TOKENS = 'async/set-oauth-tokens',
   GET_OAUTH_TOKENS = 'async/get-oauth-tokens',
   SET_ACTIVE_ORGANIZATION_ID = 'async/set-active-organization-id',
+  GET_EXPORT_RECORD = 'async/get-export-record',
+  SET_EXPORT_RECORD = 'async/set-export-record',
   // the below messages are going from plugin to UI
   STARTUP = 'async/startup',
   GET_THEME_INFO = 'async/get-theme-info',
@@ -431,8 +434,16 @@ export type SetSelectedExportThemesMessageResult = AsyncMessage<AsyncMessageType
 export type PreviewRequestStartupAsyncMessage = AsyncMessage<AsyncMessageTypes.PREVIEW_REQUEST_STARTUP>;
 export type PreviewRequestStartupAsyncMessageResult = AsyncMessage<AsyncMessageTypes.PREVIEW_REQUEST_STARTUP>;
 
+export type GetExportRecordMessage = AsyncMessage<AsyncMessageTypes.GET_EXPORT_RECORD>;
+export type GetExportRecordMessageResult = AsyncMessage<AsyncMessageTypes.GET_EXPORT_RECORD, { record: ExportRecord | null }>;
+
+export type SetExportRecordMessage = AsyncMessage<AsyncMessageTypes.SET_EXPORT_RECORD, { record: ExportRecord }>;
+export type SetExportRecordMessageResult = AsyncMessage<AsyncMessageTypes.SET_EXPORT_RECORD>;
+
 export type AsyncMessages =
-  CreateStylesAsyncMessage
+  | GetExportRecordMessage
+  | SetExportRecordMessage
+  | CreateStylesAsyncMessage
   | RenameStylesAsyncMessage
   | RemoveStylesAsyncMessage
   | CredentialsAsyncMessage
@@ -490,7 +501,9 @@ export type AsyncMessages =
   | SetActiveOrganizationIdMessage;
 
 export type AsyncMessageResults =
-  CreateStylesAsyncMessageResult
+  | GetExportRecordMessageResult
+  | SetExportRecordMessageResult
+  | CreateStylesAsyncMessageResult
   | RenameStylesAsyncMessageResult
   | RemoveStylesAsyncMessageResult
   | CredentialsAsyncMessageResult
