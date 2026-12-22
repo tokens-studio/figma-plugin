@@ -27,6 +27,7 @@ export function setTokenData(state: TokenState, payload: SetTokenDataPayload): T
   const usedTokenSets = Object.fromEntries(
     allAvailableTokenSets.map((tokenSet) => [tokenSet, payload.usedTokenSet?.[tokenSet] ?? TokenSetStatus.DISABLED]),
   );
+  const storedActiveTheme = { ...(payload.activeTheme ?? {}) };
   const newActiveTheme = payload.activeTheme;
   Object.entries(newActiveTheme ?? {}).forEach(([group, activeTheme]) => {
     if (!payload.themes?.find((t) => t.id === activeTheme) && newActiveTheme) {
@@ -65,5 +66,6 @@ export function setTokenData(state: TokenState, payload: SetTokenDataPayload): T
     serverResolvedTokens: null,
   };
 
-  return selectFirstThemes(nextState);
+  const hadActiveTheme = Object.keys(storedActiveTheme).length > 0;
+  return selectFirstThemes(nextState, hadActiveTheme ? { themes: nextState.themes, activeTheme: storedActiveTheme } : null);
 }

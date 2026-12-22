@@ -30,5 +30,6 @@ export function deleteTheme(state: TokenState, themeId: string): TokenState {
     activeTheme: newActiveTheme,
   };
 
-  return selectFirstThemes(nextState);
+  const hadActiveTheme = Object.keys(state.activeTheme).length > 0;
+  return selectFirstThemes(nextState, hadActiveTheme ? { themes: state.themes, activeTheme: state.activeTheme } : null);
 }
