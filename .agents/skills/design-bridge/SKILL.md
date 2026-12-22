@@ -1,6 +1,10 @@
 ---
 name: design-bridge
 description: Run and test this plugin's build in a real Figma file with design-bridge. Covers build, scratch draft, `plugin run`, driving the plugin UI and verifying the document. Use whenever a change needs checking in Figma, a PR needs proof from Figma, or someone asks how to open the plugin in Figma.
+metadata:
+  author: Jan Six
+  created: "2026-12-05"
+  reviewed: "2026-12-21"
 ---
 
 # design-bridge: run this plugin in Figma
