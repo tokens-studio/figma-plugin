@@ -459,7 +459,15 @@ describe('remoteTokens', () => {
     });
   });
 
+  const pullChangedRemote = () => mockRetrieve.mockResolvedValueOnce({
+    metadata: {},
+    themes: [{ id: 'light', name: 'Light', selectedTokenSets: { global: 'enabled' } }],
+    tokens: { global: [{ value: '#000000', type: 'color', name: 'black' }] },
+    status: 'success',
+  });
+
   it('loads the saved selection as stored, so the load can tell a deleted theme from one never chosen', async () => {
+    pullChangedRemote();
     await result.current.pullTokens({
       context: gitHubContext as StorageTypeCredentials,
       activeTheme: { mode: 'deleted' },
@@ -477,6 +485,7 @@ describe('remoteTokens', () => {
   });
 
   it('does not treat the selection as the saved one unless told to', async () => {
+    pullChangedRemote();
     await result.current.pullTokens({
       context: gitHubContext as StorageTypeCredentials, updateLocalTokens: true, skipConfirmation: true,
     });
