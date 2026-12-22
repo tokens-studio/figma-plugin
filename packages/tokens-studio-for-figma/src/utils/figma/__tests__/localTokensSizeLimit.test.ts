@@ -1,9 +1,10 @@
+import { compressToUTF16 } from 'lz-string';
 import { updateLocalTokensData } from '../updateLocalTokensData';
 import { getTokenData } from '@/plugin/node';
 import { StorageProviderType } from '@/types/StorageType';
 import { TokenFormatOptions } from '@/plugin/TokenFormatStoreClass';
 import { AnyTokenList } from '@/types/tokens';
-import { mockRootGetSharedPluginData, mockRootSetSharedPluginData } from '../../../../tests/__mocks__/figmaMock';
+import { mockGetAsync, mockRootGetSharedPluginData, mockRootSetSharedPluginData } from '../../../../tests/__mocks__/figmaMock';
 
 // Measured in Figma: 102,400 UTF-8 bytes, counting the key as well
 const FIGMA_ENTRY_LIMIT = 100 * 1024;
@@ -124,6 +125,47 @@ describe('local tokens around the size limit of Figma', () => {
       file.set('tokens/values_meta', JSON.stringify({ type: 'chunked', count }));
 
       expect((await getTokenData())?.values).toEqual(lastSave);
+    });
+
+    // Releases before 2.5.1 stored plain JSON. Later ones set the compressed flag before Figma rejected their first save.
+    it.each(['single', 'chunked'])('reopens the plain JSON of a release before 2.5.1 after a rejected %s save', async (type) => {
+      const lastSave = createTokens(300);
+      const themes = [{ id: 'light', name: 'Light', selectedTokenSets: {} }];
+      file.set('tokens/values', JSON.stringify(lastSave));
+      file.set('tokens/themes', JSON.stringify(themes));
+      file.set('tokens/isCompressed', 'true');
+      file.set('tokens/values_meta', JSON.stringify(type === 'single' ? { type } : { type, count: 2 }));
+
+      expect(await getTokenData()).toMatchObject({ values: lastSave, themes });
+    });
+
+    it('does not bring back plain JSON themes of the file if the tokens are stored remotely', async () => {
+      const tokens = createTokens(1);
+      file.set('tokens/storageType', JSON.stringify({ provider: StorageProviderType.GITHUB }));
+      file.set('tokens/themes', JSON.stringify([{ id: 'old', name: 'Old', selectedTokenSets: {} }]));
+      file.set('tokens/isCompressed', 'true');
+      mockGetAsync.mockImplementation(async (key: string) => {
+        if (key.endsWith('/tokens/values')) return compressToUTF16(JSON.stringify(tokens));
+        if (key.endsWith('/tokens/themes')) return compressToUTF16('[]');
+        return undefined;
+      });
+
+      expect(await getTokenData()).toMatchObject({ values: tokens, themes: [] });
+      mockGetAsync.mockReset();
+    });
+
+    // Older releases read everything as compressed once the flag is set
+    it.each(['', 'true'])('compresses unchanged plain JSON with the next save (compressed flag: "%s")', async (isCompressed) => {
+      const tokens = createTokens(300);
+      file.set('tokens/values', JSON.stringify(tokens));
+      file.set('tokens/themes', '[]');
+      file.set('tokens/isCompressed', isCompressed);
+
+      await save(tokens);
+
+      expect(file.get('tokens/isCompressed')).toBe('true');
+      expect(file.get('tokens/values')).toBe(compressToUTF16(JSON.stringify(tokens)));
+      expect(file.get('tokens/themes')).toBe(compressToUTF16('[]'));
     });
 
     it('opens without tokens if new chunks replaced a part of the last save', async () => {
