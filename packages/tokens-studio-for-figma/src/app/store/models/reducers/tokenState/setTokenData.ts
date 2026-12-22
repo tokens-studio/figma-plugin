@@ -70,5 +70,9 @@ export function setTokenData(state: TokenState, payload: SetTokenDataPayload): T
   const hasSetsChosenByHand = payload.restoresSelection && !hadActiveTheme
     && Object.values(nextState.usedTokenSet).some((status) => status !== TokenSetStatus.DISABLED);
   if (hasSetsChosenByHand) return nextState;
-  return selectFirstThemes(nextState, hadActiveTheme ? { themes: nextState.themes, activeTheme: storedActiveTheme } : null);
+  return selectFirstThemes(
+    nextState,
+    hadActiveTheme ? { themes: nextState.themes, activeTheme: storedActiveTheme } : null,
+    (group) => !payload.emptyGroupsToKeep?.includes(group),
+  );
 }

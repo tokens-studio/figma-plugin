@@ -17,9 +17,11 @@ export function deleteTheme(state: TokenState, themeId: string): TokenState {
 
   // Update active theme - remove any deleted themes
   const newActiveTheme = { ...state.activeTheme };
+  const groupsThatLostTheirTheme: string[] = [];
   Object.keys(newActiveTheme).forEach((group) => {
     if (themesToDelete.has(newActiveTheme[group])) {
       delete newActiveTheme[group];
+      groupsThatLostTheirTheme.push(group);
     }
   });
 
@@ -29,7 +31,12 @@ export function deleteTheme(state: TokenState, themeId: string): TokenState {
     themes: state.themes.filter((theme) => !themesToDelete.has(theme.id)),
     activeTheme: newActiveTheme,
   };
+  if (groupsThatLostTheirTheme.length === 0) return nextState;
 
-  const hadActiveTheme = Object.keys(state.activeTheme).length > 0;
-  return selectFirstThemes(nextState, hadActiveTheme ? { themes: state.themes, activeTheme: state.activeTheme } : null);
+  // A group that lost its active theme gets its first theme left. A group the user left empty stays empty.
+  return selectFirstThemes(
+    nextState,
+    { themes: state.themes, activeTheme: state.activeTheme },
+    (group) => groupsThatLostTheirTheme.includes(group),
+  );
 }

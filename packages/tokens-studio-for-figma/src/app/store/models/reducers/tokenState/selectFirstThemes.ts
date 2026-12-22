@@ -21,6 +21,7 @@ function isSourceStatusSetByHand(status: TokenSetStatus, fromThemes: TokenSetSta
 
 /**
  * Gives every theme group without an active theme its first theme, and makes the sets follow the active themes.
+ * Only groups for which `canFill` is true are given a theme.
  *
  * `before` is the selection the sets were made for. Without one, nothing was active and the sets follow the new
  * selection alone. With one, the sets are rebuilt from every active theme whenever the selection differs from it,
@@ -30,8 +31,9 @@ function isSourceStatusSetByHand(status: TokenSetStatus, fromThemes: TokenSetSta
 export function selectFirstThemes(
   state: TokenState,
   before: SelectionBefore | null,
+  canFill?: (group: string) => boolean,
 ): TokenState {
-  const activeTheme = autoSelectFirstThemesPerGroup(state.themes, state.activeTheme);
+  const activeTheme = autoSelectFirstThemesPerGroup(state.themes, state.activeTheme, canFill);
   if (!before) {
     return activeTheme === state.activeTheme ? state : setActiveTheme(state, { newActiveTheme: activeTheme });
   }

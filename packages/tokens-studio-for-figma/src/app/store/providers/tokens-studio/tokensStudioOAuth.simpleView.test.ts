@@ -117,8 +117,7 @@ describe('Tokens Studio pushes and Simple view refusals', () => {
   });
 
   it('selects the first mode when the project\'s themes arrive after the plugin opened with no stored choice', async () => {
-    store.dispatch.tokenState.setEmptyTokens();
-    store.dispatch.tokenState.setActiveTheme({ newActiveTheme: {}, shouldUpdateNodes: false });
+    store.dispatch.tokenState.setTokenData({ values: {}, themes: [], activeTheme: {} });
 
     await reloadStudioProject();
 
