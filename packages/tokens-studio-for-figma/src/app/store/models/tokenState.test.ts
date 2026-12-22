@@ -9,6 +9,7 @@ import * as notifiers from '@/plugin/notifiers';
 import updateTokensOnSources from '../updateSources';
 import { INTERNAL_THEMES_NO_GROUP } from '@/constants/InternalTokenGroup';
 import { StorageProviderType } from '@/constants/StorageProviderType';
+import { UpdateMode } from '@/constants/UpdateMode';
 
 const mockedUpdateTokensOnSources = updateTokensOnSources as jest.MockedFunction<typeof updateTokensOnSources>;
 
@@ -194,6 +195,35 @@ describe('editToken', () => {
   afterEach(() => {
     jest.clearAllMocks();
     expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [UpdateMode.PAGE, true, true],
+    [UpdateMode.PAGE, false, false],
+    [UpdateMode.DOCUMENT, true, false],
+    [UpdateMode.DOCUMENT, false, false],
+  ])('saves an edited token when applying to the %s (update on change %s, updates layers %s)', (updateMode, updateOnChange, updatesLayers) => {
+    store.dispatch.settings.setUpdateMode(updateMode);
+    store.dispatch.settings.setUpdateOnChange(updateOnChange);
+    mockedUpdateTokensOnSources.mockClear();
+
+    store.dispatch.tokenState.editToken({
+      parent: 'global',
+      name: 'font.big',
+      type: TokenTypes.SIZING,
+      value: '24px',
+      $extensions: { 'com.figma.scopes': ['NONE'], 'com.figma.hiddenFromPublishing': true },
+      shouldUpdate: true,
+    } as UpdateTokenPayload);
+
+    expect(mockedUpdateTokensOnSources).toHaveBeenCalledTimes(1);
+    const { tokens, tokenValues } = mockedUpdateTokensOnSources.mock.calls[0][0];
+    expect(tokenValues.global.find((token) => token.name === 'font.big')?.$extensions).toEqual({
+      'com.figma.scopes': ['NONE'],
+      'com.figma.hiddenFromPublishing': true,
+    });
+    // Layers are only updated when the resolved tokens are sent along
+    expect(tokens !== null).toBe(updatesLayers);
   });
 
   it('calls updateAliases if old name differs from new name', async () => {
