@@ -65,7 +65,7 @@ export async function readSharedPluginData<V = string>(
       console.error('Error parsing metadata:', err);
       return null;
     }
-    if (metadata.type !== 'single' && !(metadata.type === 'chunked' && metadata.count)) {
+    if (metadata?.type !== 'single' && !(metadata?.type === 'chunked' && metadata.count)) {
       console.error('Unknown metadata type or missing count:', metadata);
       return null;
     }

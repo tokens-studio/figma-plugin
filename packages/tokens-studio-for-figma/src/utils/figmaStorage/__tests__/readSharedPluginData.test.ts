@@ -151,6 +151,16 @@ describe('readSharedPluginData', () => {
     consoleSpy.mockRestore();
   });
 
+  it('should handle metadata that is null', async () => {
+    mockNode.getSharedPluginData.mockImplementation((namespace, key) => (key === 'values_meta' ? 'null' : ''));
+    const consoleSpy = jest.spyOn(console, 'error').mockImplementation();
+
+    await expect(readSharedPluginData('namespace', 'values', mockNode as unknown as BaseNode)).resolves.toBeNull();
+    expect(consoleSpy).toHaveBeenCalledWith('Unknown metadata type or missing count:', null);
+
+    consoleSpy.mockRestore();
+  });
+
   it('should handle unknown metadata type', async () => {
     // Mock unknown metadata type
     mockNode.getSharedPluginData.mockImplementation((namespace, key) => {
