@@ -1,4 +1,7 @@
 import { DeprecatedProperty } from '@/types/tokens/SingleGenericToken';
+import { RestTimeoutError } from './RestTimeoutError';
+
+export { RestTimeoutError };
 
 /**
  * An error response from the Studio REST API, with the error object's fields kept so callers can tell
@@ -25,6 +28,10 @@ export class RestApiError extends Error {
   }
 }
 
+const REQUEST_TIMEOUT_MS = 60_000;
+// Requests that write many tokens at once.
+const BULK_REQUEST_TIMEOUT_MS = 5 * 60_000;
+
 /** True when the API refused because the org's plan has no room left for the entity. */
 export function isPlanLimitError(error: unknown): error is RestApiError {
   return error instanceof RestApiError && !!error.code?.endsWith('_limit_reached');
@@ -42,6 +49,8 @@ interface RestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   body?: any;
   query?: Record<string, string>;
+  /** How long to wait for Studio's answer before giving up. */
+  timeoutMs?: number;
 }
 
 // Converts DTCG $deprecated to the Studio API's flat snake_case fields.
@@ -71,7 +80,9 @@ async function restRequest(
   endpoint: string,
   options: RestOptions = {},
 ) {
-  const { method = 'GET', body, query } = options;
+  const {
+    method = 'GET', body, query, timeoutMs = REQUEST_TIMEOUT_MS,
+  } = options;
   const url = new URL(`${apiBaseUrl}${endpoint}`);
 
   if (query) {
@@ -80,6 +91,8 @@ async function restRequest(
     });
   }
 
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(url.toString(), {
       method,
@@ -89,6 +102,7 @@ async function restRequest(
         Accept: 'application/json',
       },
       body: body ? JSON.stringify(body) : undefined,
+      signal: controller.signal,
     });
 
     if (!response.ok) {
@@ -102,7 +116,9 @@ async function restRequest(
     return result;
   } catch (error) {
     console.error(`REST API Request failed [${method} ${endpoint}]:`, error);
-    throw error;
+    throw controller.signal.aborted ? new RestTimeoutError() : error;
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
@@ -191,6 +207,7 @@ export async function batchCreateTokensRest(
   }));
 
   return restRequest(authToken, apiBaseUrl, `/api/v1/projects/${projectId}/tokens/batch_create`, {
+    timeoutMs: BULK_REQUEST_TIMEOUT_MS,
     method: 'POST',
     body: {
       change_set_id: changeSetId,
@@ -475,5 +492,6 @@ export async function copyModeValuesRest(
     method: 'POST',
     body: { from_option_id: fromOptionId },
     query: changeSetId ? { change_set_id: changeSetId } : undefined,
+    timeoutMs: BULK_REQUEST_TIMEOUT_MS,
   });
 }

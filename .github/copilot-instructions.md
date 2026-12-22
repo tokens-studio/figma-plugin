@@ -31,27 +31,29 @@ For anything related to the Figma sandbox environment or using the global `figma
 2. Start development: `yarn start` (watches for changes)
 3. Build for production: `yarn build`
 
-## 🚨 MANDATORY: Changeset Requirements
+## Changesets: only for what plugin users notice
 
-**CRITICAL: Every PR and code change must include a changeset - no exceptions.**
+Changesets build the plugin's public release notes, so they are written for the
+people who use the plugin in Figma, not for people who work in this repo.
 
-**Before making ANY code changes:**
+**Add a changeset** when a PR changes what a plugin user sees or gets: a feature,
+a fix, a changed behaviour or a performance change they can notice.
 
-1. **Run `yarn changeset` immediately after making code changes**
-2. **Always select "patch" as the version bump** (maintainers will upgrade to minor/major if needed)
-3. **Write a clear, user-facing description of what changed**
-4. **Commit the generated changeset file with your changes**
+**Never add one** for internal changes: tests, CI, tooling, refactors with no
+visible effect, agent instructions and skills, docs, or dev dependencies.
 
-**This is not optional - it is required for all code modifications.**
+When you add one:
 
-Example changeset format:
+1. Run `yarn changeset` and select "patch" (maintainers raise it to minor or major if needed).
+2. Write the summary for the plugin user: what they can now do or what no longer goes wrong.
+3. Commit the generated file with your change.
 
 ```
 ---
 "@tokens-studio/figma-plugin": patch
 ---
 
-Brief description of the changes made
+Brief description of the change, for the plugin user
 ```
 
 ## Build System
@@ -91,7 +93,7 @@ The project uses Webpack with the following key configurations:
 
 ### Running the Plugin in Figma
 
-- Use **design-bridge** to run and test a build in real Figma: see [`.claude/skills/design-bridge/SKILL.md`](../.claude/skills/design-bridge/SKILL.md)
+- Use **design-bridge** to run and test a build in real Figma: see [`.agents/skills/design-bridge/SKILL.md`](../.agents/skills/design-bridge/SKILL.md)
 - `tools/figma-bridge/` is the old CDP tool and no longer works with Figma 126.9 and newer
 
 ### Performance Testing
@@ -186,7 +188,7 @@ SENTRY_REPLAY_SAMPLING=0
 4. Keep components small and focused
 5. Use appropriate error handling
 6. Document complex logic with comments
-7. **Always create a changeset (see Changeset Requirements section above)**
+7. Add a changeset only for a change plugin users notice (see "Changesets" above)
 8. For UI components, use @tokens-studio/ui components that we use across the codebase instead of creating from scratch
 9. For UI work, use tokens from @tokens-studio/tokens, found in node_modules/@tokens-studio/tokens/dist/css/dark.css and node_modules/@tokens-studio/tokens/dist/css/core.css instead of using raw hex values.
 
