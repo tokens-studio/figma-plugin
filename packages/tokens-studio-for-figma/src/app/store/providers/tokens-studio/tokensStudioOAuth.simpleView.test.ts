@@ -158,6 +158,62 @@ describe('Tokens Studio pushes and Simple view refusals', () => {
     });
   });
 
+  describe('a collection set to "None"', () => {
+    const brandThemes = [
+      {
+        id: 'b-default', name: 'Default', group: 'Brand', selectedTokenSets: { 'Brand/Default': 'enabled' },
+      },
+      {
+        id: 'b-alt', name: 'Alt', group: 'Brand', selectedTokenSets: { 'Brand/Alt': 'enabled' },
+      },
+    ];
+    const projectWithBrand = {
+      ...simpleProject,
+      tokens: { ...simpleProject.tokens, 'Brand/Default': [], 'Brand/Alt': [] },
+      themes: [...simpleProject.themes, ...brandThemes],
+      tokenSetOrder: [...simpleProject.tokenSetOrder, 'Brand/Default', 'Brand/Alt'],
+    };
+
+    beforeEach(() => {
+      store.dispatch.tokenState.setTokenData({
+        values: projectWithBrand.tokens as any,
+        themes: projectWithBrand.themes as any,
+        activeTheme: { 'Color-mode': 'o-dark', Brand: 'b-default' },
+      });
+      store.dispatch.tokenState.setActiveTheme({ newActiveTheme: { 'Color-mode': 'o-dark' }, shouldUpdateNodes: false });
+    });
+
+    it('stays empty after the reload that follows a change', async () => {
+      jest.mocked(fetchProjectDataRest).mockResolvedValueOnce(projectWithBrand as any);
+
+      await reloadStudioProject();
+
+      expect(store.getState().tokenState.activeTheme).toEqual({ 'Color-mode': 'o-dark' });
+    });
+
+    it('stays empty when it is renamed', async () => {
+      jest.mocked(fetchProjectDataRest).mockResolvedValueOnce({
+        ...projectWithBrand,
+        themes: [...simpleProject.themes, ...brandThemes.map((theme) => ({ ...theme, group: 'Label' }))],
+      } as any);
+
+      await reloadStudioProject();
+
+      expect(store.getState().tokenState.activeTheme).toEqual({ 'Color-mode': 'o-dark' });
+    });
+
+    it('does not stop a collection whose active mode was deleted from getting its first mode', async () => {
+      jest.mocked(fetchProjectDataRest).mockResolvedValueOnce({
+        ...projectWithBrand,
+        themes: projectWithBrand.themes.filter((theme) => theme.id !== 'o-dark'),
+      } as any);
+
+      await reloadStudioProject();
+
+      expect(store.getState().tokenState.activeTheme).toEqual({ 'Color-mode': 'o-light' });
+    });
+  });
+
   it('follows a renamed collection: one active mode, its sets and the open set', async () => {
     store.dispatch.tokenState.setTokenData({
       values: { 'Old/Light': [], 'Old/Dark': [] } as any,

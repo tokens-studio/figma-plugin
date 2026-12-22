@@ -1,3 +1,4 @@
+import { TokenSetStatus } from '@/constants/TokenSetStatus';
 import { renderHook, waitFor } from '@testing-library/react';
 import { Selector } from 'reselect';
 import useRemoteTokens from './remoteTokens';
@@ -456,6 +457,31 @@ describe('remoteTokens', () => {
       mockRetrieve.mockImplementation(() => null);
       expect(await result.current.pullTokens({ context: context as StorageTypeCredentials })).toEqual(null);
     });
+  });
+
+  it('loads the saved selection as stored, so the load can tell a deleted theme from one never chosen', async () => {
+    await result.current.pullTokens({
+      context: gitHubContext as StorageTypeCredentials,
+      activeTheme: { mode: 'deleted' },
+      usedTokenSet: { global: TokenSetStatus.ENABLED },
+      updateLocalTokens: true,
+      skipConfirmation: true,
+      restoresSelection: true,
+    });
+
+    expect(mockSetTokenData).toBeCalledWith(expect.objectContaining({
+      activeTheme: { mode: 'deleted' },
+      usedTokenSet: { global: TokenSetStatus.ENABLED },
+      restoresSelection: true,
+    }));
+  });
+
+  it('does not treat the selection as the saved one unless told to', async () => {
+    await result.current.pullTokens({
+      context: gitHubContext as StorageTypeCredentials, updateLocalTokens: true, skipConfirmation: true,
+    });
+
+    expect(mockSetTokenData).toBeCalledWith(expect.objectContaining({ restoresSelection: false }));
   });
 
   it('Pull tokens from JSONbin, should return error message when secret is not defined', async () => {

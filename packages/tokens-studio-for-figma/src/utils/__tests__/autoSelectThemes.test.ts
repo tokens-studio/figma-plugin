@@ -111,6 +111,12 @@ describe('autoSelectFirstThemesPerGroup', () => {
     expect(result).toEqual({ 'mode/brand': 'light-brand', mode: 'dark' });
   });
 
+  it('only fills the groups it may fill', () => {
+    const result = autoSelectFirstThemesPerGroup(mockThemes, { mode: 'dark' }, (group) => group === 'size');
+
+    expect(result).toEqual({ mode: 'dark', size: 'desktop' });
+  });
+
   it('selects the first theme of each group when no selection is given', () => {
     const result = autoSelectFirstThemesPerGroup([
       theme('light', 'mode'),
