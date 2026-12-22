@@ -335,7 +335,7 @@ describe('ConfirmDialog', () => {
         const row = result.getByTestId(studioRow(''));
         expect(row).toHaveTextContent('Org blocked');
         expect(row).toHaveTextContent('planCantSync');
-        expect(result.getByTestId('button-storage-item-apply')).toBeDisabled();
+        expect(row.querySelector('[data-testid="button-storage-item-apply"]')).toBeDisabled();
         expect(result.queryByTestId(studioRow('project-blocked-one'))).not.toBeInTheDocument();
       });
 
