@@ -68,17 +68,20 @@ const SyncSettings = () => {
   const apiProviders = useSelector(apiProvidersSelector);
   const dispatch = useDispatch<Dispatch>();
 
-  const { isAuthenticated, organizations, activeOrganizationId } = useAuthStore();
+  const {
+    isAuthenticated, organizations, activeOrganizationId, pickedOrganizationId,
+  } = useAuthStore();
   const storageType = useSelector(storageTypeSelector);
   const connectedStudio = isTokensStudioOAuthType(storageType) ? storageType : null;
   const connectedOrgId = connectedStudio?.orgId;
 
-  // The org activated in Subscription, plus the one this file syncs with when that is another org.
-  const studioOrganizations = React.useMemo(() => (
-    isAuthenticated && organizations?.length
-      ? organizations.filter((org) => org.id === activeOrganizationId || org.id === connectedOrgId)
-      : []
-  ), [isAuthenticated, organizations, activeOrganizationId, connectedOrgId]);
+  // The org picked in Subscription this session (the active org without a pick), plus the one this file syncs with
+  // when that is another org. Applying a card makes the file's org the active one, so the pick is what stays listed.
+  const studioOrganizations = React.useMemo(() => {
+    if (!isAuthenticated || !organizations?.length) return [];
+    const listedOrgId = organizations.some((org) => org.id === pickedOrganizationId) ? pickedOrganizationId : activeOrganizationId;
+    return organizations.filter((org) => org.id === listedOrgId || org.id === connectedOrgId);
+  }, [isAuthenticated, organizations, activeOrganizationId, pickedOrganizationId, connectedOrgId]);
 
   // A Variables-plan org gets a notice instead of a provider row, unless this file is already connected to it:
   // then it keeps its (active) row so the connection stays visible.

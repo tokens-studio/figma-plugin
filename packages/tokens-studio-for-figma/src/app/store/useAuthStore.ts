@@ -27,6 +27,8 @@ interface AuthState {
   organizations: Organization[];
   activeOrganizationId: string | null;
   activeOrganization: Organization | null;
+  // The org picked in Subscription during this session. Applying a project changes the active org, not this one.
+  pickedOrganizationId: string | null;
   activeProject: Project | null;
   error: string | null;
   isLoading: boolean;
@@ -68,6 +70,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   organizations: [],
   activeOrganizationId: null,
   activeOrganization: null,
+  pickedOrganizationId: null,
   activeProject: null,
   error: null,
   isLoading: false,
@@ -160,6 +163,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       organizations: [],
       activeOrganizationId: null,
       activeOrganization: null,
+      pickedOrganizationId: null,
       activeProject: null,
       isPro: false,
       deviceCode: null,
@@ -197,6 +201,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       return {
         activeOrganization: org,
         activeOrganizationId: org?.id || null,
+        ...(org && persist ? { pickedOrganizationId: org.id } : {}),
         activeProject: org?.projects?.data?.[0] || null,
         isPro: isProOrganization(org),
       };
