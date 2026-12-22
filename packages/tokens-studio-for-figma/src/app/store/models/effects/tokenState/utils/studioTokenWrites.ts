@@ -5,7 +5,7 @@ import { store } from '@/app/store';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 import { pushToTokensStudioOAuth } from '@/app/store/providers/tokens-studio/tokensStudioOAuth';
 import {
-  DependencyFailedError, enqueueStudioWrite, requestStudioPull, resolvePlaceholder,
+  enqueueStudioWrite, requestStudioPull, resolvePlaceholder, unlessRefused,
 } from '@/app/store/providers/tokens-studio/studioWrites';
 import {
   findLocalToken, findLocalTokenSet, forgetLocalToken, forgetLocalTokenSet, localTokenAt, localTokenSetName,
@@ -41,19 +41,6 @@ const stillOn = (context: any) => () => {
  */
 function setId(rootState: RootState, set: string, local = findLocalTokenSet(set)): string | undefined {
   return (rootState.tokenState.tokenSetMetadata[set] as any)?.id ?? (local ? resolvePlaceholder(local) : undefined);
-}
-
-/**
- * Runs `read`; undefined when it needs something Studio refused to create, so there is nothing to write. Throws when
- * the id is missing for another reason, so the write is reported.
- */
-function unlessRefused<T>(read: () => T): { value: T } | undefined {
-  try {
-    return { value: read() };
-  } catch (error) {
-    if (error instanceof DependencyFailedError && error.reason === 'refused') return undefined;
-    throw error;
-  }
 }
 
 function tokenData(token: SingleToken) {

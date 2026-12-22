@@ -30,7 +30,11 @@ export function saveTheme(dispatch: RematchDispatch<RootModel>) {
       send: async () => {
         // A theme edited before Studio confirmed it goes by the id Studio gave it since.
         const id = isNewTheme ? undefined : resolvePlaceholder(themePlaceholder(payload.id)) ?? payload.id;
-        const result = await pushThemeToTokensStudioOAuth(isNewTheme ? payload : { ...payload, id }, rootState, dispatch, { localThemeId });
+        const result = await pushThemeToTokensStudioOAuth(isNewTheme ? payload : { ...payload, id }, rootState, dispatch, {
+          localThemeId,
+          // The queue reports it, keeps the theme and pulls the project.
+          rethrowTimeout: true,
+        });
         return result.ok ? result : null;
       },
       confirm: (result) => (localThemeId && result.id ? { [themePlaceholder(localThemeId)]: result.id } : undefined),

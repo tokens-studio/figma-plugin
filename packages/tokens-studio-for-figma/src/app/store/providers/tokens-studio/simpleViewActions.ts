@@ -7,7 +7,7 @@ import { studioText } from '@/utils/tokensStudio/studioText';
 import { pushToTokensStudioOAuth } from './tokensStudioOAuth';
 import { newLocalTokenSet, renameLocalTokenSet } from './studioPlaceholders';
 import {
-  enqueueStudioWrite, localId, newPlaceholder, studioId, type StudioSlice,
+  enqueueStudioWrite, localId, newPlaceholder, requestStudioPull, studioId, unlessRefused, type StudioSlice,
 } from './studioWrites';
 
 // Theme management in a Tokens Studio project in Simple view (Studio ADR-182). Each action shows in the plugin at
@@ -17,8 +17,11 @@ import {
 type Step = { action: string; data: Record<string, unknown> };
 
 type SimpleWrite = {
-  /** The requests, built when the write is sent: by then Studio has assigned the ids of what came before. */
-  steps: () => Step[];
+  /**
+   * The requests, built when the write is sent: by then Studio has assigned the ids of what came before. Undefined
+   * when there is nothing to send and nothing to tell the user.
+   */
+  steps: () => Step[] | undefined;
   /** The write's change to the collections and modes. Ids in it may be placeholders: look them up with `localId`. */
   change: (view: StudioSimpleView | null) => StudioSimpleView | null;
   success: string | ((results: any[]) => string);
@@ -74,8 +77,10 @@ function runSimpleWrite({
       store.dispatch.tokenState.updateDocument({ updateRemote: false, shouldUpdateNodes: false });
     },
     send: async () => {
+      const requests = steps();
+      if (!requests) return null;
       const results: any[] = [];
-      for (const step of steps()) {
+      for (const step of requests) {
         // eslint-disable-next-line no-await-in-loop
         const result = await pushToTokensStudioOAuth({
           context,
@@ -84,8 +89,13 @@ function runSimpleWrite({
           rethrowErrors: true,
           notifyOnSuccess: false,
         });
-        // Null without an error: no access token or no change set for the branch, already reported.
-        if (!result) return null;
+        // Null without an error: no change set for the branch, already reported.
+        if (!result) {
+          // Studio has the steps before this one, which the plugin takes back out. Not awaited: the pull waits for
+          // this write to be through.
+          if (results.length) requestStudioPull();
+          return null;
+        }
         results.push(result);
       }
       return results;
@@ -157,7 +167,8 @@ export function renameSimpleCollection(collection: StudioSimpleCollection, name:
 
 export function deleteSimpleCollection(collection: StudioSimpleCollection) {
   return runSimpleWrite({
-    steps: () => [{ action: 'DELETE_THEME_GROUP', data: { id: studioId(collection.id) } }],
+    // A collection Studio refused to create is already gone.
+    steps: () => unlessRefused(() => [{ action: 'DELETE_THEME_GROUP', data: { id: studioId(collection.id) } }])?.value,
     change: (view) => change.removeCollection(view, localId(collection.id)),
     success: studioText('simpleView.toasts.deletedCollection', { name: collection.name }),
     failure: studioText('simpleView.toasts.deleteCollectionFailed', { name: collection.name }),
@@ -202,7 +213,8 @@ export function renameSimpleMode(mode: StudioSimpleMode, name: string) {
 
 export function deleteSimpleMode(mode: StudioSimpleMode) {
   return runSimpleWrite({
-    steps: () => [{ action: 'DELETE_THEME', data: { id: studioId(mode.id) } }],
+    // A mode Studio refused to create is already gone.
+    steps: () => unlessRefused(() => [{ action: 'DELETE_THEME', data: { id: studioId(mode.id) } }])?.value,
     change: (view) => change.removeMode(view, localId(mode.id)),
     success: studioText('simpleView.toasts.deletedMode', { name: mode.name }),
     failure: studioText('simpleView.toasts.deleteModeFailed', { name: mode.name }),

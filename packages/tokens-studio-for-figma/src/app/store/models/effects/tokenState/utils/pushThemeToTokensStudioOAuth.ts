@@ -93,7 +93,11 @@ export async function pushThemeToTokensStudioOAuth(
   dispatch: any,
   // A caller pushing several themes collects the outcomes and reports them in one message instead.
   // `localThemeId` is the id the reducer gave a new theme, which a rename before Studio answers leaves in place.
-  { notifyOnFailure = true, notifyOnSuccess = true, localThemeId }: { notifyOnFailure?: boolean; notifyOnSuccess?: boolean; localThemeId?: string } = {},
+  // `rethrowTimeout` leaves a theme Studio didn't answer in time to the caller, which can't tell it from a refusal
+  // otherwise.
+  {
+    notifyOnFailure = true, notifyOnSuccess = true, localThemeId, rethrowTimeout = false,
+  }: { notifyOnFailure?: boolean; notifyOnSuccess?: boolean; localThemeId?: string; rethrowTimeout?: boolean } = {},
 ): Promise<ThemePushResult> {
   if (rootState?.uiState?.api?.provider !== StorageProviderType.TOKENS_STUDIO_OAUTH) return { ok: true, skipped: true };
 
@@ -255,6 +259,7 @@ export async function pushThemeToTokensStudioOAuth(
     });
   } catch (error) {
     if (error instanceof RestTimeoutError) {
+      if (rethrowTimeout) throw error;
       // Studio may have saved the theme: keep it, and its group, until the pull that follows a timeout.
       const failure: ThemePushFailure = {
         themeName: payload?.name,

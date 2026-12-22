@@ -40,7 +40,10 @@ export type StudioWrite<R = any> = {
   revert?: () => void;
   /** A change to a slice the plugin rebuilds from Studio's state: undone by leaving it out of the rebuild. */
   rebase?: StudioRebase<any>;
-  /** Sends the write. Throws when Studio refuses it; resolves null when nothing was sent and the user was told why. */
+  /**
+   * Sends the write. Throws when Studio refuses it; resolves null when nothing was sent and there is nothing to tell
+   * the user: they were already told why, or there was nothing to send.
+   */
   send: () => Promise<R | null | undefined>;
   /**
    * Returns the Studio id of each placeholder the write created. Runs whatever the plugin shows, since later writes
@@ -82,6 +85,19 @@ export class DependencyFailedError extends Error {
   }
 }
 
+/**
+ * Runs `read`; undefined when it needs something Studio refused to create, so there is nothing to write. Throws when
+ * the id is missing for another reason, so the write is reported.
+ */
+export function unlessRefused<T>(read: () => T): { value: T } | undefined {
+  try {
+    return { value: read() };
+  } catch (error) {
+    if (error instanceof DependencyFailedError && error.reason === 'refused') return undefined;
+    throw error;
+  }
+}
+
 /** Why Studio refused a write, in the words the user sees. */
 export function describeStudioWriteError(error: unknown): string {
   if (error instanceof DependencyFailedError) return error.message;
@@ -96,10 +112,11 @@ export function describeStudioWriteError(error: unknown): string {
 
 type Tracked = { slice: StudioSlice<any>; base: any; pending: StudioWrite[] };
 
-// Placeholder → Studio id; null once the write creating it was refused, undefined while it is on its way. Studio ids
-// are kept once the writes are through: a dialog opened before Studio answered still holds the placeholder.
+// Placeholder → Studio id; null once it is known to have none, undefined while the write creating it is on its way.
+// Studio ids are kept once the writes are through: a dialog opened before Studio answered still holds the placeholder.
 const placeholders = new Map<string, string | null | undefined>();
-// Why a placeholder that is null has no id, when Studio didn't refuse it.
+// Why a placeholder has no id. Kept once the writes are through, for the same dialogs: the placeholder must never be
+// taken for a Studio id and sent.
 const missingIds = new Map<string, MissingIdReason>();
 // Studio id → the placeholder it replaced. Kept once the writes are through, for `stableId`.
 const replaced = new Map<string, string>();
@@ -123,20 +140,22 @@ export function newPlaceholder(kind: string): string {
   return `local-${kind}-${placeholderCount}`;
 }
 
-/** True for a placeholder the queue knows: one a write still on its way created, or one Studio gave an id for. */
+/**
+ * True for a placeholder that still stands for something in the plugin: until every write is through, and after that
+ * only when Studio gave it an id. What Studio refused is gone by then, and the rest came in with the pull.
+ */
 export function isPlaceholder(key: string): boolean {
   return placeholders.has(key);
 }
 
 /**
  * The Studio id for a placeholder, for a write about to be sent. Undefined for anything that is not a
- * placeholder; throws when the write that was to create it was refused.
+ * placeholder; throws when Studio assigned the placeholder no id.
  */
 export function resolvePlaceholder(key: string): string | undefined {
-  if (!placeholders.has(key)) return undefined;
-  const id = placeholders.get(key);
-  if (id === null) throw new DependencyFailedError(missingIds.get(key) ?? 'refused');
-  return id;
+  const reason = missingIds.get(key);
+  if (reason) throw new DependencyFailedError(reason);
+  return placeholders.get(key) ?? undefined;
 }
 
 /** The id to send to Studio: a placeholder's Studio id, or the id itself. */
@@ -228,14 +247,19 @@ function settleSlice(write: StudioWrite, saved: boolean, current: boolean) {
   if (!entry.pending.length || !current) tracked.delete(entry.slice.key);
 }
 
+function setMissing(key: string, reason: MissingIdReason) {
+  placeholders.set(key, null);
+  missingIds.set(key, reason);
+}
+
 function refused(write: StudioWrite, error: unknown): false {
-  write.creates?.forEach((key) => placeholders.set(key, null));
+  write.creates?.forEach((key) => setMissing(key, 'refused'));
   const current = write.stillCurrent?.() ?? true;
   settleSlice(write, false, current);
   if (current) write.revert?.();
-  if (write.pullWhenIdle || (write.pullOnRefusal && error !== null)) pullRequested = true;
-  // Null: nothing was sent, and the user was already told why.
+  // Null: nothing was sent, so there is nothing to pull and nothing to tell the user.
   if (error !== null) {
+    if (write.pullWhenIdle || write.pullOnRefusal) pullRequested = true;
     notifyToUI(studioText('simpleView.toasts.failedWithReason', { failure: write.failure, reason: describeStudioWriteError(error) }), { error: true });
   }
   return false;
@@ -246,10 +270,7 @@ function refused(write: StudioWrite, error: unknown): false {
  * project to find out. A write that needed an id it would have assigned isn't sent.
  */
 function unconfirmed(write: StudioWrite, error: unknown): false {
-  write.creates?.forEach((key) => {
-    placeholders.set(key, null);
-    missingIds.set(key, 'unconfirmed');
-  });
+  write.creates?.forEach((key) => setMissing(key, 'unconfirmed'));
   settleSlice(write, true, write.stillCurrent?.() ?? true);
   pullRequested = true;
   notifyToUI(studioText('simpleView.toasts.failedWithReason', { failure: write.failure, reason: describeStudioWriteError(error) }), { error: true });
@@ -283,8 +304,7 @@ async function run(write: StudioWrite): Promise<boolean> {
   // pull after the writes brings its id in.
   write.creates?.forEach((key) => {
     if (placeholders.get(key)) return;
-    placeholders.set(key, null);
-    missingIds.set(key, 'missing');
+    setMissing(key, 'missing');
     pullRequested = true;
   });
   settleSlice(write, true, current);
@@ -306,11 +326,10 @@ async function drain() {
   }
   draining = false;
   if (pendingWrites === 0) {
-    // A refused placeholder can't be resolved again, and nothing is on its way.
+    // Nothing in the plugin goes by a placeholder without an id any more. `missingIds` still knows it has none.
     placeholders.forEach((id, key) => {
       if (typeof id !== 'string') placeholders.delete(key);
     });
-    missingIds.clear();
     forgetStudioSlices();
     idle?.resolve();
     idle = null;
@@ -339,7 +358,10 @@ export async function trackStudioRequest<T>(send: () => Promise<T>): Promise<T> 
  */
 export function enqueueStudioWrite<R>(write: StudioWrite<R>): Promise<boolean> {
   generation += 1;
-  write.creates?.forEach((key) => placeholders.set(key, undefined));
+  write.creates?.forEach((key) => {
+    placeholders.set(key, undefined);
+    missingIds.delete(key);
+  });
   try {
     track(write);
     write.apply?.();
