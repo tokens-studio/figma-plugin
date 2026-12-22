@@ -1,4 +1,5 @@
 import type { SingleToken } from '@/types/tokens';
+import removeIdPropertyFromTokens from './removeIdPropertyFromTokens';
 import removeTokenId, { removeGeneratedTokenId } from './removeTokenId';
 
 const token = ($extensions?: unknown) => ({
@@ -35,5 +36,16 @@ describe('removeTokenId', () => {
     [undefined, undefined],
   ])('turns $extensions %j into %j', (before, after) => {
     expect(removeTokenId(token(before))).toStrictEqual(token(after));
+  });
+
+  it.each(['text', ['a'], { 'studio.tokens': [] }, { 'studio.tokens': 'text' }])('leaves unexpected $extensions %j as they are', ($extensions) => {
+    expect(removeTokenId(token($extensions))).toStrictEqual(token($extensions));
+  });
+});
+
+describe('removeIdPropertyFromTokens', () => {
+  it('keeps every token set, whatever its name', () => {
+    const tokens = JSON.parse('{"__proto__":[{"name":"a","type":"color","value":"#000"}],"empty":[]}');
+    expect(JSON.stringify(removeIdPropertyFromTokens(tokens))).toBe(JSON.stringify(tokens));
   });
 });

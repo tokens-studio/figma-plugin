@@ -2222,7 +2222,8 @@ describe('setTokensFromVariables', () => {
       value: '8px',
       type: TokenTypes.DIMENSION,
       $extensions: {
-        'studio.tokens': { id: 'keep-me', urn: 'urn:keep-me', modify: { type: 'lighten', value: '0.2', space: 'srgb' } },
+        id: 'keep-me',
+        'studio.tokens': { urn: 'urn:keep-me', modify: { type: 'lighten', value: '0.2', space: 'srgb' } },
         'custom.extension': { keep: true },
         'com.figma.scopes': ['GAP'],
       },
@@ -2236,7 +2237,8 @@ describe('setTokensFromVariables', () => {
       ...variable('spacing.sm', '12px'),
       oldValue: '8px',
       $extensions: {
-        'studio.tokens': { id: 'keep-me', urn: 'urn:keep-me' },
+        id: 'keep-me',
+        'studio.tokens': { urn: 'urn:keep-me' },
         'custom.extension': { keep: true },
         'com.figma.scopes': ['WIDTH_HEIGHT'],
       },
