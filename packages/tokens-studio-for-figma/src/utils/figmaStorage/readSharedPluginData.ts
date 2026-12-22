@@ -13,86 +13,101 @@ type ChunkedDataMetadata = {
 };
 
 /**
+ * Reads every chunk that is stored, whatever the metadata says
+ */
+function readChunks(namespace: string, key: string, node: BaseNode): string[] {
+  const chunks: string[] = [];
+  let chunk = node?.getSharedPluginData(namespace, `${key}${CHUNK_SUFFIX_PREFIX}0`);
+  while (chunk) {
+    chunks.push(chunk);
+    chunk = node?.getSharedPluginData(namespace, `${key}${CHUNK_SUFFIX_PREFIX}${chunks.length}`);
+  }
+  return chunks;
+}
+
+/**
  * Reads data from Figma's shared plugin data, automatically handling chunked data if present
  * @param namespace The namespace to read from
  * @param key The key to read from
  * @param node The node to read from (defaults to figma.root)
- * @returns The data as a string or null if no data is found
+ * @param parse Turns the stored string into the result. It throws if the string is damaged, so that other chunks can be tried
+ * @returns The parsed data or null if no readable data is found
  */
-export async function readSharedPluginData(
+export async function readSharedPluginData<V = string>(
   namespace: string,
   key: string,
   node: BaseNode = figma.root,
-): Promise<string | null> {
+  parse: (value: string) => V | null = (value) => value as unknown as V,
+): Promise<V | null> {
   // For any properties other than values and themes, use regular read, no chunking
   if (!['values', 'themes'].includes(key)) {
     const value = node?.getSharedPluginData(namespace, key);
-    return value || null;
+    return value ? parse(value) : null;
   }
+
+  const tryParse = (value: string): V | null => {
+    try {
+      return parse(value);
+    } catch (err) {
+      return null;
+    }
+  };
 
   // First, check if there's metadata for chunked data
   const metaKey = `${key}${METADATA_SUFFIX}`;
   const metaValue = node?.getSharedPluginData(namespace, metaKey);
+  let metadata: ChunkedDataMetadata | null = null;
 
   if (metaValue) {
     try {
-      // Parse the metadata
-      const metadata = JSON.parse(metaValue) as ChunkedDataMetadata;
-
-      if (metadata.type === 'single') {
-        // If it's a single chunk, just read the data
-        const value = node?.getSharedPluginData(namespace, key);
-        if (value) {
-          return value;
-        }
-
-        // A single save never stores an empty value, so Figma rejected this one: 2.13.5 writes the metadata first.
-        // If the save before it was chunked, its chunks are still there.
-        let lastSavedChunks = '';
-        let chunk = node?.getSharedPluginData(namespace, `${key}${CHUNK_SUFFIX_PREFIX}0`);
-        for (let i = 1; chunk; i += 1) {
-          lastSavedChunks += chunk;
-          chunk = node?.getSharedPluginData(namespace, `${key}${CHUNK_SUFFIX_PREFIX}${i}`);
-        }
-        return lastSavedChunks || null;
-      }
-
-      if (metadata.type === 'chunked' && metadata.count) {
-        // Create an array of promises to read all chunks
-        const chunkPromises = Array.from({ length: metadata.count }, (_, i) => {
-          const chunkKey = `${key}${CHUNK_SUFFIX_PREFIX}${i}`;
-          return node?.getSharedPluginData(namespace, chunkKey);
-        });
-
-        // Wait for all chunks to be read
-        const chunks = await Promise.all(chunkPromises);
-
-        // A complete chunked save always clears the main key. If it still has a value, Figma rejected the chunks:
-        // up to 2.13.5 the metadata was written first. The main key then holds the last successful save.
-        const lastSavedValue = node?.getSharedPluginData(namespace, key);
-        if (lastSavedValue) {
-          return lastSavedValue;
-        }
-
-        // Check if any chunks are missing
-        if (chunks.some((chunk) => !chunk)) {
-          console.error('One or more chunks are missing');
-          return null;
-        }
-
-        // Join chunks and return
-        return chunks.join('');
-      }
-
-      console.error('Unknown metadata type or missing count:', metadata);
-      return null;
+      metadata = JSON.parse(metaValue) as ChunkedDataMetadata;
     } catch (err) {
       console.error('Error parsing metadata:', err);
       return null;
     }
+    if (metadata.type !== 'single' && !(metadata.type === 'chunked' && metadata.count)) {
+      console.error('Unknown metadata type or missing count:', metadata);
+      return null;
+    }
   }
 
-  // If no metadata is found, try reading the data directly (for backward compatibility)
+  // Up to 2.13.5 the metadata was written before the data, and old chunks were never cleared. If Figma rejected the
+  // data, the metadata does not describe what is stored, but the last save is often still there.
+  let chunks = metadata?.type === 'chunked' ? readChunks(namespace, key, node) : [];
+
+  // A complete chunked save always clears the main key. If it still has a value, that is the last save.
   const value = node?.getSharedPluginData(namespace, key);
-  return value || null;
+  if (value) {
+    const parsedValue = tryParse(value);
+    if (parsedValue !== null) {
+      return parsedValue;
+    }
+    if (metadata?.type !== 'chunked') {
+      console.error(`Could not read the stored ${key}`);
+      return null;
+    }
+  }
+
+  // A single save never stores an empty value, so Figma rejected this one. The save before it may have used chunks.
+  if (metadata?.type === 'single') {
+    chunks = readChunks(namespace, key, node);
+  }
+
+  const recordedCount = metadata?.count ?? 0;
+  if (!chunks.length && !recordedCount) {
+    return null;
+  }
+
+  // The recorded count is right after every complete save. Otherwise all chunks belong to the last save, or the last
+  // ones are left from an older, larger save.
+  const counts = new Set([recordedCount, ...chunks.map((_, i) => chunks.length - i)]);
+  for (const count of counts) {
+    const parsedValue = count > 0 && count <= chunks.length ? tryParse(chunks.slice(0, count).join('')) : null;
+    if (parsedValue !== null) {
+      return parsedValue;
+    }
+  }
+
+  console.error(chunks.length < recordedCount ? 'One or more chunks are missing' : 'Could not read the stored chunks');
+  return null;
 }

@@ -47,8 +47,9 @@ function writeAllOrNothing(node: BaseNode, namespace: string, entries: Entry[]) 
     replaced.reverse().forEach(([key, previousValue]) => {
       try {
         node.setSharedPluginData(namespace, key, previousValue);
-      } catch {
+      } catch (restoreError) {
         // Keep restoring the other entries. The caller gets the original error.
+        console.error(`Could not restore ${key}`, restoreError);
       }
     });
     throw err;
@@ -69,6 +70,10 @@ export async function writeSharedPluginData(
   value: string | null,
   node: BaseNode = figma.root,
 ): Promise<void> {
+  if (!node) {
+    return;
+  }
+
   if (value && !['values', 'themes'].includes(key)) {
     node.setSharedPluginData(namespace, key, value);
     return;
@@ -79,11 +84,14 @@ export async function writeSharedPluginData(
 
   const previousMeta = parseChunkMetadata(node.getSharedPluginData(namespace, metaKey));
   const previousChunkCount = previousMeta?.type === 'chunked' ? previousMeta.count ?? 0 : 0;
-  // Clears the chunks of the previous save that this save does not use
-  const clearChunksFrom = (start: number): Entry[] => Array.from(
-    { length: Math.max(previousChunkCount - start, 0) },
-    (_, i) => [chunkKey(start + i), ''],
-  );
+  // Clears the chunks that this save does not use, also those that the metadata does not name: up to 2.13.5 they were never cleared
+  const clearChunksFrom = (start: number): Entry[] => {
+    const entries: Entry[] = [];
+    for (let i = start; i < previousChunkCount || node.getSharedPluginData(namespace, chunkKey(i)); i += 1) {
+      entries.push([chunkKey(i), '']);
+    }
+    return entries;
+  };
 
   if (!value) {
     writeAllOrNothing(node, namespace, [[key, ''], [metaKey, ''], ...clearChunksFrom(0)]);

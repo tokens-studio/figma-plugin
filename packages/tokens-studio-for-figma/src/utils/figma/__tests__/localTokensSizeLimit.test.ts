@@ -109,4 +109,48 @@ describe('local tokens around the size limit of Figma', () => {
     expect(rejected).toBeGreaterThan(3);
     expect((await getTokenData())?.values).toEqual(nextSave);
   });
+
+  describe('after a save that 2.13.5 did not finish', () => {
+    const chunkKeys = () => [...file].filter(([key, value]) => key.startsWith('tokens/values_chunk_') && value).map(([key]) => key);
+
+    // 2.13.5 wrote the metadata first. Figma then rejected the first chunk, so the older chunks are untouched.
+    it.each([
+      ['fewer', 2],
+      ['more', 5],
+    ])('reopens the last save if the metadata names %s chunks than it has', async (_, count) => {
+      const lastSave = createTokens(5000);
+      await save(lastSave);
+      expect(chunkKeys()).toHaveLength(3);
+      file.set('tokens/values_meta', JSON.stringify({ type: 'chunked', count }));
+
+      expect((await getTokenData())?.values).toEqual(lastSave);
+    });
+
+    it('opens without tokens if new chunks replaced a part of the last save', async () => {
+      const consoleError = jest.spyOn(console, 'error').mockImplementation();
+      await save(createTokens(5000, { 'com.figma.scopes': ['NONE'] }));
+      const newChunk = file.get('tokens/values_chunk_0')!;
+      await save(createTokens(5000));
+      file.set('tokens/values_chunk_0', newChunk);
+
+      expect(await getTokenData()).toBeNull();
+      expect(consoleError).toHaveBeenCalledWith('Could not read the stored chunks');
+      consoleError.mockRestore();
+    });
+
+    it('clears chunks that the metadata no longer names with the next save', async () => {
+      await save(createTokens(5000));
+      // A small save of 2.13.5 succeeds and leaves all chunks in the file
+      file.set('tokens/values', 'small save');
+      file.set('tokens/values_meta', JSON.stringify({ type: 'single' }));
+      const leftovers = new Map(file);
+
+      await save(createTokens(3000));
+      expect(chunkKeys()).toEqual(['tokens/values_chunk_0', 'tokens/values_chunk_1']);
+
+      leftovers.forEach((value, key) => file.set(key, value));
+      await save(createTokens(100));
+      expect(chunkKeys()).toEqual([]);
+    });
+  });
 });

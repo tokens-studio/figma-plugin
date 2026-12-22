@@ -44,8 +44,7 @@ export class FigmaStorageProperty<V = string> {
       const namespace = keyParts[0];
       const key = keyParts.slice(1).join('/');
 
-      const value = await readSharedPluginData(namespace, key, node);
-      return value ? this.parse(value, isCompressed) : null;
+      return readSharedPluginData(namespace, key, node, (value) => this.parse(value, isCompressed));
     }
 
     return null;

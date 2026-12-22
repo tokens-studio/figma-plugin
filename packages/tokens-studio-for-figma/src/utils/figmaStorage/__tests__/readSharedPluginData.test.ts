@@ -78,7 +78,7 @@ describe('readSharedPluginData', () => {
 
     const consoleSpy = jest.spyOn(console, 'error').mockImplementation();
 
-    const result = await readSharedPluginData('namespace', 'values', mockNode as unknown as BaseNode);
+    const result = await readSharedPluginData('namespace', 'values', mockNode as unknown as BaseNode, JSON.parse);
     expect(result).toBeNull();
     expect(consoleSpy).toHaveBeenCalledWith('One or more chunks are missing');
 
@@ -113,6 +113,24 @@ describe('readSharedPluginData', () => {
 
     const result = await readSharedPluginData('namespace', 'values', mockNode as unknown as BaseNode);
     expect(result).toBe('last saved value');
+  });
+
+  it.each([
+    ['single', ''],
+    ['chunked', 3],
+  ])('should ignore a chunk of an older, larger save if the metadata says %s', async (type, count) => {
+    // The older save had 3 chunks, the last one has 2. 2.13.5 never cleared the third.
+    const stored: Record<string, string> = {
+      values_meta: JSON.stringify({ type, count: count || undefined }),
+      values: '',
+      values_chunk_0: '{"save":',
+      values_chunk_1: '"last"}',
+      values_chunk_2: 'older"}',
+    };
+    mockNode.getSharedPluginData.mockImplementation((namespace, key) => stored[key] ?? '');
+
+    const result = await readSharedPluginData('namespace', 'values', mockNode as unknown as BaseNode, JSON.parse);
+    expect(result).toEqual({ save: 'last' });
   });
 
   it('should handle invalid metadata', async () => {
