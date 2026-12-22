@@ -90,7 +90,10 @@ describe('pullTokensFactory', () => {
     await fn();
     const state = mockStore.getState();
     expect(mockUseRemoteTokens.pullTokens).not.toBeCalled();
-    expect(state.tokenState.tokens).toEqual(mockParams.localTokenData?.values);
+    // The generated id of older plugin versions is removed on load
+    expect(state.tokenState.tokens).toEqual({
+      global: [{ type: TokenTypes.COLOR, name: 'colors.red', value: '#ff0000' }],
+    });
     expect(state.uiState.activeTab).toEqual(Tabs.TOKENS);
   });
 
@@ -319,7 +322,10 @@ describe('pullTokensFactory', () => {
     const state = mockStore.getState();
     expect(mockUseRemoteTokens.pullTokens).toBeCalledTimes(1);
     expect(state.branchState.branches).toEqual(['main']);
-    expect(state.tokenState.tokens).toEqual(mockParams.localTokenData?.values);
+    // The generated id of older plugin versions is removed on load
+    expect(state.tokenState.tokens).toEqual({
+      global: [{ type: TokenTypes.COLOR, name: 'colors.red', value: '#ff0000' }],
+    });
     expect(state.uiState.activeTab).toEqual(Tabs.TOKENS);
     expect(state.tokenState.remoteData).toEqual({ metadata: null, themes: [], tokens: {} });
   });

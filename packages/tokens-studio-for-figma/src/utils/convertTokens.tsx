@@ -11,6 +11,7 @@ import { normalizeTokenType } from './tokensStudio/normalizeTokenType';
 import { TokenGroupInJSON, isTokenGroupWithType } from './is/isTokenGroupWithType';
 import { TokenFormat } from '@/plugin/TokenFormatStoreClass';
 import { isSingleTokenInJSON } from './is/isSingleTokenInJson';
+import { removeGeneratedTokenId } from './removeTokenId';
 
 // This is a token as it is incoming, so we can't be sure of the values or types
 export type TokenInJSON<T extends TokenTypes = any, V = any> = {
@@ -18,7 +19,6 @@ export type TokenInJSON<T extends TokenTypes = any, V = any> = {
     [key: string]: any;
     'studio.tokens'?: {
       [key: string]: any;
-      id?: string;
       modify?: any;
     };
     id?: string;
@@ -192,6 +192,6 @@ export default function convertToTokenArray({ tokens, shouldNormalize = false }:
     if ('$value' in token) delete token.$value;
     if ('$description' in token) delete token.$description;
     if ('$type' in token) delete token.$type;
-    return token;
+    return removeGeneratedTokenId(token);
   });
 }

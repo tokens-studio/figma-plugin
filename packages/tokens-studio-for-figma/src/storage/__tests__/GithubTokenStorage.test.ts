@@ -768,7 +768,6 @@ describe('GithubTokenStorage', () => {
         },
       ], {
         commitMessage: '',
-        storeTokenIdInJsonEditor: false,
       });
     }).rejects.toThrow(ErrorMessages.GIT_MULTIFILE_PERMISSION_ERROR);
     expect(mockCreateOrUpdateFiles).not.toHaveBeenCalled();
@@ -813,7 +812,6 @@ describe('GithubTokenStorage', () => {
       },
     ], {
       commitMessage: 'Test commit',
-      storeTokenIdInJsonEditor: false,
     });
 
     expect(mockCreateOrUpdateFiles).toBeCalledWith({
@@ -931,7 +929,6 @@ describe('GithubTokenStorage', () => {
       },
     ], {
       commitMessage: 'Initial commit',
-      storeTokenIdInJsonEditor: false,
     });
 
     expect(mockCreateOrUpdateFiles).toBeCalledWith({
@@ -1049,7 +1046,6 @@ describe('GithubTokenStorage', () => {
       },
     ], {
       commitMessage: 'Initial commit',
-      storeTokenIdInJsonEditor: false,
     });
 
     expect(mockCreateOrUpdateFiles).toBeCalledWith({
@@ -1260,7 +1256,6 @@ describe('GithubTokenStorage', () => {
       },
     ], {
       commitMessage: 'Initial commit',
-      storeTokenIdInJsonEditor: false,
     });
 
     expect(mockCreateOrUpdateFiles).toBeCalledTimes(1);
@@ -1350,7 +1345,6 @@ describe('GithubTokenStorage', () => {
       },
     ], {
       commitMessage: 'Initial commit',
-      storeTokenIdInJsonEditor: false,
     });
 
     expect(mockCreateOrUpdateFiles).toBeCalledWith({
@@ -1395,7 +1389,6 @@ describe('GithubTokenStorage', () => {
 
     expect(await storageProvider.write([], {
       commitMessage: '',
-      storeTokenIdInJsonEditor: false,
     })).toBe(false);
   });
 
@@ -1500,7 +1493,6 @@ describe('GithubTokenStorage', () => {
       },
       {
         commitMessage: 'Test commit with deletions',
-        storeTokenIdInJsonEditor: false,
       },
       {
         tokens: {
@@ -1586,7 +1578,6 @@ describe('GithubTokenStorage', () => {
       },
       {
         commitMessage: 'Test commit with potential duplicates',
-        storeTokenIdInJsonEditor: false,
       },
       {
         tokens: {

@@ -7,7 +7,7 @@ import pjs from '../../../../package.json';
 import useStorage from '../useStorage';
 import { compareUpdatedAt } from '@/utils/date';
 import {
-  activeThemeSelector, storeTokenIdInJsonEditorSelector, themesListSelector, tokensSelector, usedTokenSetSelector,
+  activeThemeSelector, themesListSelector, tokensSelector, usedTokenSetSelector,
 } from '@/selectors';
 import { UpdateRemoteFunctionPayload } from '@/types/UpdateRemoteFunction';
 import { JSONBinTokenStorage } from '@/storage';
@@ -22,7 +22,7 @@ import { TokenFormat } from '@/plugin/TokenFormatStoreClass';
 import { categorizeError } from '@/utils/error/categorizeError';
 
 export async function updateJSONBinTokens({
-  tokens, themes, context, updatedAt, oldUpdatedAt = null, storeTokenIdInJsonEditor,
+  tokens, themes, context, updatedAt, oldUpdatedAt = null,
 }: UpdateRemoteFunctionPayload) {
   const { id, secret } = context;
   try {
@@ -53,7 +53,7 @@ export async function updateJSONBinTokens({
 
       const comparison = await compareUpdatedAt(oldUpdatedAt, remoteTokens?.metadata?.updatedAt ?? '');
       if (comparison === 'remote_older') {
-        if (await storage.save(payload, { storeTokenIdInJsonEditor })) {
+        if (await storage.save(payload)) {
           return payload;
         }
       } else {
@@ -62,7 +62,7 @@ export async function updateJSONBinTokens({
         // B) Overwrite Remote changes
         notifyToUI('Error updating tokens as remote is newer, please update first', { error: true });
       }
-    } else if (await storage.save(payload, { storeTokenIdInJsonEditor })) {
+    } else if (await storage.save(payload)) {
       return payload;
     }
   } catch (e) {
@@ -80,7 +80,6 @@ export function useJSONbin() {
   const themes = useSelector(themesListSelector);
   const activeTheme = useSelector(activeThemeSelector);
   const usedTokenSets = useSelector(usedTokenSetSelector);
-  const storeTokenIdInJsonEditor = useSelector(storeTokenIdInJsonEditorSelector);
 
   const createNewJSONBin = useCallback(async (context: Extract<StorageTypeFormValues<false>, { provider: StorageProviderType.JSONBIN }>) => {
     const { secret, name, internalId } = context;
@@ -97,7 +96,6 @@ export function useJSONbin() {
           },
           themes,
           updatedAt,
-          storeTokenIdInJsonEditor,
           dispatch,
         });
         AsyncMessageChannel.ReactInstance.message({

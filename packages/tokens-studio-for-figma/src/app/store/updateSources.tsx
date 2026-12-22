@@ -23,7 +23,6 @@ type UpdateRemoteTokensPayload = {
   context: StorageTypeCredentials;
   updatedAt: string;
   oldUpdatedAt?: string;
-  storeTokenIdInJsonEditor: boolean;
   dispatch: Dispatch
 };
 
@@ -46,7 +45,6 @@ type UpdateTokensOnSourcesPayload = {
   checkForChanges: boolean;
   shouldSwapStyles?: boolean;
   collapsedTokenSets: string[];
-  storeTokenIdInJsonEditor: boolean
   dispatch: Dispatch
   tokenFormat: TokenFormatOptions
   tokensSize: number
@@ -62,7 +60,6 @@ async function updateRemoteTokens({
   context,
   updatedAt,
   oldUpdatedAt,
-  storeTokenIdInJsonEditor,
   dispatch,
 }: UpdateRemoteTokensPayload) {
   if (!context) return;
@@ -79,7 +76,6 @@ async function updateRemoteTokens({
         context,
         updatedAt,
         oldUpdatedAt,
-        storeTokenIdInJsonEditor,
         dispatch,
       });
       track('pushTokens', {
@@ -96,7 +92,6 @@ async function updateRemoteTokens({
         context,
         updatedAt,
         oldUpdatedAt,
-        storeTokenIdInJsonEditor,
         dispatch,
       });
 
@@ -146,7 +141,6 @@ export default async function updateTokensOnSources({
   checkForChanges,
   shouldSwapStyles,
   collapsedTokenSets,
-  storeTokenIdInJsonEditor,
   dispatch,
   tokenFormat,
   compressedTokens,
@@ -161,7 +155,6 @@ export default async function updateTokensOnSources({
       context: api,
       updatedAt,
       oldUpdatedAt: lastUpdatedAt,
-      storeTokenIdInJsonEditor,
       dispatch,
     });
   }

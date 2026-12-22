@@ -41,7 +41,6 @@ export async function updateUISettings(uiSettings: Partial<SavedSettings>) {
       shouldSwapFigmaModes: uiSettings.shouldSwapFigmaModes ?? data?.shouldSwapFigmaModes,
       baseFontSize: uiSettings.baseFontSize ?? data?.baseFontSize,
       aliasBaseFontSize: uiSettings.aliasBaseFontSize ?? data?.aliasBaseFontSize,
-      storeTokenIdInJsonEditor: uiSettings.storeTokenIdInJsonEditor ?? data?.storeTokenIdInJsonEditor,
       tokenFormat: uiSettings.tokenFormat ?? data?.tokenFormat,
       autoApplyThemeOnDrop: uiSettings.autoApplyThemeOnDrop ?? data?.autoApplyThemeOnDrop,
       seenGenericVersionedHeaderMigrationDialog: uiSettings.seenGenericVersionedHeaderMigrationDialog ?? data?.seenGenericVersionedHeaderMigrationDialog,
@@ -91,7 +90,6 @@ export async function getUISettings(notify = true): Promise<SavedSettings> {
     let aliasBaseFontSize: string;
     let language: string;
     let sessionRecording: boolean;
-    let storeTokenIdInJsonEditor: boolean;
     let tokenFormat: TokenFormatOptions;
     let autoApplyThemeOnDrop: boolean;
     let seenGenericVersionedHeaderMigrationDialog: boolean;
@@ -131,7 +129,6 @@ export async function getUISettings(notify = true): Promise<SavedSettings> {
       shouldSwapStyles = typeof data.shouldSwapStyles === 'undefined' ? false : data.shouldSwapStyles;
       shouldSwapFigmaModes = typeof data.shouldSwapFigmaModes === 'undefined' ? false : data.shouldSwapFigmaModes;
       sessionRecording = typeof data.sessionRecording === 'undefined' ? false : data.sessionRecording;
-      storeTokenIdInJsonEditor = typeof data.storeTokenIdInJsonEditor === 'undefined' ? false : data.storeTokenIdInJsonEditor;
       tokenFormat = data.tokenFormat || TokenFormatOptions.DTCG;
       autoApplyThemeOnDrop = typeof data.autoApplyThemeOnDrop === 'undefined' ? false : data.autoApplyThemeOnDrop;
       seenGenericVersionedHeaderMigrationDialog = typeof data.seenGenericVersionedHeaderMigrationDialog === 'undefined' ? false : data.seenGenericVersionedHeaderMigrationDialog;
@@ -170,7 +167,6 @@ export async function getUISettings(notify = true): Promise<SavedSettings> {
         shouldSwapFigmaModes,
         baseFontSize,
         aliasBaseFontSize,
-        storeTokenIdInJsonEditor,
         tokenFormat,
         autoApplyThemeOnDrop,
         seenGenericVersionedHeaderMigrationDialog,

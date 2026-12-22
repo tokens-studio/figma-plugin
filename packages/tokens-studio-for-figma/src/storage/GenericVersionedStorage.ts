@@ -7,7 +7,6 @@ import { singleFileSchema } from './schemas/singleFileSchema';
 import { GenericVersionedStorageFlow } from '@/types/StorageType';
 import { tokensMapSchema } from './schemas/tokensMapSchema';
 import { themeObjectSchema } from './schemas/themeObjectSchema';
-import { SaveOption } from './FileTokenStorage';
 
 const genericVersionedSchema = singleFileSchema.extend({
   values: z.record(tokensMapSchema),
@@ -39,7 +38,7 @@ const flattenHeaders = (headers: GenericVersionedAdditionalHeaders): Array<[key:
 // Get - Retrieve tokens
 // PUT - Push tokens to endpoint
 
-export class GenericVersionedStorage extends RemoteTokenStorage<GenericVersionedMeta, SaveOption> {
+export class GenericVersionedStorage extends RemoteTokenStorage<GenericVersionedMeta> {
   private url: string;
 
   private defaultHeaders: Headers;

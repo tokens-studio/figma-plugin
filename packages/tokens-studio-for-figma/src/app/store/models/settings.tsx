@@ -38,7 +38,6 @@ export interface SettingsState {
    * Whether the user has opted in for session recording in Sentry
   */
   sessionRecording: boolean;
-  storeTokenIdInJsonEditor: boolean;
   /*
    * Export styles and variables options
   */
@@ -102,7 +101,6 @@ export const settings = createModel<RootModel>()({
     shouldUpdateStyles: false,
     baseFontSize: defaultBaseFontSize,
     aliasBaseFontSize: defaultBaseFontSize,
-    storeTokenIdInJsonEditor: false,
     variablesColor: true,
     variablesString: true,
     variablesNumber: true,
@@ -231,12 +229,6 @@ export const settings = createModel<RootModel>()({
         tokenType: payload,
       };
     },
-    setStoreTokenIdInJsonEditorSelector(state, payload: boolean) {
-      return {
-        ...state,
-        storeTokenIdInJsonEditor: payload,
-      };
-    },
     setAutoApplyThemeOnDrop(state, payload: boolean) {
       return {
         ...state,
@@ -327,9 +319,6 @@ export const settings = createModel<RootModel>()({
       setUI(rootState.settings);
     },
     setAliasBaseFontSize: (payload, rootState) => {
-      setUI(rootState.settings);
-    },
-    setStoreTokenIdInJsonEditorSelector: (payload, rootState) => {
       setUI(rootState.settings);
     },
     setAutoApplyThemeOnDrop: (payload: boolean, rootState) => {

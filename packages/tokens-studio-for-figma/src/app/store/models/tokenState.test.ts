@@ -1,4 +1,5 @@
 import { init, RematchStore } from '@rematch/core';
+import { decompressFromUTF16 } from 'lz-string';
 import { RootModel } from '@/types/RootModel';
 import { models } from './index';
 import { TokenTypes } from '@/constants/TokenTypes';
@@ -10,6 +11,7 @@ import updateTokensOnSources from '../updateSources';
 import { INTERNAL_THEMES_NO_GROUP } from '@/constants/InternalTokenGroup';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 import { UpdateMode } from '@/constants/UpdateMode';
+import { findDifferentState } from '@/utils/findDifferentState';
 
 const mockedUpdateTokensOnSources = updateTokensOnSources as jest.MockedFunction<typeof updateTokensOnSources>;
 
@@ -18,10 +20,6 @@ jest.mock('../updateSources', () => jest.fn());
 const mockPushThemes = jest.fn();
 jest.mock('./effects/tokenState/pushThemesToStudio', () => ({
   pushThemesToStudio: jest.fn(() => (themeIds: string[]) => mockPushThemes(themeIds)),
-}));
-
-jest.mock('uuid', () => ({
-  v4: jest.fn(() => 'mock-uuid'),
 }));
 
 // Hide errors unless they are expected
@@ -184,7 +182,6 @@ describe('editToken', () => {
           settings: {
             updateRemote: true,
             updateOnChange: true,
-            storeTokenIdInJsonEditor: false,
           },
         },
       },
@@ -224,6 +221,73 @@ describe('editToken', () => {
     });
     // Layers are only updated when the resolved tokens are sent along
     expect(tokens !== null).toBe(updatesLayers);
+  });
+
+  describe('token ids', () => {
+    const generatedId = { 'studio.tokens': { id: '458c251f-6fb5-4c96-9215-13db86f154e4' } };
+    const savedTokens = () => {
+      const { tokenValues, compressedTokens } = mockedUpdateTokensOnSources.mock.calls[0][0];
+      expect(JSON.parse(decompressFromUTF16(compressedTokens))).toEqual(tokenValues);
+      return tokenValues;
+    };
+
+    it('removes generated ids from loaded tokens and keeps the Tokens Studio id', () => {
+      store.dispatch.tokenState.setTokenData({
+        values: {
+          global: [
+            {
+              name: 'a', type: TokenTypes.COLOR, value: '#000', $extensions: generatedId,
+            },
+            {
+              name: 'b', type: TokenTypes.COLOR, value: '#000', $extensions: { ...generatedId, id: 'studio-1' },
+            },
+          ],
+        },
+      });
+
+      expect(store.getState().tokenState.tokens.global).toEqual([
+        { name: 'a', type: TokenTypes.COLOR, value: '#000' },
+        {
+          name: 'b', type: TokenTypes.COLOR, value: '#000', $extensions: { id: 'studio-1' },
+        },
+      ]);
+    });
+
+    it('removes generated ids from JSON saved in the editor', () => {
+      store.dispatch.tokenState.setJSONData(JSON.stringify({
+        a: { $type: 'color', $value: '#000', $extensions: generatedId },
+      }));
+
+      expect(store.getState().tokenState.tokens.global).toEqual([{ name: 'a', type: TokenTypes.COLOR, value: '#000' }]);
+    });
+
+    it('does not mark tokens as changed when the JSON is saved without edits', () => {
+      const tokens = { global: [{ name: 'a', type: TokenTypes.COLOR, value: '#000' }] };
+      store.dispatch.tokenState.setTokenData({ values: tokens });
+
+      store.dispatch.tokenState.setJSONData(JSON.stringify({ a: { $type: 'color', $value: '#000' } }));
+
+      const changes = findDifferentState({ tokens, themes: [] }, { tokens: store.getState().tokenState.tokens, themes: [] });
+      expect(changes.tokens).toEqual({});
+    });
+
+    it.each([
+      [StorageProviderType.LOCAL, undefined],
+      [StorageProviderType.TOKENS_STUDIO_OAUTH, { id: 'studio-1' }],
+    ])('when saving with %s storage, stores $extensions %s and keeps the Tokens Studio id in the state', (provider, stored) => {
+      store.dispatch.uiState.setStorage({ provider } as any);
+      store.dispatch.tokenState.setTokens({
+        global: [{
+          name: 'a', type: TokenTypes.COLOR, value: '#000', $extensions: { id: 'studio-1' },
+        }],
+      });
+      mockedUpdateTokensOnSources.mockClear();
+
+      store.dispatch.tokenState.updateDocument();
+
+      expect(savedTokens().global[0].$extensions).toEqual(stored);
+      expect(store.getState().tokenState.tokens.global[0].$extensions).toEqual({ id: 'studio-1' });
+    });
   });
 
   it('calls updateAliases if old name differs from new name', async () => {
@@ -717,11 +781,6 @@ describe('editToken', () => {
         name: 'test',
         type: TokenTypes.COLOR,
         value: '#000000',
-        $extensions: {
-          'studio.tokens': {
-            id: 'mock-uuid',
-          },
-        },
       },
     ];
     expect(tokens.global).toEqual(expectedTokens);
@@ -857,7 +916,6 @@ describe('editToken', () => {
         value: '#000000',
         $extensions: {
           'studio.tokens': {
-            id: 'mock-uuid',
             modify: {
               type: 'lighten',
               value: '0.5',
@@ -905,42 +963,22 @@ describe('editToken', () => {
     const { tokens } = store.getState().tokenState;
     expect(tokens.global).toEqual([
       {
-        $extensions: {
-          'studio.tokens': {
-            id: 'mock-uuid',
-          },
-        },
         name: '1',
         type: 'sizing',
         value: 1,
       },
       {
-        $extensions: {
-          'studio.tokens': {
-            id: 'mock-uuid',
-          },
-        },
         name: 'header',
         type: 'borderRadius',
         value: 3,
       },
       {
-        $extensions: {
-          'studio.tokens': {
-            id: 'mock-uuid',
-          },
-        },
         inheritTypeLevel: 2,
         name: 'black.100',
         type: 'color',
         value: '#0b0101',
       },
       {
-        $extensions: {
-          'studio.tokens': {
-            id: 'mock-uuid',
-          },
-        },
         inheritTypeLevel: 2,
         name: 'black.500',
         type: 'color',
@@ -980,7 +1018,6 @@ describe('editToken', () => {
         type: 'sizing',
         $extensions: {
           'studio.tokens': {
-            id: 'mock-uuid',
             modify: {
               type: 'lighten',
               value: '0.5',
@@ -1093,7 +1130,6 @@ describe('editToken', () => {
         type: 'sizing',
         $extensions: {
           'studio.tokens': {
-            id: 'mock-uuid',
             modify: {
               type: 'lighten',
               value: '0.5',
@@ -1137,11 +1173,6 @@ describe('editToken', () => {
         name: 'primary-copy',
         value: '1',
         type: 'sizing',
-        $extensions: {
-          'studio.tokens': {
-            id: 'mock-uuid',
-          },
-        },
       },
       {
         name: 'alias',
@@ -1581,11 +1612,6 @@ describe('editToken', () => {
         name: 'primary-copy',
         value: '1',
         type: 'sizing',
-        $extensions: {
-          'studio.tokens': {
-            id: 'mock-uuid',
-          },
-        },
       },
     ];
     expect(tokens.options).toEqual(expectedOptions);
@@ -1858,31 +1884,16 @@ describe('editToken', () => {
     const { tokens } = store.getState().tokenState;
     const expectedTokens = [
       {
-        $extensions: {
-          'studio.tokens': {
-            id: 'mock-uuid',
-          },
-        },
         type: TokenTypes.COLOR,
         value: '#ff0000',
         name: 'red',
       },
       {
-        $extensions: {
-          'studio.tokens': {
-            id: 'mock-uuid',
-          },
-        },
         type: TokenTypes.COLOR,
         value: '#000000',
         name: 'black',
       },
       {
-        $extensions: {
-          'studio.tokens': {
-            id: 'mock-uuid',
-          },
-        },
         type: TokenTypes.BORDER_RADIUS,
         value: '12px',
         name: 'rounded.md',

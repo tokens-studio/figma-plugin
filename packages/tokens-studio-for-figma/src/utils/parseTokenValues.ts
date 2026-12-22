@@ -4,17 +4,22 @@ import { AnyTokenList, SingleToken, TokenStore } from '@/types/tokens';
 import convertToTokenArray from './convertTokens';
 import { normalizeTokenType } from './tokensStudio/normalizeTokenType';
 import { detectFormat } from './detectFormat';
+import { removeGeneratedTokenId } from './removeTokenId';
+
+function parseTokenList(tokens: AnyTokenList, shouldNormalize: boolean): AnyTokenList {
+  return tokens.map((token) => {
+    const parsedToken = removeGeneratedTokenId(token);
+    return shouldNormalize
+      ? { ...parsedToken, type: normalizeTokenType(parsedToken.type) as TokenTypes } as SingleToken
+      : parsedToken;
+  });
+}
 
 export default function parseTokenValues(tokens: SetTokenDataPayload['values'], shouldNormalize = false): TokenStore['values'] {
   // If we receive an array of tokens, move them all to the global set
   if (Array.isArray(tokens)) {
     return {
-      global: shouldNormalize
-        ? tokens.map((token) => ({
-          ...token,
-          type: normalizeTokenType(token.type) as TokenTypes,
-        } as SingleToken))
-        : tokens,
+      global: parseTokenList(tokens, shouldNormalize),
     };
   }
 
@@ -25,15 +30,7 @@ export default function parseTokenValues(tokens: SetTokenDataPayload['values'], 
     const parsedGroup = group[1];
 
     if (Array.isArray(parsedGroup)) {
-      prev.push([
-        group[0],
-        shouldNormalize
-          ? parsedGroup.map((token) => ({
-            ...token,
-            type: normalizeTokenType(token.type) as TokenTypes,
-          } as SingleToken))
-          : parsedGroup,
-      ]);
+      prev.push([group[0], parseTokenList(parsedGroup, shouldNormalize)]);
       return prev;
     }
 

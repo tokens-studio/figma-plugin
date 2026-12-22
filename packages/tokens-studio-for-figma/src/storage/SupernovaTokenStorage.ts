@@ -4,13 +4,12 @@ import { AnyTokenSet } from '@/types/tokens';
 import { RemoteTokenStorage, RemoteTokenstorageErrorMessage, RemoteTokenStorageFile } from './RemoteTokenStorage';
 import { ErrorMessages } from '../constants/ErrorMessages';
 import { SystemFilenames } from '../constants/SystemFilenames';
-import { SaveOption } from './FileTokenStorage';
 
 export type SupernovaStorageSaveOptions = {
   commitMessage?: string;
 };
 
-export class SupernovaTokenStorage extends RemoteTokenStorage<SupernovaStorageSaveOptions, SaveOption> {
+export class SupernovaTokenStorage extends RemoteTokenStorage<SupernovaStorageSaveOptions> {
   private workspaceHandle: string;
 
   private designSystemId: string;
