@@ -19,7 +19,7 @@ import { StorageTypeCredentials } from '@/types/StorageType';
 import LocalStorageItem from './LocalStorageItem';
 import { getProviderIcon } from '@/utils/getProviderIcon';
 import { useAuthStore } from '@/app/store/useAuthStore';
-import { isVariablesPlan } from '@/utils/tokensStudio/organizationAccess';
+import { canSyncWithStudio, isVariablesPlan } from '@/utils/tokensStudio/organizationAccess';
 import { isTokensStudioOAuthType } from '@/utils/is';
 import type { Organization } from '@/types/oauth';
 import { StyledStorageItem } from './StyledStorageItem';
@@ -90,7 +90,8 @@ const SyncSettings = () => {
     [connectedOrgId],
   );
 
-  // One card per project, like the entries of any other sync provider.
+  // One card per project, like the entries of any other sync provider. An org whose plan can't sync gets a single
+  // row that says so, or just the card of the project this file is already connected to.
   const studioProviders = React.useMemo(() => studioOrganizations
     .filter((org) => !isPlanNotice(org))
     .flatMap((org) => {
@@ -102,15 +103,17 @@ const SyncSettings = () => {
         id,
       } as StorageTypeCredentials);
       const projects = org.projects?.data ?? [];
-      const cards = projects.map((project) => projectCard(project.id, project.name));
+      const connectedProjectId = connectedStudio?.orgId === org.id ? connectedStudio.id : undefined;
+      const cards = projects
+        .filter((project) => canSyncWithStudio(org) || project.id === connectedProjectId)
+        .map((project) => projectCard(project.id, project.name));
       // The file's project stays visible even when the org's project list doesn't include it.
-      if (connectedStudio && connectedStudio.orgId === org.id && connectedStudio.id
-        && !projects.some((project) => project.id === connectedStudio.id)) {
+      if (connectedStudio && connectedProjectId && !projects.some((project) => project.id === connectedProjectId)) {
         // Older connections are stored under the org's name, which says nothing about the project.
         const storedName = connectedStudio.name && connectedStudio.name !== org.name ? connectedStudio.name : '';
-        cards.push(projectCard(connectedStudio.id, storedName || t('connectedProject')));
+        cards.push(projectCard(connectedProjectId, storedName || t('connectedProject')));
       }
-      // Projects not loaded yet: one row for the org, whose Apply loads them.
+      // One row for the org: its plan can't sync, or its projects aren't loaded yet and Apply loads them.
       return cards.length ? cards : [projectCard('', org.name)];
     }), [studioOrganizations, isPlanNotice, connectedStudio, t]);
 
