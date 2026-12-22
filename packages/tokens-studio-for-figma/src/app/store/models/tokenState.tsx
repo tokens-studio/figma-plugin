@@ -1043,8 +1043,11 @@ export const tokenState = createModel<RootModel>()({
       // When tokens update we set the format to the format that we parsed
       dispatch.tokenState.setTokenFormat(TokenFormat.format);
 
+      // The reducer ignores a load without tokens, so the active theme is then still the one from before it.
+      const loaded = !(Array.isArray(payload.values) && payload.values.length === 0);
       const { activeTheme } = rootState.tokenState;
-      const pickedTheme = Object.entries(activeTheme).some(([group, themeId]) => payload.activeTheme?.[group] !== themeId);
+      const pickedTheme = loaded
+        && Object.entries(activeTheme).some(([group, themeId]) => payload.activeTheme?.[group] !== themeId);
       if (pickedTheme) track('Auto-selected themes', { themes: activeTheme });
       if (payload.shouldUpdate) {
         dispatch.tokenState.updateDocument();
