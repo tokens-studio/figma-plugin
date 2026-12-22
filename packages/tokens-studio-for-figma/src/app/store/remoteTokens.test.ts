@@ -1,6 +1,6 @@
-import { TokenSetStatus } from '@/constants/TokenSetStatus';
 import { renderHook, waitFor } from '@testing-library/react';
 import { Selector } from 'reselect';
+import { TokenSetStatus } from '@/constants/TokenSetStatus';
 import useRemoteTokens from './remoteTokens';
 import { StorageTypeCredentials } from '@/types/StorageType';
 import {
