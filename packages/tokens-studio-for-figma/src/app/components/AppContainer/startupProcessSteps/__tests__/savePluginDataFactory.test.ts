@@ -90,7 +90,7 @@ describe('savePluginDataFactory', () => {
       await savePluginDataFactory(createMockStore({}).dispatch, params)();
 
       expect(refreshTokens).toHaveBeenCalledTimes(1);
-      expect(mockFetchUserData).toHaveBeenCalledWith(refreshed, undefined, undefined);
+      expect(mockFetchUserData).toHaveBeenCalledWith(refreshed, undefined);
     });
 
     it('skips fetchUserData when the startup refresh was refused and signed the user out', async () => {

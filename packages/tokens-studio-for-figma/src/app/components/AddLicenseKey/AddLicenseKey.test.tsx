@@ -61,6 +61,19 @@ describe('Add license key', () => {
     expect(input.value).toBe(licenseKey);
   });
 
+  it('hides the license key until the user asks to see it', async () => {
+    const { user } = setup(<AddLicenseKey />);
+    const input = screen.getByTestId('settings-license-key-input');
+    const [toggle] = screen.getAllByRole('button');
+    expect(input).toHaveAttribute('type', 'password');
+
+    await user.click(toggle);
+    expect(input).toHaveAttribute('type', 'text');
+
+    await user.click(toggle);
+    expect(input).toHaveAttribute('type', 'password');
+  });
+
   it('User can paste the licenseKey in the input', async () => {
     const licenseKey = 'c421c4-c4214c21-c421c421-c421c1';
     const { user } = setup(<AddLicenseKey />);
