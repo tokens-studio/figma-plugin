@@ -44,6 +44,7 @@ import { RenameTokensAcrossSetsPayload } from '@/types/payloads/RenameTokensAcro
 import { wrapTransaction } from '@/profiling/transaction';
 import addIdPropertyToTokens from '@/utils/addIdPropertyToTokens';
 import { TokenFormat, TokenFormatOptions, setFormat } from '@/plugin/TokenFormatStoreClass';
+import { track } from '@/utils/analytics';
 import { pushToTokensStudioOAuth } from '../providers/tokens-studio';
 import type { StudioSimpleView } from '@/types/StudioSimpleView';
 import { getStudioSimpleView } from '@/selectors/studioSimpleViewSelector';
@@ -1130,6 +1131,7 @@ export const tokenState = createModel<RootModel>()({
 
       const { activeTheme } = rootState.tokenState;
       const pickedTheme = Object.entries(activeTheme).some(([group, themeId]) => payload.activeTheme?.[group] !== themeId);
+      if (pickedTheme) track('Auto-selected themes', { themes: activeTheme });
       if (payload.shouldUpdate) {
         dispatch.tokenState.updateDocument();
       } else if (pickedTheme) {
