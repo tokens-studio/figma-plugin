@@ -268,7 +268,7 @@ describe('StorageItem', () => {
         expect(result.queryByText('Select Project')).not.toBeInTheDocument();
       });
 
-      it('opens the card\'s own project on Apply, not the last active one', async () => {
+      it('opens the card\'s own project on Apply', async () => {
         const result = render(<StorageItem item={card('project-two')} onEdit={onEdit} />);
 
         await act(async () => {
