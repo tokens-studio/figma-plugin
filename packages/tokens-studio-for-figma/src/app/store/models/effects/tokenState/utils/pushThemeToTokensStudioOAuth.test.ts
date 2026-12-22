@@ -3,6 +3,7 @@ import { pushToTokensStudioOAuth } from '@/app/store/providers/tokens-studio/tok
 import { notifyToUI } from '@/plugin/notifiers';
 import { store } from '@/app/store';
 import { RestApiError } from '@/utils/tokensStudio/restApi';
+import { RestTimeoutError } from '@/utils/tokensStudio/RestTimeoutError';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 
 jest.mock('@/app/store/providers/tokens-studio/tokensStudioOAuth', () => ({
@@ -140,6 +141,50 @@ describe('pushThemeToTokensStudioOAuth', () => {
     );
     expect(pushCalls('CREATE_THEME')).toHaveLength(0);
     expect(dispatch.tokenState.removeTheme).toHaveBeenCalledWith('local-hash-id');
+  });
+
+  it('keeps a new theme and the group made for it when Studio doesn\'t answer in time, and says so', async () => {
+    const timeout = new RestTimeoutError();
+    mockPush.mockResolvedValueOnce({ data: { id: 'new-group' } }).mockRejectedValueOnce(timeout);
+
+    const result = await pushThemeToTokensStudioOAuth(newThemePayload, rootState, dispatch);
+
+    expect(result).toEqual({ ok: false, failure: { themeName: 'Dark', action: 'create', reason: timeout.message } });
+    expect(notifyToUI).toHaveBeenCalledWith(`Couldn't create theme "Dark": ${timeout.message}`, { error: true });
+    expect(dispatch.tokenState.removeTheme).not.toHaveBeenCalled();
+    expect(pushCalls('DELETE_THEME_GROUP_IF_EMPTY')).toEqual([]);
+  });
+
+  it('hands an edit Studio didn\'t answer in time back without a message when the caller reports them together', async () => {
+    setStoreState({ Colors: { id: 'group-1' } });
+    const timeout = new RestTimeoutError();
+    mockPush.mockRejectedValueOnce(timeout);
+
+    const result = await pushThemeToTokensStudioOAuth({ ...newThemePayload, id: 'o-dark' }, rootState, dispatch, { notifyOnFailure: false });
+
+    expect(result).toEqual({ ok: false, failure: { themeName: 'Dark', action: 'update', reason: timeout.message } });
+    expect(notifyToUI).not.toHaveBeenCalled();
+  });
+
+  it('leaves a timeout to a caller that asks for it', async () => {
+    setStoreState({ Colors: { id: 'group-1' } });
+    const timeout = new RestTimeoutError();
+    mockPush.mockRejectedValueOnce(timeout);
+
+    await expect(pushThemeToTokensStudioOAuth(newThemePayload, rootState, dispatch, { rethrowTimeout: true })).rejects.toBe(timeout);
+
+    expect(notifyToUI).not.toHaveBeenCalled();
+    expect(dispatch.tokenState.removeTheme).not.toHaveBeenCalled();
+  });
+
+  it('reports the group\'s refusal when the existing groups can\'t be read either', async () => {
+    global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 500, json: async () => ({}) }) as any;
+    mockPush.mockRejectedValueOnce(new RestApiError(422, 'Name is not accepted'));
+
+    const result = await pushThemeToTokensStudioOAuth(newThemePayload, rootState, dispatch);
+
+    expect(result).toMatchObject({ ok: false, failure: { groupName: 'Colors', reason: 'Name is not accepted' } });
+    expect(pushCalls('CREATE_THEME')).toEqual([]);
   });
 
   it('reports a refused edit but keeps the local change', async () => {
