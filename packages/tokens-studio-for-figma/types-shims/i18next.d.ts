@@ -65,6 +65,7 @@ export interface i18n {
   use(module: Module): this;
   init(options: InitOptions): Promise<TFunction>;
   changeLanguage(language?: string): Promise<TFunction>;
+  createInstance(options?: InitOptions): i18n;
 }
 
 declare const i18next: i18n;

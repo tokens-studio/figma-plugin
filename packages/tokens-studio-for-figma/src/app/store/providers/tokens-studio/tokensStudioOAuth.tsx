@@ -26,6 +26,7 @@ import { useAuthStore } from '../../useAuthStore';
 import { OAuthService } from '../../../services/OAuthService';
 import { applyTokenSetOrder } from '@/utils/tokenset';
 import { TOKENS_STUDIO_APP_URL } from '@/constants/TokensStudio';
+import { RestTimeoutError } from '@/utils/tokensStudio/RestTimeoutError';
 import { TokenFormat } from '@/plugin/TokenFormatStoreClass';
 import { canSyncWithStudio } from '@/utils/tokensStudio/organizationAccess';
 import {
@@ -54,6 +55,9 @@ import {
   isNameConflictError,
 } from '../../../../utils/tokensStudio/restApi';
 import { describeSimpleViewRefusal } from '../../../../utils/tokensStudio/simpleView';
+import {
+  forgetStudioSlices, hasPendingStudioWrites, requestStudioPull, setStudioPull, studioWriteGeneration, trackStudioRequest,
+} from './studioWrites';
 
 type TokensStudioOAuthCredentials = Extract<StorageTypeCredentials, { provider: StorageProviderType.TOKENS_STUDIO_OAUTH }>;
 
@@ -67,7 +71,13 @@ interface PushToTokensStudioOAuth {
   rethrowErrors?: boolean;
   // False when the caller reports the outcome of several writes in one message.
   notifyOnSuccess?: boolean;
+  // Shared by the requests of one import: once one finds the user signed out, the rest send nothing and the user
+  // is told once.
+  batch?: StudioPushBatch;
 }
+
+/** The requests of one import, which report a lapsed sign-in once between them. */
+export type StudioPushBatch = { signedOut?: boolean };
 
 const ACTION_LABELS: Record<string, string> = {
   BATCH_CREATE_TOKENS: 'Created tokens',
@@ -85,17 +95,18 @@ const ACTION_LABELS: Record<string, string> = {
   DELETE_THEME: 'Deleted theme',
 };
 
-export const pushToTokensStudioOAuth = async ({
-  context, action, data, successCallback, rethrowErrors, notifyOnSuccess = true,
-}: PushToTokensStudioOAuth) => {
-  const { oauthTokens } = useAuthStore.getState();
-  if (!oauthTokens?.accessToken) return null;
+async function sendToTokensStudioOAuth({
+  context, action, data, successCallback, rethrowErrors, notifyOnSuccess = true, batch,
+}: PushToTokensStudioOAuth) {
+  if (batch?.signedOut) return null;
   let accessToken: string;
   try {
+    // Throws when signed out, so the write is reported like any other that wasn't saved.
     accessToken = await getStudioAccessToken();
   } catch (error) {
     console.error('Failed to refresh Tokens Studio sign-in before push:', error);
     if (rethrowErrors) throw error;
+    if (batch) batch.signedOut = true;
     notifyToUI(`Failed to sync: ${describeStudioSyncError(error).message}`, { error: true });
     return null;
   }
@@ -132,43 +143,44 @@ export const pushToTokensStudioOAuth = async ({
       store.dispatch.uiState.setApiData({ ...context, changeSetId });
     }
   }
-  let result: any;
-
-  try {
+  const resolvedChangeSetId = changeSetId;
+  // Sends the change with `token`. Null when there is nothing more to do: a theme group that already exists.
+  const send = async (token: string): Promise<{ result: any } | null> => {
+    let result: any;
     switch (action) {
       case 'BATCH_CREATE_TOKENS':
-        result = await batchCreateTokensRest(accessToken, apiBaseUrl, projectId, data.map(convertTokenValueForStudio), changeSetId);
+        result = await batchCreateTokensRest(token, apiBaseUrl, projectId, data.map(convertTokenValueForStudio), resolvedChangeSetId);
         break;
       case 'CREATE_TOKEN':
-        result = await createTokenRest(accessToken, apiBaseUrl, projectId, convertTokenValueForStudio(data), branch, changeSetId);
+        result = await createTokenRest(token, apiBaseUrl, projectId, convertTokenValueForStudio(data), branch, resolvedChangeSetId);
         break;
       case 'EDIT_TOKEN': {
         if (!data?.id) break;
-        result = await updateTokenRest(accessToken, apiBaseUrl, projectId, data.id, convertTokenValueForStudio(data), branch, changeSetId);
+        result = await updateTokenRest(token, apiBaseUrl, projectId, data.id, convertTokenValueForStudio(data), branch, resolvedChangeSetId);
         break;
       }
       case 'DELETE_TOKEN': {
         if (!data?.id) break;
-        result = await deleteTokenRest(accessToken, apiBaseUrl, projectId, data.id, branch, changeSetId);
+        result = await deleteTokenRest(token, apiBaseUrl, projectId, data.id, branch, resolvedChangeSetId);
         break;
       }
       case 'CREATE_TOKEN_SET':
-        result = await createTokenSetRest(accessToken, apiBaseUrl, projectId, data, branch, changeSetId);
+        result = await createTokenSetRest(token, apiBaseUrl, projectId, data, branch, resolvedChangeSetId);
         break;
       case 'UPDATE_TOKEN_SET': {
         if (data.id) {
-          result = await updateTokenSetRest(accessToken, apiBaseUrl, projectId, data.id, data, branch, changeSetId);
+          result = await updateTokenSetRest(token, apiBaseUrl, projectId, data.id, data, branch, resolvedChangeSetId);
         }
         break;
       }
       case 'DELETE_TOKEN_SET':
         if (data.id) {
-          result = await deleteTokenSetRest(accessToken, apiBaseUrl, projectId, data.id, branch, changeSetId);
+          result = await deleteTokenSetRest(token, apiBaseUrl, projectId, data.id, branch, resolvedChangeSetId);
         }
         break;
       case 'CREATE_THEME_GROUP':
         try {
-          result = await createThemeGroupRest(accessToken, apiBaseUrl, projectId, data, branch, changeSetId);
+          result = await createThemeGroupRest(token, apiBaseUrl, projectId, data, branch, resolvedChangeSetId);
         } catch (err) {
           // A name clash means the group was already created (e.g. in a previous session). Return null so
           // the caller can fall back to fetching the existing group's id. Every other refusal — a plan's
@@ -180,58 +192,67 @@ export const pushToTokensStudioOAuth = async ({
       case 'UPDATE_THEME_GROUP': {
         const { id, ...themeGroupData } = data;
         if (id) {
-          result = await updateThemeGroupRest(accessToken, apiBaseUrl, projectId, id, themeGroupData, branch, changeSetId);
+          result = await updateThemeGroupRest(token, apiBaseUrl, projectId, id, themeGroupData, branch, resolvedChangeSetId);
         }
         break;
       }
       case 'DELETE_THEME_GROUP':
         if (data.id) {
-          result = await deleteThemeGroupRest(accessToken, apiBaseUrl, projectId, data.id, branch, changeSetId);
+          result = await deleteThemeGroupRest(token, apiBaseUrl, projectId, data.id, branch, resolvedChangeSetId);
         }
         break;
       case 'DELETE_THEME_GROUP_IF_EMPTY': {
         // Studio deletes a group's options along with it, so only remove a group that has none left.
         if (!data.id) break;
-        const options = await listThemeOptionsRest(accessToken, apiBaseUrl, projectId, data.id, changeSetId);
+        const options = await listThemeOptionsRest(token, apiBaseUrl, projectId, data.id, resolvedChangeSetId);
         if (options.length === 0) {
-          result = await deleteThemeGroupRest(accessToken, apiBaseUrl, projectId, data.id, branch, changeSetId);
+          result = await deleteThemeGroupRest(token, apiBaseUrl, projectId, data.id, branch, resolvedChangeSetId);
         }
         break;
       }
       case 'CREATE_THEME':
-        result = await createThemeOptionRest(accessToken, apiBaseUrl, projectId, data, branch, changeSetId);
+        result = await createThemeOptionRest(token, apiBaseUrl, projectId, data, branch, resolvedChangeSetId);
         break;
       case 'UPDATE_THEME': {
         const { id, ...themeOptionData } = data;
         if (id) {
-          result = await updateThemeOptionRest(accessToken, apiBaseUrl, projectId, id, themeOptionData, branch, changeSetId);
+          result = await updateThemeOptionRest(token, apiBaseUrl, projectId, id, themeOptionData, branch, resolvedChangeSetId);
         }
         break;
       }
       case 'DELETE_THEME':
         if (data.id) {
-          result = await deleteThemeOptionRest(accessToken, apiBaseUrl, projectId, data.id, branch, changeSetId);
+          result = await deleteThemeOptionRest(token, apiBaseUrl, projectId, data.id, branch, resolvedChangeSetId);
         }
         break;
-      // Simple view (Studio ADR-182): Studio writes each collection and mode together with its sets.
+        // Simple view (Studio ADR-182): Studio writes each collection and mode together with its sets.
       case 'SIMPLE_CREATE_COLLECTION':
-        result = await createThemeGroupRest(accessToken, apiBaseUrl, projectId, { name: data.name }, branch, changeSetId);
+        result = await createThemeGroupRest(token, apiBaseUrl, projectId, { name: data.name }, branch, resolvedChangeSetId);
         break;
       case 'SIMPLE_CREATE_MODE':
-        result = await createSimpleModeRest(accessToken, apiBaseUrl, projectId, { theme_group_id: data.collectionId, name: data.name }, changeSetId);
+        result = await createSimpleModeRest(token, apiBaseUrl, projectId, { theme_group_id: data.collectionId, name: data.name }, resolvedChangeSetId);
         break;
       case 'SIMPLE_SET_DEFAULT_MODE':
-        result = await setDefaultModeRest(accessToken, apiBaseUrl, projectId, data.collectionId, data.modeId, changeSetId);
+        result = await setDefaultModeRest(token, apiBaseUrl, projectId, data.collectionId, data.modeId, resolvedChangeSetId);
         break;
       case 'SIMPLE_REORDER_MODES':
-        result = await reorderThemeOptionsRest(accessToken, apiBaseUrl, projectId, data.collectionId, data.orderedIds, changeSetId);
+        result = await reorderThemeOptionsRest(token, apiBaseUrl, projectId, data.collectionId, data.orderedIds, resolvedChangeSetId);
         break;
       case 'SIMPLE_COPY_MODE_VALUES':
-        result = await copyModeValuesRest(accessToken, apiBaseUrl, projectId, data.modeId, data.fromModeId, changeSetId);
+        result = await copyModeValuesRest(token, apiBaseUrl, projectId, data.modeId, data.fromModeId, resolvedChangeSetId);
         break;
       default:
         console.warn('Unknown REST action', action);
     }
+    return { result };
+  };
+  let result: any;
+
+  try {
+    // Studio refusing the access token renews the sign-in and sends the change again, as reads do.
+    const sent = await withStudioAuth(send);
+    if (!sent) return null;
+    ({ result } = sent);
     // Removing an empty group is housekeeping after another change; it gets no message of its own.
     if (result && notifyOnSuccess && action !== 'DELETE_THEME_GROUP_IF_EMPTY') {
       const actionLabel = ACTION_LABELS[action] || 'Synced change';
@@ -246,6 +267,8 @@ export const pushToTokensStudioOAuth = async ({
     const simpleViewRefusal = describeSimpleViewRefusal(error);
     // eslint-disable-next-line @typescript-eslint/no-use-before-define
     if (simpleViewRefusal?.reload) reloadStudioProject();
+    // Studio may have saved the change or not. Not awaited: the pull waits for this request to be through.
+    if (error instanceof RestTimeoutError) requestStudioPull();
     if (rethrowErrors) throw error;
     notifyToUI(
       simpleViewRefusal ? simpleViewRefusal.message : `Failed to sync: ${error instanceof Error ? error.message : 'Unknown error'}`,
@@ -253,7 +276,13 @@ export const pushToTokensStudioOAuth = async ({
     );
     return null;
   }
-};
+}
+
+/**
+ * Sends one change to Tokens Studio. Every request counts as a write on its way (see studioWrites), queued or not,
+ * so a pull doesn't read the project before Studio has it.
+ */
+export const pushToTokensStudioOAuth = (push: PushToTokensStudioOAuth) => trackStudioRequest(() => sendToTokensStudioOAuth(push));
 
 export function alignObjectKeys<T extends Record<string, any>>(obj: T, template: T, isSelectedTokenSets: boolean = false): T {
   if (!obj || !template || typeof obj !== 'object' || typeof template !== 'object') return obj;
@@ -300,13 +329,22 @@ let reloadQueued: Promise<void> | null = null;
  * already has every change the plugin made, since OAuth sync writes each one immediately. Used after a
  * Simple view refusal and after Simple view writes that change sets on the server (a new mode, a renamed
  * collection). Keeps the active themes that still exist, and the collections the user left without one.
+ *
+ * While writes are on their way, the pull waits until they are through: the plugin already shows them, and a
+ * copy pulled before Studio has them would take them out again.
  */
 export function reloadStudioProject(): Promise<void> {
+  if (hasPendingStudioWrites()) return requestStudioPull();
+  // eslint-disable-next-line @typescript-eslint/no-use-before-define
+  return pullStudioProject();
+}
+
+function pullStudioProject(): Promise<void> {
   if (reloadInFlight) {
     if (!reloadQueued) {
       reloadQueued = reloadInFlight.then(() => {
         reloadQueued = null;
-        return reloadStudioProject();
+        return pullStudioProject();
       });
     }
     return reloadQueued;
@@ -315,10 +353,17 @@ export function reloadStudioProject(): Promise<void> {
     const api = store.getState().uiState.api as TokensStudioOAuthCredentials | null;
     if (!useAuthStore.getState().oauthTokens?.accessToken || api?.provider !== StorageProviderType.TOKENS_STUDIO_OAUTH || !api.id) return;
     const apiBaseUrl = OAuthService.getApiBaseUrl(TOKENS_STUDIO_APP_URL);
+    const writesBefore = studioWriteGeneration();
     const projectData = await withStudioAuth((accessToken) => fetchProjectDataRest(accessToken, apiBaseUrl, api.id, api.branch || 'main'));
     // The user can switch project or branch during the fetch; this data is for the old one then.
     const liveApi = store.getState().uiState.api as TokensStudioOAuthCredentials | null;
     if (liveApi?.id !== api.id || liveApi?.branch !== api.branch) return;
+    // A write made during the fetch may be missing from this copy: pull again once it is through.
+    if (studioWriteGeneration() !== writesBefore) {
+      requestStudioPull();
+      return;
+    }
+    forgetStudioSlices();
 
     const {
       themes: localThemes, activeTheme: oldActiveTheme, usedTokenSet, activeTokenSet, tokenSetMetadata,
@@ -375,6 +420,8 @@ export function reloadStudioProject(): Promise<void> {
     });
   return reloadInFlight;
 }
+
+setStudioPull(pullStudioProject);
 
 export function useTokensStudioOAuth() {
   const tokens = useSelector(tokensSelector);
@@ -496,6 +543,7 @@ export function useTokensStudioOAuth() {
               description: t('pullConfirmDescription', { provider: 'Tokens Studio OAuth' }),
             });
             if (confirmResult) {
+              forgetStudioSlices();
               const sortedValues = applyTokenSetOrder(data.tokens, data.metadata?.tokenSetOrder);
               dispatch.tokenState.setTokenData({
                 values: sortedValues,
@@ -578,6 +626,7 @@ export function useTokensStudioOAuth() {
           notifyToUI('Maximum limit of 10,000 tokens reached. Some tokens may be missing.', { error: true });
         }
         const { tokens: newTokens, themes: newThemes, tokenSetOrder } = projectData;
+        forgetStudioSlices();
         dispatch.tokenState.setStudioSimpleView(projectData.simpleView);
 
         const { themes } = store.getState().tokenState;

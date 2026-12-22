@@ -54,6 +54,9 @@ import {
 import { reloadStudioProject } from '../providers/tokens-studio/tokensStudioOAuth';
 import { renameSimpleMode } from '../providers/tokens-studio/simpleViewActions';
 import {
+  createStudioToken, createStudioTokenSet, deleteStudioToken, editStudioToken, reorderStudioTokenSets, updateStudioTokenSet,
+} from './effects/tokenState/utils/studioTokenWrites';
+import {
   StorageType, StorageTypeCredential, StorageTypeCredentials, TokensStudioOAuthStorageType,
 } from '@/types/StorageType';
 import { updateAliasesInState } from '../utils/updateAliasesInState';
@@ -114,8 +117,6 @@ export interface TokenState {
    * last pull read it. Read it through `studioSimpleViewSelector`, which also checks the provider and project.
    */
   studioSimpleView: StudioSimpleView | null;
-  /** True while a Simple view write and the pull after it run: its actions wait, so they act on fresh data. */
-  studioSimpleWritePending: boolean;
 }
 
 // Figma has no font weight variable type, so a numeric font weight comes back from the import as a number
@@ -243,7 +244,6 @@ export const tokenState = createModel<RootModel>()({
     serverResolverContext: null,
     serverResolvedTokens: null,
     studioSimpleView: null,
-    studioSimpleWritePending: false,
   } as unknown as TokenState,
   reducers: {
     setTokensSize: (state, size: number) => ({
@@ -936,10 +936,6 @@ export const tokenState = createModel<RootModel>()({
         ? state
         : { ...state, studioSimpleView: null }
     ),
-    setStudioSimpleWritePending: (state, payload: boolean): TokenState => ({
-      ...state,
-      studioSimpleWritePending: payload,
-    }),
     setServerResolvedTokens: (state, payload: Record<string, string> | null): TokenState => {
       if (isEqual(state.serverResolvedTokens, payload)) {
         return state;
@@ -967,42 +963,16 @@ export const tokenState = createModel<RootModel>()({
         dispatch.tokenState.updateDocument({ shouldUpdateNodes: rootState.settings.updateOnChange });
       }
 
-      if (payload.shouldUpdate && rootState.uiState.api?.provider === StorageProviderType.TOKENS_STUDIO_OAUTH) {
-        const tokenSet = rootState.tokenState.tokens[payload.parent];
-        const token = tokenSet?.find((t) => t.name === payload.name);
-        if (token) {
-          pushToTokensStudioOAuth({
-            context: rootState.uiState.api as StorageTypeCredential<TokensStudioOAuthStorageType, false>,
-            action: token.$extensions?.id ? 'EDIT_TOKEN' : 'CREATE_TOKEN',
-            data: {
-              id: token.$extensions?.id,
-              name: token.name,
-              value: token.value,
-              type: token.type,
-              description: token.description,
-              token_set_id: (rootState.tokenState.tokenSetMetadata[payload.parent] as any)?.id,
-              $deprecated: token.$deprecated || null,
-            },
-          });
-        }
+      if (payload.shouldUpdate) {
+        editStudioToken(dispatch, rootState, payload.parent, payload.name, payload.oldName);
       }
     },
     deleteToken(payload: DeleteTokenPayload, rootState) {
       dispatch.tokenState.updateDocument({ shouldUpdateNodes: false });
 
-      if (rootState.uiState.api?.provider === StorageProviderType.TOKENS_STUDIO_OAUTH) {
-        if (payload.id) {
-          pushToTokensStudioOAuth({
-            context: rootState.uiState.api as StorageTypeCredential<TokensStudioOAuthStorageType, false>,
-            action: 'DELETE_TOKEN',
-            data: {
-              id: payload.id,
-            },
-            // Simple view: deleting a token from the default mode deletes the other modes' values in Studio too.
-            ...(isDefaultModeSet(getStudioSimpleView(rootState), payload.parent) ? { successCallback: () => { reloadStudioProject(); } } : {}),
-          });
-        }
-      }
+      // Simple view: deleting a token from the default mode deletes the other modes' values in Studio too.
+      const reloadAfter = isDefaultModeSet(getStudioSimpleView(rootState), payload.parent) ? () => { reloadStudioProject(); } : undefined;
+      deleteStudioToken(rootState, payload.parent, payload.path, payload.id, reloadAfter);
     },
     deleteDuplicateTokens() {
       dispatch.tokenState.updateDocument({ shouldUpdateNodes: false });
@@ -1020,26 +990,7 @@ export const tokenState = createModel<RootModel>()({
         return;
       }
 
-      if (rootState.uiState.api?.provider === StorageProviderType.TOKENS_STUDIO_OAUTH) {
-        pushToTokensStudioOAuth({
-          context: rootState.uiState.api as StorageTypeCredential<TokensStudioOAuthStorageType, false>,
-          action: 'CREATE_TOKEN_SET',
-          data: {
-            name,
-          },
-          successCallback: (result) => {
-            if (result?.data?.id) {
-              dispatch.tokenState.setTokenSetMetadata({
-                ...rootState.tokenState.tokenSetMetadata,
-                [name]: {
-                  id: result.data.id,
-                  isDynamic: false,
-                },
-              });
-            }
-          },
-        });
-      }
+      createStudioTokenSet(dispatch, rootState, name);
     },
     duplicateTokenSet() {
       dispatch.tokenState.updateDocument({ shouldUpdateNodes: false });
@@ -1066,19 +1017,7 @@ export const tokenState = createModel<RootModel>()({
         return;
       }
 
-      if (rootState.uiState.api?.provider === StorageProviderType.TOKENS_STUDIO_OAUTH) {
-        const tokenSetId = (rootState.tokenState.tokenSetMetadata[data.oldName] as any)?.id;
-        if (tokenSetId) {
-          pushToTokensStudioOAuth({
-            context: rootState.uiState.api as StorageTypeCredential<TokensStudioOAuthStorageType, false>,
-            action: 'UPDATE_TOKEN_SET',
-            data: {
-              id: tokenSetId,
-              name: data.newName,
-            },
-          });
-        }
-      }
+      updateStudioTokenSet(rootState, data.oldName, 'UPDATE_TOKEN_SET', { name: data.newName });
     },
     deleteTokenSet(name: string, rootState) {
       dispatch.tokenState.updateDocument({ shouldUpdateNodes: false });
@@ -1090,18 +1029,7 @@ export const tokenState = createModel<RootModel>()({
         return;
       }
 
-      if (rootState.uiState.api?.provider === StorageProviderType.TOKENS_STUDIO_OAUTH) {
-        const tokenSetId = (rootState.tokenState.tokenSetMetadata[name] as any)?.id;
-        if (tokenSetId) {
-          pushToTokensStudioOAuth({
-            context: rootState.uiState.api as StorageTypeCredential<TokensStudioOAuthStorageType, false>,
-            action: 'DELETE_TOKEN_SET',
-            data: {
-              id: tokenSetId,
-            },
-          });
-        }
-      }
+      updateStudioTokenSet(rootState, name, 'DELETE_TOKEN_SET');
     },
     setTokenSetOrder(data: string[], rootState) {
       dispatch.tokenState.updateDocument({ shouldUpdateNodes: false });
@@ -1109,21 +1037,7 @@ export const tokenState = createModel<RootModel>()({
       // Simple view: sets follow the order of their collections, which Studio keeps. Nothing to send.
       if (getStudioSimpleView(rootState)) return;
 
-      if (rootState.uiState.api?.provider === StorageProviderType.TOKENS_STUDIO_OAUTH) {
-        data.forEach((name, index) => {
-          const tokenSetId = (rootState.tokenState.tokenSetMetadata[name] as any)?.id;
-          if (tokenSetId) {
-            pushToTokensStudioOAuth({
-              context: rootState.uiState.api as StorageTypeCredential<TokensStudioOAuthStorageType, false>,
-              action: 'UPDATE_TOKEN_SET',
-              data: {
-                id: tokenSetId,
-                order_index: index,
-              },
-            });
-          }
-        });
-      }
+      reorderStudioTokenSets(dispatch, rootState, data);
     },
     setTokenData(payload: SetTokenDataPayload, rootState) {
       // When tokens update we set the format to the format that we parsed
@@ -1156,44 +1070,12 @@ export const tokenState = createModel<RootModel>()({
     duplicateToken(payload: DuplicateTokenPayload, rootState) {
       dispatch.tokenState.updateDocument({ shouldUpdateNodes: false });
 
-      if (rootState.uiState.api?.provider === StorageProviderType.TOKENS_STUDIO_OAUTH) {
-        const tokenSet = rootState.tokenState.tokens[payload.parent];
-        const token = tokenSet?.find((t) => t.name === payload.newName);
-        if (token) {
-          pushToTokensStudioOAuth({
-            context: rootState.uiState.api as StorageTypeCredential<TokensStudioOAuthStorageType, false>,
-            action: 'CREATE_TOKEN',
-            data: {
-              name: token.name,
-              value: token.value,
-              type: token.type,
-              description: token.description,
-              token_set_id: (rootState.tokenState.tokenSetMetadata[payload.parent] as any)?.id,
-            },
-          });
-        }
-      }
+      createStudioToken(dispatch, rootState, payload.parent, payload.newName);
     },
     createToken(payload: UpdateTokenPayload, rootState) {
       dispatch.tokenState.updateDocument({ shouldUpdateNodes: false });
 
-      if (rootState.uiState.api?.provider === StorageProviderType.TOKENS_STUDIO_OAUTH) {
-        const tokenSet = rootState.tokenState.tokens[payload.parent];
-        const token = tokenSet?.find((t) => t.name === payload.name);
-        if (token) {
-          pushToTokensStudioOAuth({
-            context: rootState.uiState.api as StorageTypeCredential<TokensStudioOAuthStorageType, false>,
-            action: 'CREATE_TOKEN',
-            data: {
-              name: token.name,
-              value: token.value,
-              type: token.type,
-              description: token.description,
-              token_set_id: (rootState.tokenState.tokenSetMetadata[payload.parent] as any)?.id,
-            },
-          });
-        }
-      }
+      createStudioToken(dispatch, rootState, payload.parent, payload.name);
     },
     setTokenFormat(payload: TokenFormatOptions) {
       setFormat(payload);
