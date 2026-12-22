@@ -171,6 +171,57 @@ describe('GitlabTokenStorage', () => {
     expect(mockCreateBranch).toBeCalledWith(35102363, 'development', 'heads/main');
   });
 
+  describe('pushing to a new branch', () => {
+    const push = async (provider: GitlabTokenStorage) => {
+      mockGetProjects.mockResolvedValueOnce([
+        { id: 1, path_with_namespace: 'six7/figma-tokens', namespace: { id: 2 } },
+      ]);
+      await provider.assignProjectId();
+      provider.changePath('data/tokens.json');
+      return provider.writeChangeset({ 'data/tokens.json': '{}' }, 'Update tokens', 'new-branch', true);
+    };
+
+    beforeEach(() => {
+      mockCreateBranch.mockReset();
+      mockCreateCommits.mockReset();
+      mockGetBranches.mockResolvedValueOnce([{ name: 'dev' }]);
+      mockGetRepositories.mockResolvedValueOnce([{ path: 'data/tokens.json' }]);
+    });
+
+    afterEach(() => {
+      mockGetBranches.mockReset();
+      mockGetRepositories.mockReset();
+      mockCreateBranch.mockReset();
+      mockCreateCommits.mockReset();
+    });
+
+    it('creates the branch from the configured branch', async () => {
+      mockCreateBranch.mockResolvedValueOnce({ name: 'new-branch' });
+
+      expect(await push(new GitlabTokenStorage('', 'figma-tokens', 'six7/figma-tokens', '', 'dev'))).toBe(true);
+      expect(mockCreateBranch).toBeCalledWith(1, 'new-branch', 'heads/dev');
+      expect(mockCreateCommits).toBeCalledTimes(1);
+    });
+
+    it('creates the branch from the previous branch when the configured branch was changed', async () => {
+      mockCreateBranch.mockResolvedValueOnce({ name: 'new-branch' });
+
+      await push(new GitlabTokenStorage('', 'figma-tokens', 'six7/figma-tokens', '', 'new-branch', 'dev'));
+      expect(mockCreateBranch).toBeCalledWith(1, 'new-branch', 'heads/dev');
+    });
+
+    it('stops and reports the GitLab error when the branch cannot be created', async () => {
+      const description = "Failed to create branch 'new-branch': invalid reference name 'heads/dev'";
+      mockCreateBranch.mockRejectedValueOnce(new Error('Bad Request', { cause: { description } } as any));
+
+      await expect(push(new GitlabTokenStorage('', 'figma-tokens', 'six7/figma-tokens', '', 'dev')))
+        .rejects
+        .toThrow(description);
+      expect(mockGetRepositories).not.toBeCalled();
+      expect(mockCreateCommits).not.toBeCalled();
+    });
+  });
+
   it('canWrite should return true if user is a collaborator by projectMember', async () => {
     mockGetCurrentUser.mockImplementationOnce(() => (
       Promise.resolve({
