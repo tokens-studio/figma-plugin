@@ -67,5 +67,8 @@ export function setTokenData(state: TokenState, payload: SetTokenDataPayload): T
   };
 
   const hadActiveTheme = Object.keys(storedActiveTheme).length > 0;
+  const hasSetsChosenByHand = payload.restoresSelection && !hadActiveTheme
+    && Object.values(nextState.usedTokenSet).some((status) => status !== TokenSetStatus.DISABLED);
+  if (hasSetsChosenByHand) return nextState;
   return selectFirstThemes(nextState, hadActiveTheme ? { themes: nextState.themes, activeTheme: storedActiveTheme } : null);
 }

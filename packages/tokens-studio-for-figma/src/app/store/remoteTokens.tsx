@@ -16,7 +16,7 @@ import { BackgroundJobs } from '@/constants/BackgroundJobs';
 import {
   activeTabSelector, apiSelector, themesListSelector, tokensSelector, activeThemeSelector, usedTokenSetSelector,
 } from '@/selectors';
-import { ThemeObject, UsedTokenSetsMap } from '@/types';
+import { UsedTokenSetsMap } from '@/types';
 import { AsyncMessageTypes } from '@/types/AsyncMessages';
 import { AsyncMessageChannel } from '@/AsyncMessageChannel';
 import { StorageProviderType } from '@/constants/StorageProviderType';
@@ -45,6 +45,8 @@ type PullTokensOptions = {
   collapsedTokenSets?: string[] | null;
   updateLocalTokens?: boolean;
   skipConfirmation?: boolean;
+  /** `usedTokenSet` and `activeTheme` are the selection saved for the tokens being pulled. */
+  restoresSelection?: boolean;
 };
 
 // @TODO typings and hooks
@@ -117,6 +119,7 @@ export default function useRemoteTokens() {
       collapsedTokenSets,
       updateLocalTokens = false,
       skipConfirmation = false,
+      restoresSelection = false,
     }: PullTokensOptions) => {
       let remoteData: RemoteResponseData<unknown> | null = null;
 
@@ -273,24 +276,16 @@ export default function useRemoteTokens() {
               default:
                 break;
             }
-            const remoteThemes: ThemeObject[] = remoteData.themes || [];
-            // remove those active themes that are no longer present in remoteThemes
-            const filteredThemes = activeTheme
-              ? Object.keys(activeTheme).reduce((acc, key) => {
-                if (remoteThemes.find((theme) => theme.id === activeTheme[key])) {
-                  acc[key] = activeTheme[key];
-                }
-                return acc;
-              }, {} as Record<string, string>)
-              : {};
-
             if (updateLocalTokens || shouldOverride) {
+              // setTokenData drops the active themes that are no longer in the pulled themes. It needs the
+              // stored ones to tell a deleted theme from one never chosen.
               dispatch.tokenState.setTokenData({
                 values: remoteData.tokens,
                 themes: remoteData.themes,
-                activeTheme: filteredThemes,
+                activeTheme: { ...(activeTheme ?? {}) },
                 usedTokenSet: usedTokenSet ?? {},
                 hasChangedRemote: true,
+                restoresSelection,
               });
 
               dispatch.tokenState.setCollapsedTokenSets(collapsedTokenSets || []);

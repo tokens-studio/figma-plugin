@@ -353,6 +353,7 @@ export function reloadStudioProject(): Promise<void> {
         setsAfter,
       }),
       hasChangedRemote: true,
+      restoresSelection: true,
     });
     // Keep the open set open when Studio renamed it with its mode or collection.
     const openSet = followRenamedSet(activeTokenSet, setsBefore, setsAfter);

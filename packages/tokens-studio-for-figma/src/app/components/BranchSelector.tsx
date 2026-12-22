@@ -130,7 +130,7 @@ export default function BranchSelector() {
           dispatch.tokenState.setEmptyTokens();
           // Pull tokens from new branch BEFORE switching UI state
           const remoteData = await pullTokens({
-            context: { ...apiData, branch }, usedTokenSet, activeTheme, updateLocalTokens: true, skipConfirmation: true,
+            context: { ...apiData, branch }, usedTokenSet, activeTheme, updateLocalTokens: true, skipConfirmation: true, restoresSelection: true,
           });
           // For Tokens Studio, the branch is identified by its changeSetId, which
           // pullTokens resolves for the newly selected branch. Carry it forward so

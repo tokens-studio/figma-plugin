@@ -59,9 +59,11 @@ export default function Footer() {
   }, [checkRemoteChange]);
 
   const onPushButtonClicked = React.useCallback(() => pushTokens(), [pushTokens]);
-  const onPullButtonClicked = React.useCallback(() => pullTokens({ usedTokenSet, activeTheme }), [pullTokens, usedTokenSet, activeTheme]);
+  const onPullButtonClicked = React.useCallback(() => pullTokens({ usedTokenSet, activeTheme, restoresSelection: true }), [pullTokens, usedTokenSet, activeTheme]);
   const handlePullTokens = useCallback(() => {
-    pullTokens({ usedTokenSet, activeTheme, updateLocalTokens: true });
+    pullTokens({
+      usedTokenSet, activeTheme, updateLocalTokens: true, restoresSelection: true,
+    });
   }, [pullTokens, usedTokenSet, activeTheme]);
 
   const handleBadgeClick = useStorageSizeWarning();
