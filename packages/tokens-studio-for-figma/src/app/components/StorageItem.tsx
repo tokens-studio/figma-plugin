@@ -94,15 +94,18 @@ const StorageItem = ({
     if (isSyncBlocked) return;
     if (oauthItem) {
       let idToLoad = oauthItem.id;
+      let projectName = oauthItem.name;
       if (!idToLoad && oauthItem.orgId) {
         // Projects are only fetched up front for the active org. Load this org's now so Apply has one to open.
         await fetchProjects(oauthItem.orgId);
-        idToLoad = useAuthStore.getState().organizations
-          .find((o) => o.id === oauthItem.orgId)?.projects?.data?.[0]?.id || '';
-        if (!idToLoad) {
+        const firstProject = useAuthStore.getState().organizations
+          .find((o) => o.id === oauthItem.orgId)?.projects?.data?.[0];
+        if (!firstProject?.id) {
           notifyToUI(t('orgHasNoProjects'), { error: true });
           return;
         }
+        idToLoad = firstProject.id;
+        projectName = firstProject.name;
       }
       if (idToLoad) {
         try {
@@ -113,7 +116,7 @@ const StorageItem = ({
           setActiveProject(idToLoad);
           await loadProjectTokens(idToLoad, undefined, oauthItem.orgId);
           setHasErrored(false);
-          const newItem = { ...oauthItem, id: idToLoad };
+          const newItem = { ...oauthItem, id: idToLoad, name: projectName };
           dispatch.uiState.setLocalApiState(newItem);
           dispatch.uiState.setApiData(newItem);
           setStorageType({ provider: newItem, shouldSetInDocument: true });

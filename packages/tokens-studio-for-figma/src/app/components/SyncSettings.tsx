@@ -106,11 +106,13 @@ const SyncSettings = () => {
       // The file's project stays visible even when the org's project list doesn't include it.
       if (connectedStudio && connectedStudio.orgId === org.id && connectedStudio.id
         && !projects.some((project) => project.id === connectedStudio.id)) {
-        cards.push(projectCard(connectedStudio.id, connectedStudio.name || org.name));
+        // Older connections are stored under the org's name, which says nothing about the project.
+        const storedName = connectedStudio.name && connectedStudio.name !== org.name ? connectedStudio.name : '';
+        cards.push(projectCard(connectedStudio.id, storedName || t('connectedProject')));
       }
       // Projects not loaded yet: one row for the org, whose Apply loads them.
       return cards.length ? cards : [projectCard('', org.name)];
-    }), [studioOrganizations, isPlanNotice, connectedStudio]);
+    }), [studioOrganizations, isPlanNotice, connectedStudio, t]);
 
   const variablesPlanOrganizations = React.useMemo(
     () => studioOrganizations.filter(isPlanNotice),

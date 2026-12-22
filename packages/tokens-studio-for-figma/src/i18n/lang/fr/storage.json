@@ -99,5 +99,6 @@
   "readMoreBitBucket": "Lisez le guide de synchronisation Bitbucket.",
   "readMoreGitHub": "Lisez le guide de synchronisation GitHub.",
   "readMoreGitLab": "Lisez le guide de synchronisation GitLab.",
-  "baseUrlHelpText": "Ajoutez si votre organisation exécute un serveur d'entreprise"
+  "baseUrlHelpText": "Ajoutez si votre organisation exécute un serveur d'entreprise",
+  "connectedProject": "Projet connecté"
 }

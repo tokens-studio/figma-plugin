@@ -99,5 +99,6 @@
   "readMoreBitBucket": "阅读 Bitbucket 同步指南。",
   "readMoreGitHub": "阅读 GitHub 同步指南。",
   "readMoreGitLab": "阅读 GitLab 同步指南。",
-  "baseUrlHelpText": "如果您的组织正在运行企业服务器，请添加"
+  "baseUrlHelpText": "如果您的组织正在运行企业服务器，请添加",
+  "connectedProject": "已连接的项目"
 }
