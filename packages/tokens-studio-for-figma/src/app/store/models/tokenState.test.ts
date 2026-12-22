@@ -198,6 +198,8 @@ describe('editToken', () => {
   });
 
   it.each([
+    [UpdateMode.SELECTION, true, true],
+    [UpdateMode.SELECTION, false, false],
     [UpdateMode.PAGE, true, true],
     [UpdateMode.PAGE, false, false],
     [UpdateMode.DOCUMENT, true, false],
