@@ -5,7 +5,7 @@ import { TokenTypes } from '@/constants/TokenTypes';
 import { notifyToUI } from '@/plugin/notifiers';
 import { fetchProjectDataRest } from '@/utils/tokensStudio/fetchProjectDataRest';
 import { RestTimeoutError } from '@/utils/tokensStudio/RestTimeoutError';
-import { whenStudioWritesIdle } from '../providers/tokens-studio/studioWrites';
+import { hasPendingStudioWrites, whenStudioWritesIdle } from '../providers/tokens-studio/studioWrites';
 import { reloadStudioProject } from '../providers/tokens-studio/tokensStudioOAuth';
 
 // Writes to Tokens Studio show in the plugin at once. Studio answers later; a refusal takes the change back out.
@@ -671,6 +671,115 @@ describe('Tokens Studio writes are optimistic', () => {
 
       expect(store.getState().tokenState.themes).toEqual([]);
       expect(notifyToUI).toHaveBeenCalledWith('Couldn\'t create theme "Light": Your plan includes 2 themes.', { error: true });
+    });
+
+    it.each([
+      ['refused', async () => { await waiting(1); refuse(); }, 'it needed an earlier change that wasn\'t saved.'],
+      ['didn\'t confirm in time', async () => {}, 'it needed an earlier change that Tokens Studio didn\'t confirm in time. The project was reloaded: try again.'],
+    ])('sends nothing for an edit from a form opened before the create Studio %s', async (outcome, answerCreate, reason) => {
+      if (outcome !== 'refused') jest.mocked(global.fetch).mockImplementationOnce(async () => { throw new RestTimeoutError(); });
+      store.dispatch.tokenState.saveTheme({ name: 'Light', group: 'Mode', selectedTokenSets: { global: 'enabled' } } as any);
+      const localId = store.getState().tokenState.themes[0].id;
+      await answerCreate();
+      await whenStudioWritesIdle();
+      sent = [];
+
+      store.dispatch.tokenState.saveTheme({
+        id: localId, name: 'Day', group: 'Mode', selectedTokenSets: { global: 'enabled' },
+      } as any);
+      await until(() => replies.length > 0 || !hasPendingStudioWrites());
+
+      expect(requests()).toEqual([]);
+      expect(notifyToUI).toHaveBeenLastCalledWith(`Couldn't update theme "Day": ${reason}`, { error: true });
+    });
+  });
+
+  describe('a name Studio refused before', () => {
+    const refuseCreate = async (create: () => void) => {
+      create();
+      await waiting(1);
+      refuse('Name is taken');
+      await whenStudioWritesIdle();
+      sent = [];
+    };
+    const pulled = (global: any[], phantom?: any[]) => {
+      store.dispatch.tokenState.setTokens({ global, brand: [], ...(phantom ? { phantom } : {}) } as any);
+    };
+
+    it('sends an edit of a token with that name that a pull brought in', async () => {
+      await refuseCreate(() => store.dispatch.tokenState.createToken(color('ghost')));
+      pulled([{
+        name: 'ghost', value: '#000', type: TokenTypes.COLOR, $extensions: { id: 't-ghost' },
+      }]);
+
+      store.dispatch.tokenState.editToken({ ...color('ghost', '#f00'), $extensions: { id: 't-ghost' } });
+      await waiting(1);
+
+      expect(requests()).toEqual(['PATCH /api/v1/projects/p1/tokens/t-ghost']);
+    });
+
+    it('sends an edit of a token with that name that the plugin has no id for', async () => {
+      await refuseCreate(() => store.dispatch.tokenState.createToken(color('ghost')));
+      pulled([{ name: 'ghost', value: '#000', type: TokenTypes.COLOR }]);
+
+      store.dispatch.tokenState.editToken(color('ghost', '#f00'));
+      await waiting(1);
+
+      expect(requests()).toEqual(['POST /api/v1/projects/p1/tokens']);
+      expect(sent[0].body.token).toMatchObject({ name: 'ghost', value: '#f00', token_set_id: 's-global' });
+    });
+
+    it('sends an edit of a token created again under that name', async () => {
+      await refuseCreate(() => store.dispatch.tokenState.createToken(color('ghost')));
+
+      store.dispatch.tokenState.createToken(color('ghost'));
+      store.dispatch.tokenState.editToken(color('ghost', '#f00'));
+      await waiting(1);
+      ok({ data: { id: 't-ghost' } });
+      await waiting(1);
+
+      expect(requests()).toEqual(['POST /api/v1/projects/p1/tokens', 'PATCH /api/v1/projects/p1/tokens/t-ghost']);
+    });
+
+    it('sends a token added to a set with that name that a pull brought in', async () => {
+      await refuseCreate(() => store.dispatch.tokenState.addTokenSet('phantom'));
+      pulled([], []);
+      store.dispatch.tokenState.setTokenSetMetadata({ global: { id: 's-global' }, brand: { id: 's-brand' }, phantom: { id: 's-phantom' } });
+
+      store.dispatch.tokenState.createToken({ ...color('fast'), parent: 'phantom' });
+      await waiting(1);
+
+      expect(sent[0].body.token).toMatchObject({ name: 'fast', token_set_id: 's-phantom' });
+    });
+
+    it('sends a token added to a set with that name that the plugin has no id for', async () => {
+      await refuseCreate(() => store.dispatch.tokenState.addTokenSet('phantom'));
+      pulled([], []);
+
+      store.dispatch.tokenState.createToken({ ...color('fast'), parent: 'phantom' });
+      await waiting(1);
+
+      expect(requests()).toEqual(['POST /api/v1/projects/p1/tokens']);
+    });
+
+    it('sends a token added to a set created again under that name, and renames that set', async () => {
+      await refuseCreate(() => store.dispatch.tokenState.addTokenSet('phantom'));
+
+      store.dispatch.tokenState.addTokenSet('phantom');
+      store.dispatch.tokenState.createToken({ ...color('fast'), parent: 'phantom' });
+      store.dispatch.tokenState.renameTokenSet({ oldName: 'phantom', newName: 'spectre' });
+      await waiting(1);
+      ok({ data: { id: 's-phantom' } });
+      await waiting(1);
+      ok({ data: { id: 't-fast' } });
+      await waiting(1);
+
+      expect(requests()).toEqual([
+        'POST /api/v1/projects/p1/token_sets',
+        'POST /api/v1/projects/p1/tokens',
+        'PATCH /api/v1/projects/p1/token_sets/s-phantom',
+      ]);
+      expect(sent[1].body.token).toMatchObject({ name: 'fast', token_set_id: 's-phantom' });
     });
   });
 });

@@ -2,8 +2,9 @@ import { store } from '@/app/store';
 import { useAuthStore } from '@/app/store/useAuthStore';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 import { fetchProjectDataRest } from '@/utils/tokensStudio/fetchProjectDataRest';
+import { RestTimeoutError } from '@/utils/tokensStudio/RestTimeoutError';
 import { notifyToUI } from '@/plugin/notifiers';
-import type { StudioSimpleCollection } from '@/types/StudioSimpleView';
+import type { StudioSimpleCollection, StudioSimpleMode } from '@/types/StudioSimpleView';
 import {
   addSimpleCollection,
   addSimpleMode,
@@ -377,6 +378,23 @@ describe('Simple view theme management is optimistic', () => {
     expect(view()).toEqual(viewBefore);
   });
 
+  it('pulls the project when only the first step of a reorder could be sent', async () => {
+    // Without a change set in the credentials, each step looks it up. The branch is gone by the second step.
+    store.dispatch.uiState.setApiData({ ...(store.getState().uiState.api as any), changeSetId: undefined });
+    let lookups = 0;
+    respond = ({ path }) => {
+      if (!path.endsWith('/branches')) return { status: 200, body: { data: {} } };
+      lookups += 1;
+      return { status: 200, body: { data: lookups === 1 ? [{ id: 'b1', attributes: { name: 'main', is_main: true, active_change_set_id: 'cs1' } }] : [] } };
+    };
+
+    expect(await reorderSimpleModes(collection, ['o-dark', 'o-light'])).toBe(false);
+
+    expect(writes().filter(([method]) => method !== 'GET').map(([method, path]) => `${method} ${path}`))
+      .toEqual(['PATCH /api/v1/projects/p1/theme_options/reorder']);
+    expect(fetchProjectDataRest).toHaveBeenCalledTimes(1);
+  });
+
   it('switches the default mode before Studio answers, and back when it refuses', async () => {
     const viewBefore = view();
 
@@ -631,5 +649,132 @@ describe('Simple view theme management is optimistic', () => {
     await Promise.all([first, second]);
 
     expect(fetchProjectDataRest).toHaveBeenCalledTimes(1);
+  });
+
+  // A dialog or menu holds on to the mode or collection as it was shown when it opened, with its placeholder ids.
+  describe('from a dialog opened before Studio answered the create', () => {
+    const notices = () => jest.mocked(notifyToUI).mock.calls;
+    const refused = 'it needed an earlier change that wasn\'t saved.';
+    const unconfirmed = 'it needed an earlier change that Tokens Studio didn\'t confirm in time. The project was reloaded: try again.';
+    const missing = 'Tokens Studio saved an earlier change without returning its id. The project was reloaded: try again.';
+
+    beforeEach(() => {
+      // The pull after the writes finds the project without what was created.
+      jest.mocked(fetchProjectDataRest).mockImplementation(async () => ({
+        tokens: { 'Color-mode/Light': [], 'Color-mode/Dark': [] },
+        themes: [],
+        tokenSetOrder: ['Color-mode/Light', 'Color-mode/Dark'],
+        tokenSets: { 'Color-mode/Light': { id: 's-light' }, 'Color-mode/Dark': { id: 's-dark' } },
+        themeGroups: {},
+        changeSetId: 'cs1',
+        simpleView: { projectId: 'p1', active: true, collections: [collection] },
+      }) as any);
+    });
+
+    type Shown = { mode: StudioSimpleMode; collection: StudioSimpleCollection };
+    type Outcome = () => void | Promise<void>;
+    type Act = (shown: Shown) => Promise<boolean>;
+    const newMode = (): Shown => {
+      addSimpleMode(collection, 'Ghost');
+      const shown = view()!.collections[0];
+      return { mode: shown.modes[2], collection: shown };
+    };
+    const newCollection = (): Shown => {
+      addSimpleCollection('Ghost');
+      const shown = view()!.collections[1];
+      return { mode: shown.modes[0], collection: shown };
+    };
+    /** From here on: nothing sent or said yet, and Studio knows no id it is sent. */
+    const startOver = () => {
+      respond = () => ({ status: 404, body: { errors: [{ detail: 'Theme option not found' }] } });
+      sent = [];
+      jest.mocked(notifyToUI).mockClear();
+      jest.mocked(fetchProjectDataRest).mockClear();
+    };
+    /** Creates something, answers the create, and waits until the queue is idle. */
+    const settle = async (create: () => Shown, outcome: Outcome) => {
+      const shown = create();
+      await until(() => replies.length === 1);
+      await outcome();
+      await whenStudioWritesIdle();
+      startOver();
+      return shown;
+    };
+    const timedOut = (create: () => Shown) => async () => {
+      respond = async () => { throw new RestTimeoutError(); };
+      const shown = create();
+      await whenStudioWritesIdle();
+      startOver();
+      return shown;
+    };
+
+    const refusedActions: Array<[string, () => Shown, Act]> = [
+      ['renaming the mode', newMode, ({ mode }) => renameSimpleMode(mode, 'Spirit')],
+      ['making the mode the default', newMode, (shown) => setSimpleDefaultMode(shown.collection, shown.mode)],
+      ['reordering the mode', newMode, (shown) => reorderSimpleModes(shown.collection, [shown.mode.id, 'o-light', 'o-dark'])],
+      ['copying values into the mode', newMode, ({ mode }) => copySimpleModeValues(mode, light)],
+      ['copying values from the mode', newMode, ({ mode }) => copySimpleModeValues(light, mode)],
+      ['renaming the collection', newCollection, (shown) => renameSimpleCollection(shown.collection, 'Spirit')],
+      ['adding a mode to the collection', newCollection, (shown) => addSimpleMode(shown.collection, 'Compact')],
+      ['making a mode of the collection the default', newCollection, (shown) => setSimpleDefaultMode(shown.collection, shown.mode)],
+    ];
+    it.each(refusedActions)('sends nothing and says why when %s that Studio refused', async (_, create, act) => {
+      const viewBefore = view();
+      const tokensBefore = store.getState().tokenState.tokens;
+      const shown = await settle(create, () => refuse('Name is taken'));
+
+      expect(await act(shown)).toBe(false);
+
+      expect(writes()).toEqual([]);
+      expect(notices()).toEqual([[expect.stringMatching(new RegExp(`^Couldn't .*: ${refused}$`)), { error: true }]]);
+      expect(view()).toEqual(viewBefore);
+      expect(store.getState().tokenState.tokens).toEqual(tokensBefore);
+    });
+
+    const refusedDeletes: Array<[string, () => Shown, Act]> = [
+      ['mode', newMode, ({ mode }) => deleteSimpleMode(mode)],
+      ['collection', newCollection, (shown) => deleteSimpleCollection(shown.collection)],
+      ['collection\'s Default mode', newCollection, ({ mode }) => deleteSimpleMode(mode)],
+    ];
+    it.each(refusedDeletes)('sends and says nothing when deleting a %s that Studio refused: it is already gone', async (_, create, act) => {
+      const viewBefore = view();
+      const shown = await settle(create, () => refuse('Name is taken'));
+
+      await act(shown);
+
+      expect(writes()).toEqual([]);
+      expect(fetchProjectDataRest).not.toHaveBeenCalled();
+      expect(notices()).toEqual([]);
+      expect(view()).toEqual(viewBefore);
+    });
+
+    it('says only that the mode wasn\'t added when it is deleted before Studio refuses it', async () => {
+      const viewBefore = view();
+      const { mode } = newMode();
+      const deleteMode = deleteSimpleMode(mode);
+      await until(() => replies.length === 1);
+      refuse('Name is taken');
+      await deleteMode;
+
+      expect(writes()).toHaveLength(1);
+      expect(notices()).toEqual([['Couldn\'t add mode "Ghost": Name is taken', { error: true }]]);
+      expect(view()).toEqual(viewBefore);
+    });
+
+    const unknownOutcomes: Array<[string, () => Promise<Shown>, Act, string]> = [
+      ['deleting a mode Studio didn\'t confirm in time', timedOut(newMode), ({ mode }) => deleteSimpleMode(mode), unconfirmed],
+      ['renaming a mode Studio didn\'t confirm in time', timedOut(newMode), ({ mode }) => renameSimpleMode(mode, 'Spirit'), unconfirmed],
+      ['deleting a collection Studio didn\'t confirm in time', timedOut(newCollection), (shown) => deleteSimpleCollection(shown.collection), unconfirmed],
+      ['deleting a mode Studio returned no id for', () => settle(newMode, () => ok({ data: {} })), ({ mode }) => deleteSimpleMode(mode), missing],
+      ['deleting a collection Studio returned no id for', () => settle(newCollection, () => ok({ data: {} })), (shown) => deleteSimpleCollection(shown.collection), missing],
+    ];
+    it.each(unknownOutcomes)('sends nothing and asks to try again when %s', async (_, create, act, reason) => {
+      const shown = await create();
+
+      expect(await act(shown)).toBe(false);
+
+      expect(writes()).toEqual([]);
+      expect(notices()).toEqual([[expect.stringContaining(reason), { error: true }]]);
+    });
   });
 });

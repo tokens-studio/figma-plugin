@@ -224,4 +224,38 @@ describe('studioWrites', () => {
     await requestStudioPull();
     expect(pull).toHaveBeenCalledTimes(1);
   });
+
+  describe('a placeholder without a Studio id, once every write is through', () => {
+    const refusedReason = 'it needed an earlier change that wasn\'t saved.';
+    const unconfirmedReason = 'it needed an earlier change that Tokens Studio didn\'t confirm in time. The project was reloaded: try again.';
+    const missingReason = 'Tokens Studio saved an earlier change without returning its id. The project was reloaded: try again.';
+
+    it.each([
+      ['was refused', async () => { throw new Error('No'); }, refusedReason],
+      ['wasn\'t answered in time', async () => { throw new RestTimeoutError(); }, unconfirmedReason],
+      ['came back without an id', async () => ({}), missingReason],
+    ])('is never sent when the write creating it %s', async (_, send, reason) => {
+      const created = newPlaceholder('mode');
+      await enqueueStudioWrite({ failure: 'x', creates: [created], send });
+      await whenStudioWritesIdle();
+
+      expect(() => studioId(created)).toThrow(reason);
+
+      // Other writes that come and go don't change that.
+      await enqueueStudioWrite({ failure: 'y', send: async () => ({}) });
+      await whenStudioWritesIdle();
+      expect(() => studioId(created)).toThrow(reason);
+    });
+
+    it('gets an id when a later write creates it after all', async () => {
+      const created = newPlaceholder('theme');
+      await enqueueStudioWrite({ failure: 'x', creates: [created], send: async () => { throw new RestTimeoutError(); } });
+      await whenStudioWritesIdle();
+      await enqueueStudioWrite({
+        failure: 'x', creates: [created], send: async () => ({ id: 'o-1' }), confirm: ({ id }) => ({ [created]: id }),
+      });
+
+      expect(studioId(created)).toBe('o-1');
+    });
+  });
 });
