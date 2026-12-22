@@ -62,7 +62,7 @@ export function savePluginDataFactory(dispatch: Dispatch, params: StartupMessage
         if (oauthTokens) {
           // A file synced with Studio uses the org it syncs with; fetchUserData falls back to the org picked in Settings.
           const fileSync = isTokensStudioOAuthType(params.storageType) ? params.storageType : undefined;
-          useAuthStore.getState().fetchUserData(oauthTokens, fileSync?.id, fileSync?.orgId);
+          useAuthStore.getState().fetchUserData(oauthTokens, fileSync?.orgId);
         }
       }
     } else {

@@ -55,7 +55,6 @@ function useFakeAccount() {
       organizations: [designTeam, marketing, sandbox],
       activeOrganization: designTeam,
       activeOrganizationId: designTeam.id,
-      activeProject: designTeam.projects.data[0],
     });
     const connected = {
       provider: StorageProviderType.TOKENS_STUDIO_OAUTH,

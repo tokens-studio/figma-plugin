@@ -44,7 +44,7 @@ const StorageItem = ({
 
   const { t } = useTranslation(['storage']);
   const {
-    setActiveOrganization, setActiveProject, organizations, fetchProjects,
+    setActiveOrganization, organizations, fetchProjects,
   } = useAuthStore();
   const { loadProjectTokens } = useTokensStudioOAuth();
   const isOAuth = React.useMemo(() => isTokensStudioOAuthType(item), [item]);
@@ -113,7 +113,6 @@ const StorageItem = ({
             // Only for this file: other files keep the org saved for them.
             setActiveOrganization(oauthItem.orgId, { persist: false });
           }
-          setActiveProject(idToLoad);
           await loadProjectTokens(idToLoad, 'main', oauthItem.orgId);
           setHasErrored(false);
           // A change set belongs to the branch of the project it was read from.
@@ -147,7 +146,7 @@ const StorageItem = ({
       setHasErrored(true);
       setErrorMessage(response?.errorMessage);
     }
-  }, [item, oauthItem, restoreStoredProvider, fetchBranches, loadProjectTokens, dispatch.uiState, dispatch.branchState, setStorageType, setActiveOrganization, setActiveProject, isSyncBlocked, fetchProjects, t]);
+  }, [item, oauthItem, restoreStoredProvider, fetchBranches, loadProjectTokens, dispatch.uiState, dispatch.branchState, setStorageType, setActiveOrganization, isSyncBlocked, fetchProjects, t]);
 
   return (
     <StyledStorageItem data-testid={`storageitem-${provider}-${id}`} key={`${provider}-${item.internalId || id}`} active={isActive()} hasError={isBitbucketWithAppPassword} css={isSyncBlocked && !isActive() ? { opacity: 0.6 } : {}}>

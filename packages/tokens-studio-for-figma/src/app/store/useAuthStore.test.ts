@@ -125,7 +125,7 @@ describe('useAuthStore Pro and plan labels', () => {
   it('uses the org a Studio-synced file syncs with, without saving it for other files', async () => {
     useAuthStore.setState({ activeOrganizationId: 'paid' });
 
-    await useAuthStore.getState().fetchUserData(tokens, undefined, 'free');
+    await useAuthStore.getState().fetchUserData(tokens, 'free');
 
     expect(useAuthStore.getState().activeOrganizationId).toBe('free');
     expect(useAuthStore.getState().isPro).toBe(false);
@@ -135,7 +135,7 @@ describe('useAuthStore Pro and plan labels', () => {
   it("keeps the saved org when the file's org isn't one of the user's", async () => {
     useAuthStore.setState({ activeOrganizationId: 'free' });
 
-    await useAuthStore.getState().fetchUserData(tokens, undefined, 'someone-elses-org');
+    await useAuthStore.getState().fetchUserData(tokens, 'someone-elses-org');
 
     expect(useAuthStore.getState().activeOrganizationId).toBe('free');
     expect(savedOrgMessages()).toHaveLength(0);

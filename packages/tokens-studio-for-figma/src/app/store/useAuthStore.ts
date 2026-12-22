@@ -29,7 +29,6 @@ interface AuthState {
   activeOrganization: Organization | null;
   // The org picked in Subscription during this session. Applying a project changes the active org, not this one.
   pickedOrganizationId: string | null;
-  activeProject: Project | null;
   error: string | null;
   isLoading: boolean;
   isPro: boolean;
@@ -40,12 +39,11 @@ interface AuthState {
   setError: (error: string | null) => void;
   // `persist: false` keeps the change to this session, without replacing the org saved for other files.
   setActiveOrganization: (orgId: string, options?: { persist?: boolean }) => void;
-  setActiveProject: (projectId: string) => void;
   setOAuthTokens: (tokens: OAuthTokens | null) => Promise<void>;
   // `fileOrganizationId`: the org the open file syncs with. Startup passes it, since the file's storage isn't in the
   // store yet; otherwise it's read from the store.
-  fetchUserData: (tokens: OAuthTokens, persistedProjectId?: string, fileOrganizationId?: string) => Promise<void>;
-  fetchProjects: (orgId: string, persistedProjectId?: string) => Promise<void>;
+  fetchUserData: (tokens: OAuthTokens, fileOrganizationId?: string) => Promise<void>;
+  fetchProjects: (orgId: string) => Promise<void>;
   refreshTokens: () => Promise<void>;
 }
 
@@ -71,7 +69,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   activeOrganizationId: null,
   activeOrganization: null,
   pickedOrganizationId: null,
-  activeProject: null,
   error: null,
   isLoading: false,
   isPro: false,
@@ -164,7 +161,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       activeOrganizationId: null,
       activeOrganization: null,
       pickedOrganizationId: null,
-      activeProject: null,
       isPro: false,
       deviceCode: null,
       error: null,
@@ -202,19 +198,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         activeOrganization: org,
         activeOrganizationId: org?.id || null,
         ...(org && persist ? { pickedOrganizationId: org.id } : {}),
-        activeProject: org?.projects?.data?.[0] || null,
         isPro: isProOrganization(org),
       };
     });
     // Fetch projects if needed
     get().fetchProjects(orgId);
-  },
-
-  setActiveProject: (projectId: string) => {
-    set((state) => {
-      const project = state.activeOrganization?.projects?.data?.find((p) => p.id === projectId) || null;
-      return { activeProject: project };
-    });
   },
 
   setOAuthTokens: async (tokens: OAuthTokens | null) => {
@@ -226,7 +214,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     });
   },
 
-  fetchUserData: async (tokens: OAuthTokens, persistedProjectId?: string, fileOrganizationId?: string) => {
+  fetchUserData: async (tokens: OAuthTokens, fileOrganizationId?: string) => {
     let currentTokens = tokens;
     if (OAuthService.needsRefresh(currentTokens)) {
       try {
@@ -379,21 +367,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         || organizations[0]
         || null;
 
-      const defaultProject = activeOrganization?.projects?.data?.find((p) => p.id === persistedProjectId) || activeOrganization?.projects?.data?.[0] || null;
-
       set({
         user,
         organizations,
         activeOrganization,
         activeOrganizationId: activeOrganization?.id || null,
-        activeProject: defaultProject,
         isPro: isProOrganization(activeOrganization),
         isLoading: false,
         isAuthenticated: true,
       });
 
       if (activeOrganization) {
-        await get().fetchProjects(activeOrganization.id, persistedProjectId);
+        await get().fetchProjects(activeOrganization.id);
 
         // Remember a pick only when none of the user's is usable, and never the file's org: that one is per file.
         if (!savedOrganization && activeOrganization !== fileOrganization) {
@@ -409,7 +394,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  fetchProjects: async (orgId: string, persistedProjectId?: string) => {
+  fetchProjects: async (orgId: string) => {
     if (!get().oauthTokens) return;
     if (OAuthService.needsRefresh(get().oauthTokens!)) {
       try {
@@ -468,7 +453,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           return {
             organizations: updatedOrganizations,
             activeOrganization: updatedActiveOrg,
-            activeProject: (state.activeOrganization?.id === orgId) ? (projects.find((p) => p.id === persistedProjectId) || projects[0] || null) : state.activeProject,
           };
         });
       }

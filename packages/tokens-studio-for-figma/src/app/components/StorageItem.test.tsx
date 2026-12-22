@@ -116,16 +116,13 @@ describe('StorageItem', () => {
 
   describe('Tokens Studio orgs', () => {
     const mockSetActiveOrganization = jest.fn();
-    const mockSetActiveProject = jest.fn();
 
     beforeEach(() => {
       mockLoadProjectTokens.mockReset();
       mockSetActiveOrganization.mockReset();
-      mockSetActiveProject.mockReset();
       useAuthStore.setState({
         organizations: [freeOrg, pluginOnlyOrg, variablesOrg, noAccessOrg, missingAccessOrg],
         setActiveOrganization: mockSetActiveOrganization,
-        setActiveProject: mockSetActiveProject,
       });
     });
 
@@ -258,7 +255,6 @@ describe('StorageItem', () => {
           organizations: [org],
           activeOrganization: org,
           activeOrganizationId: org.id,
-          activeProject: projects[0],
         });
       });
 
@@ -279,7 +275,6 @@ describe('StorageItem', () => {
           await userEvent.click(result.getByTestId('button-storage-item-apply'));
         });
 
-        expect(mockSetActiveProject).toHaveBeenCalledWith('project-two');
         expect(mockLoadProjectTokens).toHaveBeenCalledWith('project-two', 'main', 'free');
       });
 
