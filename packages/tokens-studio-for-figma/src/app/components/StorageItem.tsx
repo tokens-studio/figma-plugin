@@ -114,9 +114,12 @@ const StorageItem = ({
             setActiveOrganization(oauthItem.orgId, { persist: false });
           }
           setActiveProject(idToLoad);
-          await loadProjectTokens(idToLoad, undefined, oauthItem.orgId);
+          await loadProjectTokens(idToLoad, 'main', oauthItem.orgId);
           setHasErrored(false);
-          const newItem = { ...oauthItem, id: idToLoad, name: projectName };
+          // A change set belongs to the branch of the project it was read from.
+          const newItem = {
+            ...oauthItem, id: idToLoad, name: projectName, branch: 'main', changeSetId: undefined,
+          };
           dispatch.uiState.setLocalApiState(newItem);
           dispatch.uiState.setApiData(newItem);
           setStorageType({ provider: newItem, shouldSetInDocument: true });
