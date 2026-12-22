@@ -142,7 +142,7 @@ describe('StorageItem', () => {
       });
 
       expect(mockSetActiveOrganization).toHaveBeenCalledWith('free', { persist: false });
-      expect(mockLoadProjectTokens).toHaveBeenCalledWith('project-free', undefined, 'free');
+      expect(mockLoadProjectTokens).toHaveBeenCalledWith('project-free', 'main', 'free');
     });
 
     it('loads the projects of an org that is not active yet, then opens its first one', async () => {
@@ -155,19 +155,26 @@ describe('StorageItem', () => {
         }));
       });
       useAuthStore.setState({ organizations: [unloaded], fetchProjects: mockFetchProjects });
-      const result = render(<StorageItem
-        item={{
-          ...studioItem(freeOrg), orgId: 'unloaded', internalId: 'tokens-studio-unloaded', id: '',
-        } as StorageTypeCredentials}
-        onEdit={onEdit}
-      />);
+      const mockStore = createMockStore({});
+      const result = render(
+        <Provider store={mockStore}>
+          <StorageItem
+            item={{
+              ...studioItem(freeOrg), orgId: 'unloaded', internalId: 'tokens-studio-unloaded', id: '',
+            } as StorageTypeCredentials}
+            onEdit={onEdit}
+          />
+        </Provider>,
+      );
 
       await act(async () => {
         await userEvent.click(result.getByTestId('button-storage-item-apply'));
       });
 
       expect(mockFetchProjects).toHaveBeenCalledWith('unloaded');
-      expect(mockLoadProjectTokens).toHaveBeenCalledWith('project-loaded', undefined, 'unloaded');
+      expect(mockLoadProjectTokens).toHaveBeenCalledWith('project-loaded', 'main', 'unloaded');
+      // The connection is named after the project it opened, not after the org's row.
+      expect(mockStore.getState().uiState.api).toMatchObject({ id: 'project-loaded', name: 'Loaded' });
     });
 
     it('says so when an org has no projects to open', async () => {
@@ -273,7 +280,26 @@ describe('StorageItem', () => {
         });
 
         expect(mockSetActiveProject).toHaveBeenCalledWith('project-two');
-        expect(mockLoadProjectTokens).toHaveBeenCalledWith('project-two', undefined, 'free');
+        expect(mockLoadProjectTokens).toHaveBeenCalledWith('project-two', 'main', 'free');
+      });
+
+      it('stores the main branch, without a change set from an earlier connection', async () => {
+        const mockStore = createMockStore({});
+        const result = render(
+          <Provider store={mockStore}>
+            <StorageItem item={{ ...card('project-two'), changeSetId: 'old-change-set' } as StorageTypeCredentials} onEdit={onEdit} />
+          </Provider>,
+        );
+
+        await act(async () => {
+          await userEvent.click(result.getByTestId('button-storage-item-apply'));
+        });
+
+        const { api, localApiState } = mockStore.getState().uiState;
+        [api, localApiState].forEach((stored) => {
+          expect(stored).toMatchObject({ id: 'project-two', branch: 'main' });
+          expect((stored as any).changeSetId).toBeUndefined();
+        });
       });
 
       it('keeps the Simple view read for the project it applies, switching from another project of the org', async () => {

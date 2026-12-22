@@ -168,6 +168,21 @@ describe('useAuthStore Pro and plan labels', () => {
     expect(messageSpy).toHaveBeenCalledWith(expect.objectContaining({ activeOrganizationId: 'paid' }));
   });
 
+  it('remembers the org picked in Subscription for the session, not the one a file makes active', async () => {
+    useAuthStore.setState({ activeOrganizationId: 'paid', pickedOrganizationId: null });
+    await useAuthStore.getState().fetchUserData(tokens);
+    // The choice saved for all files isn't a pick made in this session.
+    expect(useAuthStore.getState().pickedOrganizationId).toBeNull();
+
+    useAuthStore.getState().setActiveOrganization('trial');
+    useAuthStore.getState().setActiveOrganization('free', { persist: false });
+    expect(useAuthStore.getState().activeOrganizationId).toBe('free');
+    expect(useAuthStore.getState().pickedOrganizationId).toBe('trial');
+
+    await useAuthStore.getState().logout();
+    expect(useAuthStore.getState().pickedOrganizationId).toBeNull();
+  });
+
   it('labels plans from plan_status', async () => {
     await loadOrganizations();
     const label = (id: string) => getPlanDisplayName(useAuthStore.getState().organizations.find((o) => o.id === id)?.subscription);

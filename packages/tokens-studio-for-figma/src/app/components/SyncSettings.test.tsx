@@ -202,7 +202,7 @@ describe('ConfirmDialog', () => {
     afterEach(() => {
       act(() => {
         useAuthStore.setState({
-          isAuthenticated: false, organizations: [], activeOrganization: null, activeOrganizationId: null,
+          isAuthenticated: false, organizations: [], activeOrganization: null, activeOrganizationId: null, pickedOrganizationId: null,
         });
       });
     });
@@ -239,6 +239,31 @@ describe('ConfirmDialog', () => {
       expect(result.queryByTestId('studio-plan-notice-variables')).not.toBeInTheDocument();
     });
 
+    it('keeps the org picked in Subscription listed after a card of the file\'s org is applied', () => {
+      signIn(freeOrg);
+      const result = renderSettings(connectedTo(freeOrg));
+      expect(result.queryByTestId(studioRow('project-seeded'))).not.toBeInTheDocument();
+
+      act(() => useAuthStore.getState().setActiveOrganization('paid'));
+      expect(result.getByTestId(studioRow('project-seeded'))).toBeInTheDocument();
+
+      // What Apply does: the file's org becomes active for this file only.
+      act(() => useAuthStore.getState().setActiveOrganization('free', { persist: false }));
+      expect(useAuthStore.getState().activeOrganizationId).toBe('free');
+      expect(result.getByTestId(studioRow('project-seeded'))).toBeInTheDocument();
+      expect(result.getByTestId(studioRow('project-image'))).toBeInTheDocument();
+      expect(result.getByTestId(studioRow('project-free'))).toHaveTextContent('active');
+    });
+
+    it('lists the active org when the picked one is no longer among the user\'s orgs', () => {
+      signIn(paidOrg);
+      useAuthStore.setState({ pickedOrganizationId: 'left-org' });
+      const result = renderSettings();
+
+      expect(result.getByTestId(studioRow('project-seeded'))).toBeInTheDocument();
+      expect(result.queryByTestId(studioRow('project-free'))).not.toBeInTheDocument();
+    });
+
     it('marks only the card of the project this file syncs with as active', () => {
       signIn(paidOrg);
       const result = renderSettings(connectedTo(paidOrg));
@@ -249,7 +274,8 @@ describe('ConfirmDialog', () => {
 
     it.each([
       ['its own name', 'Unlisted project', 'Unlisted project'],
-      ['the org\'s name when the file stores none', undefined, 'Org paid'],
+      ['a neutral label when the file stores no name', undefined, 'connectedProject'],
+      ['a neutral label when the file stores the org\'s name', 'Org paid', 'connectedProject'],
     ])('keeps an active card for the file\'s project when the org does not list it, under %s', (_, name, expected) => {
       signIn(paidOrg);
       const connected = {
@@ -288,6 +314,41 @@ describe('ConfirmDialog', () => {
       expect(notice).toHaveTextContent('variablesPlanCantSync');
       expect(notice.querySelector('button')).toBeNull();
       expect(result.queryByTestId(studioRow('project-variables'))).not.toBeInTheDocument();
+    });
+
+    describe('an org whose plan can\'t sync', () => {
+      const blockedOrg = makeOrg('blocked', { access: [], plan_status: 'expired' }, [
+        { id: 'project-blocked-one', name: 'Blocked one' },
+        { id: 'project-blocked-two', name: 'Blocked two' },
+      ]);
+
+      beforeEach(() => {
+        useAuthStore.setState({
+          isAuthenticated: true, organizations: [blockedOrg], activeOrganization: blockedOrg, activeOrganizationId: 'blocked',
+        });
+      });
+
+      it('gets one row with the notice, not one per project', () => {
+        const result = renderSettings();
+
+        expect(result.getAllByTestId('storage-item-sync-blocked')).toHaveLength(1);
+        const row = result.getByTestId(studioRow(''));
+        expect(row).toHaveTextContent('Org blocked');
+        expect(row).toHaveTextContent('planCantSync');
+        expect(result.getByTestId('button-storage-item-apply')).toBeDisabled();
+        expect(result.queryByTestId(studioRow('project-blocked-one'))).not.toBeInTheDocument();
+      });
+
+      it('keeps the active card of the project this file syncs with', () => {
+        const result = renderSettings(connectedTo(blockedOrg));
+
+        const card = result.getByTestId(studioRow('project-blocked-one'));
+        expect(card).toHaveTextContent('Blocked one');
+        expect(card).toHaveTextContent('active');
+        expect(card).toHaveTextContent('planCantSyncConnected');
+        expect(result.getAllByTestId('storage-item-sync-blocked')).toHaveLength(1);
+        expect(result.queryByTestId(studioRow('project-blocked-two'))).not.toBeInTheDocument();
+      });
     });
 
     it('keeps the active row for a file already connected to a Variables-plan org', () => {
