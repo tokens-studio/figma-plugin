@@ -22,6 +22,7 @@ import Box from './Box';
 import { transformProviderName } from '@/utils/transformProviderName';
 import { track } from '@/utils/analytics';
 import Footer from './Footer';
+import { FileFirstScan } from './FileFirstScan/FileFirstScan';
 import { autoSelectFirstThemesPerGroup } from '@/utils/autoSelectThemes';
 import useRemoteTokens from '../store/remoteTokens';
 import { SIGN_IN_REQUIRED, VARIABLES_SOURCE_OF_TRUTH } from '../store/providers/tokens-studio/studioAuth';
@@ -202,6 +203,7 @@ function StartScreen() {
           <Stack direction="row" gap={4}>
             <StyledTokensStudioIcon />
           </Stack>
+          {storageType?.provider === StorageProviderType.LOCAL && <FileFirstScan />}
           <Text muted>{t('intro')}</Text>
           <Stack direction="column" gap={4}>
             <Heading size="large">

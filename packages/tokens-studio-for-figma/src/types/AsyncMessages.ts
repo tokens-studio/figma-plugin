@@ -25,6 +25,7 @@ import { TokenFormatOptions } from '@/plugin/TokenFormatStoreClass';
 import { ExportTokenSet } from './ExportTokenSet';
 import type { VariableCollectionInfo } from './VariableCollectionSelection';
 import { OAuthTokens } from './oauth';
+import type { FileScan } from './FileScan';
 
 export enum AsyncMessageTypes {
   // the below messages are going from UI to plugin
@@ -69,6 +70,8 @@ export enum AsyncMessageTypes {
   SET_OAUTH_TOKENS = 'async/set-oauth-tokens',
   GET_OAUTH_TOKENS = 'async/get-oauth-tokens',
   SET_ACTIVE_ORGANIZATION_ID = 'async/set-active-organization-id',
+  SCAN_FILE_START = 'async/scan-file-start',
+  SCAN_FILE_CANCEL = 'async/scan-file-cancel',
   // the below messages are going from plugin to UI
   STARTUP = 'async/startup',
   GET_THEME_INFO = 'async/get-theme-info',
@@ -431,8 +434,16 @@ export type SetSelectedExportThemesMessageResult = AsyncMessage<AsyncMessageType
 export type PreviewRequestStartupAsyncMessage = AsyncMessage<AsyncMessageTypes.PREVIEW_REQUEST_STARTUP>;
 export type PreviewRequestStartupAsyncMessageResult = AsyncMessage<AsyncMessageTypes.PREVIEW_REQUEST_STARTUP>;
 
+export type ScanFileStartMessage = AsyncMessage<AsyncMessageTypes.SCAN_FILE_START>;
+export type ScanFileStartMessageResult = AsyncMessage<AsyncMessageTypes.SCAN_FILE_START, { scanId: string; scan: FileScan }>;
+
+export type ScanFileCancelMessage = AsyncMessage<AsyncMessageTypes.SCAN_FILE_CANCEL, { scanId: string }>;
+export type ScanFileCancelMessageResult = AsyncMessage<AsyncMessageTypes.SCAN_FILE_CANCEL>;
+
 export type AsyncMessages =
-  CreateStylesAsyncMessage
+  | ScanFileStartMessage
+  | ScanFileCancelMessage
+  | CreateStylesAsyncMessage
   | RenameStylesAsyncMessage
   | RemoveStylesAsyncMessage
   | CredentialsAsyncMessage
@@ -490,7 +501,9 @@ export type AsyncMessages =
   | SetActiveOrganizationIdMessage;
 
 export type AsyncMessageResults =
-  CreateStylesAsyncMessageResult
+  | ScanFileStartMessageResult
+  | ScanFileCancelMessageResult
+  | CreateStylesAsyncMessageResult
   | RenameStylesAsyncMessageResult
   | RemoveStylesAsyncMessageResult
   | CredentialsAsyncMessageResult

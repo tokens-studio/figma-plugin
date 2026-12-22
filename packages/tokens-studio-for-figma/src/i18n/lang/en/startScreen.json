@@ -19,5 +19,30 @@
   "loadFromProvider": "Load from sync provider",
   "selectProvider": "Select a provider",
   "chooseProvider": "Choose a provider...",
-  "loadingTokens": "Loading tokens from sync provider..."
+  "loadingTokens": "Loading tokens from sync provider...",
+  "fileFirst": {
+    "eyebrow": "This file",
+    "heading": "There's a system in here already.",
+    "readOnly": "We only read the file. Nothing has changed.",
+    "variables_one": "{{count}} variable",
+    "variables_other": "{{count}} variables",
+    "collections_one": "{{count}} collection",
+    "collections_other": "{{count}} collections",
+    "modes_one": "{{count}} mode",
+    "modes_other": "{{count}} modes",
+    "styles_one": "{{count}} style",
+    "styles_other": "{{count}} styles",
+    "colorStyles": "{{count}} color",
+    "textStyles": "{{count}} text",
+    "effectStyles": "{{count}} effect",
+    "colors_one": "{{count}} color",
+    "colors_other": "{{count}} colors",
+    "colorsDetail": "on layers of {{page}}, not linked to a variable or style",
+    "colorsLooking": "still looking",
+    "colorsTruncated": "first part of the page",
+    "foundDescription": "Used on {{count}} layers of {{page}}",
+    "turnIntoTokens": "Turn this into tokens",
+    "door": "This system lives only in this file.",
+    "doorAction": "Keep it in Studio"
+  }
 }

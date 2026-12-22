@@ -7,6 +7,7 @@ import { sendSelectionChange } from './sendSelectionChange';
 import { init } from '@/utils/plugin';
 import { sendDocumentChange } from './sendDocumentChange';
 import { performCodeGen } from './performCodeGen';
+import { clearFileScanCache } from './fileScan';
 
 AsyncMessageChannel.PluginInstance.connect();
 AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.CREDENTIALS, asyncHandlers.credentials);
@@ -80,6 +81,8 @@ AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.SET_USED_EMAIL, asyn
 AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.PREVIEW_REQUEST_STARTUP, asyncHandlers.previewRequestStartup);
 AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.SET_VARIABLE_EXPORT_SETTINGS, asyncHandlers.setVariableExportSettings);
 AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.SET_SELECTED_EXPORT_THEMES, asyncHandlers.setSelectedExportThemes);
+AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.SCAN_FILE_START, asyncHandlers.scanFileStart);
+AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.SCAN_FILE_CANCEL, asyncHandlers.scanFileCancel);
 AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.SET_OAUTH_TOKENS, asyncHandlers.setOAuthTokens);
 AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.GET_OAUTH_TOKENS, asyncHandlers.getOAuthTokens);
 AsyncMessageChannel.PluginInstance.handle(
@@ -96,7 +99,12 @@ figma.on('selectionchange', () => {
 });
 
 figma.on('documentchange', (event: DocumentChangeEvent) => {
+  clearFileScanCache();
   sendDocumentChange(event);
+});
+
+figma.on('currentpagechange', () => {
+  clearFileScanCache();
 });
 
 figma.codegen.on('generate', (event: any): CodegenResult[] => performCodeGen(event));

@@ -50,4 +50,5 @@ export * from './setSelectedExportThemes';
 export * from './setOAuthTokens';
 export * from './getOAuthTokens';
 export * from './setActiveOrganizationId';
+export * from './fileScan';
 export * from '../livingDocumentation';

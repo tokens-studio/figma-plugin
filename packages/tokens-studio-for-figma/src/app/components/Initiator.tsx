@@ -15,6 +15,7 @@ import { AsyncMessageChannel } from '@/AsyncMessageChannel';
 import { AsyncMessageChannelPreview } from '@/AsyncMessageChannelPreview';
 import { autoApplyThemeOnDropSelector } from '@/selectors';
 import { SelectionGroup, SelectionValue } from '@/types';
+import { useFileScanStore } from '@/app/store/useFileScanStore';
 
 // @README this component is not the "Initiator" anymore - as it is named
 // but solely acts as the interface between the plugin and the UI
@@ -185,6 +186,10 @@ export function Initiator() {
               // Trigger the updateDocument action to apply tokens to the selection
               dispatch.tokenState.updateDocument({ shouldUpdateNodes: true });
             }
+            break;
+          }
+          case MessageFromPluginTypes.FILE_SCAN_PROGRESS: {
+            useFileScanStore.getState().setProgress(pluginMessage.scanId, pluginMessage.colors);
             break;
           }
           default:

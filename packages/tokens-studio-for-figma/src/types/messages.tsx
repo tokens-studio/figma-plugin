@@ -8,6 +8,7 @@ import { StyleToCreateToken, VariableToCreateToken } from './payloads';
 import { TokenFormatOptions } from '@/plugin/TokenFormatStoreClass';
 import { ApplyVariablesStylesOrRawValues } from '@/constants/ApplyVariablesStyleOrder';
 import type { ThemeObjectsList } from './ThemeObjectsList';
+import type { FileScanColors } from './FileScan';
 
 export enum MessageFromPluginTypes {
   SELECTION = 'selection',
@@ -28,6 +29,7 @@ export enum MessageFromPluginTypes {
   TRACK_FROM_PLUGIN = 'track_from_plugin',
   RENAME_COLLECTIONS_AND_MODES = 'rename_collections_and_modes',
   INSTANCES_CREATED = 'INSTANCES_CREATED',
+  FILE_SCAN_PROGRESS = 'file_scan_progress',
 }
 
 export type NoSelectionFromPluginMessage = { type: MessageFromPluginTypes.NO_SELECTION };
@@ -150,6 +152,12 @@ export type RenameCollectionsAndModesMessage = {
   renamedCollections: [string, string][];
 };
 
+export type FileScanProgressMessage = {
+  type: MessageFromPluginTypes.FILE_SCAN_PROGRESS;
+  scanId: string;
+  colors: FileScanColors;
+};
+
 export type InstancesCreatedMessage = {
   type: MessageFromPluginTypes.INSTANCES_CREATED;
   count: number;
@@ -173,4 +181,5 @@ export type PostToUIMessage =
   | NotifyExceptionFromPluginMessage
   | RenameCollectionsAndModesMessage
   | InstancesCreatedMessage
+  | FileScanProgressMessage
   | TrackFromPluginMessage;
