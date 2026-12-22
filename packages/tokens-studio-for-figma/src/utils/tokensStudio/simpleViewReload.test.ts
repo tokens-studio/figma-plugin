@@ -1,6 +1,8 @@
 import { TokenSetStatus } from '@/constants/TokenSetStatus';
 import type { ThemeObjectsList } from '@/types';
-import { followRenamedSet, followUsedTokenSets, rekeyActiveTheme } from './simpleViewReload';
+import {
+  followRenamedSet, followUsedTokenSets, groupsLeftEmpty, rekeyActiveTheme,
+} from './simpleViewReload';
 
 const { ENABLED, DISABLED } = TokenSetStatus;
 const light = {
@@ -24,6 +26,22 @@ describe('rekeyActiveTheme', () => {
   it('drops a deleted mode and keeps a theme without a group', () => {
     const ungrouped = { id: 't', name: 'T', selectedTokenSets: {} };
     expect(rekeyActiveTheme({ Color: 'gone', internal_themes_no_group: 't' }, [ungrouped])).toEqual({ internal_themes_no_group: 't' });
+  });
+});
+
+describe('groupsLeftEmpty', () => {
+  const ungrouped = { id: 't', name: 'T', selectedTokenSets: {} };
+
+  it('names a collection without an active mode under its new name', () => {
+    expect(groupsLeftEmpty({}, [light, dark], inScheme)).toEqual(['Scheme']);
+  });
+
+  it('names themes without a group when none of them is active', () => {
+    expect(groupsLeftEmpty({ Color: 'o-light' }, [light, ungrouped], [light, ungrouped])).toEqual(['internal_themes_no_group']);
+  });
+
+  it('leaves out a collection with an active mode and one that is new', () => {
+    expect(groupsLeftEmpty({ Color: 'o-light' }, [light, dark], [light, dark, ungrouped])).toEqual([]);
   });
 });
 
