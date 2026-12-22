@@ -1124,12 +1124,18 @@ export const tokenState = createModel<RootModel>()({
         });
       }
     },
-    setTokenData(payload: SetTokenDataPayload) {
+    setTokenData(payload: SetTokenDataPayload, rootState) {
       // When tokens update we set the format to the format that we parsed
       dispatch.tokenState.setTokenFormat(TokenFormat.format);
 
+      const { activeTheme } = rootState.tokenState;
+      const pickedTheme = Object.entries(activeTheme).some(([group, themeId]) => payload.activeTheme?.[group] !== themeId);
       if (payload.shouldUpdate) {
         dispatch.tokenState.updateDocument();
+      } else if (pickedTheme) {
+        // Saves the theme picked for a group without one to the file. Layers and Figma variable modes are left
+        // as they are: loading tokens doesn't change the canvas.
+        dispatch.tokenState.updateDocument({ shouldUpdateNodes: false, updateRemote: false });
       }
     },
     setServerResolvedTokens() {
