@@ -12,7 +12,7 @@ import Modal from '../Modal';
 import { useCanUseThemes } from '@/app/hooks/useCanUseThemes';
 
 import OptionsModal from './OptionsModal';
-import useTokens from '@/app/store/useTokens';
+import useTokens, { LOCAL_EXPORT_VALUES } from '@/app/store/useTokens';
 import useConfirm from '@/app/hooks/useConfirm';
 import ExportSetsTab from './ExportSetsTab';
 import ExportThemesTab from './ExportThemesTab';
@@ -55,7 +55,8 @@ export default function ManageStylesAndVariables({ showModal, setShowModal }: { 
 
   const {
     createVariablesFromSets, createVariablesFromThemes, createStylesFromSelectedTokenSets, createStylesFromSelectedThemes,
-    removeVariablesFromToken,
+    prepareThemeExport,
+    removeVariablesForExport,
   } = useTokens();
   const { confirm } = useConfirm<string[]>();
   const allTokens = useSelector(tokensSelector);
@@ -105,6 +106,7 @@ export default function ManageStylesAndVariables({ showModal, setShowModal }: { 
   }, [allTokens, themes]);
 
   const handleExportToFigma = React.useCallback(async () => {
+    let variablesToDelete: string[] = [];
     if (gradientTokensWithStaleVariable.length > 0) {
       const gradientConfirm = await confirm({
         text: t('confirmDeleteGradientVariables.text', { defaultValue: 'Delete Figma variables for gradient tokens?' }),
@@ -119,30 +121,28 @@ export default function ManageStylesAndVariables({ showModal, setShowModal }: { 
         })),
       });
       if (!gradientConfirm) return; // user cancelled — abort export entirely
-      const toDelete = gradientConfirm.data ?? [];
-      // Sequential rather than Promise.all — each call posts a REMOVE_VARIABLES
-      // message and the plugin side processes them serially anyway, so this
-      // keeps behavior predictable without a burst of parallel requests.
-      // eslint-disable-next-line no-restricted-syntax
-      for (const name of toDelete) {
-        // eslint-disable-next-line no-await-in-loop
-        await removeVariablesFromToken(name);
-      }
+      variablesToDelete = gradientConfirm.data ?? [];
     }
 
     setShowModal(false);
-    if (activeTab === 'useSets') {
+
+    // Load the values before anything changes in Figma: without them the export stops.
+    const values = activeTab === 'useThemes' ? await prepareThemeExport(selectedThemes) : LOCAL_EXPORT_VALUES;
+    if (!values) return;
+    if (!(await removeVariablesForExport(variablesToDelete, values))) return;
+
+    if (activeTab === 'useThemes') {
+      const variablesDone = await createVariablesFromThemes(selectedThemes, values);
+      if (variablesDone) await createStylesFromSelectedThemes(selectedThemes, values);
+    } else {
       await createVariablesFromSets(selectedSets);
       await createStylesFromSelectedTokenSets(selectedSets);
-    } else if (activeTab === 'useThemes') {
-      await createVariablesFromThemes(selectedThemes);
-      await createStylesFromSelectedThemes(selectedThemes);
     }
   }, [
     setShowModal, activeTab, selectedThemes, selectedSets,
     createVariablesFromSets, createStylesFromSelectedTokenSets,
-    createVariablesFromThemes, createStylesFromSelectedThemes,
-    gradientTokensWithStaleVariable, confirm, removeVariablesFromToken, t,
+    prepareThemeExport, createVariablesFromThemes, createStylesFromSelectedThemes,
+    gradientTokensWithStaleVariable, confirm, removeVariablesForExport, t,
   ]);
   const canExportToFigma = activeTab === 'useSets' ? selectedSets.length > 0 : selectedThemes.length > 0;
 

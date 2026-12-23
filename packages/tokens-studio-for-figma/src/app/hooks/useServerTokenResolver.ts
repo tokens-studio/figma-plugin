@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback } from 'react';
+import { useEffect, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   activeThemeSelector,
@@ -11,8 +11,8 @@ import { Dispatch, RootState } from '@/app/store';
 import { useAuthStore } from '@/app/store/useAuthStore';
 import { tryGetStudioAccessToken } from '@/app/store/providers/tokens-studio/studioAuth';
 import { StorageProviderType } from '@/constants/StorageProviderType';
-import { TokenSetStatus } from '@/constants/TokenSetStatus';
 import { fetchServerResolvedTokens } from '@/utils/tokensStudio/fetchServerResolvedTokens';
+import { activeThemeRequest } from '@/utils/tokensStudio/activeThemeRequest';
 
 const SERVER_RESOLVE_DEBOUNCE_MS = 150;
 
@@ -43,27 +43,6 @@ export function useServerTokenResolver() {
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestId = useRef(0);
 
-  /**
-   * Build theme_selections in the format the server expects:
-   *   { [themeGroupName]: themeOptionName }
-   *
-   * Plugin stores activeTheme as { [themeGroupId]: themeOptionId }.
-   * We resolve the names by looking them up in the full themes list.
-   */
-  const buildThemeSelections = useCallback((): Record<string, string> => {
-    const selections: Record<string, string> = {};
-    Object.entries(activeTheme).forEach(([groupId, optionId]) => {
-      const matchingTheme = themes.find(
-        (t) => t.id === optionId,
-      );
-      if (matchingTheme) {
-        // Use group name as key, option name as value
-        selections[matchingTheme.group || groupId] = matchingTheme.name;
-      }
-    });
-    return selections;
-  }, [activeTheme, themes]);
-
   useEffect(() => {
     // Only run for Tokens Studio OAuth projects that have a valid context
     if (
@@ -81,10 +60,7 @@ export function useServerTokenResolver() {
     debounceTimer.current = setTimeout(async () => {
       if (!useAuthStore.getState().oauthTokens?.accessToken) return;
 
-      const themeSelections = buildThemeSelections();
-      const activeSets = Object.entries(usedTokenSet)
-        .filter(([, status]) => status === TokenSetStatus.ENABLED)
-        .map(([name]) => name);
+      const { themeSelections, activeSets } = activeThemeRequest({ activeTheme, themes, usedTokenSet });
 
       requestId.current += 1;
       const thisRequest = requestId.current;
@@ -117,5 +93,5 @@ export function useServerTokenResolver() {
         clearTimeout(debounceTimer.current);
       }
     };
-  }, [activeTheme, buildThemeSelections, tokens, usedTokenSet, serverResolverContext, storageProvider, dispatch, lastSyncedState]);
+  }, [activeTheme, themes, tokens, usedTokenSet, serverResolverContext, storageProvider, dispatch, lastSyncedState]);
 }

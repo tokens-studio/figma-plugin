@@ -1,4 +1,4 @@
-import { fetchServerResolvedTokens } from './fetchServerResolvedTokens';
+import { fetchServerResolvedTokens, requestServerResolvedTokens } from './fetchServerResolvedTokens';
 
 // Mock global fetch
 const originalFetch = global.fetch;
@@ -147,5 +147,54 @@ describe('fetchServerResolvedTokens', () => {
     const url = new URL(calledUrl);
     const sets = url.searchParams.getAll('set');
     expect(sets).toEqual(['global', 'theme', 'core']);
+  });
+});
+
+describe('requestServerResolvedTokens', () => {
+  beforeEach(() => {
+    mockFetch.mockReset();
+    global.fetch = mockFetch;
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  it('returns the values Studio resolved', async () => {
+    mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ data: { 'number.a': '0.75' }, meta: { errors: {} } }) });
+
+    await expect(requestServerResolvedTokens(BASE_OPTIONS)).resolves.toEqual({ 'number.a': '0.75' });
+  });
+
+  it('accepts an empty result, and one with errors on single tokens', async () => {
+    mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ data: {} }) });
+    await expect(requestServerResolvedTokens(BASE_OPTIONS)).resolves.toEqual({});
+
+    mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ data: { a: '1' }, meta: { errors: { b: 'circular reference' } } }) });
+    await expect(requestServerResolvedTokens(BASE_OPTIONS)).resolves.toEqual({ a: '1' });
+  });
+
+  it('throws with the status, so a rejected sign-in can be renewed', async () => {
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({ error: 'Unauthorized' }) });
+
+    await expect(requestServerResolvedTokens(BASE_OPTIONS)).rejects.toMatchObject({ name: 'StudioApiError', status: 401 });
+  });
+
+  it('throws when Studio answers 200 but could not resolve the project', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ data: {}, meta: { errors: { resolution_error: 'resolver unavailable' } } }),
+    });
+
+    await expect(requestServerResolvedTokens(BASE_OPTIONS)).rejects.toThrow('resolver unavailable');
+  });
+
+  it('throws when the answer has no values object, and on a network error', async () => {
+    mockFetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ data: null }) });
+    await expect(requestServerResolvedTokens(BASE_OPTIONS)).rejects.toThrow('no resolved values');
+
+    mockFetch.mockRejectedValueOnce(new Error('Network failure'));
+    await expect(requestServerResolvedTokens(BASE_OPTIONS)).rejects.toThrow('Network failure');
   });
 });

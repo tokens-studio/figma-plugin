@@ -3,7 +3,7 @@ import { renderHook, act } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { TokenTypes } from '@/constants/TokenTypes';
 import { BoxShadowTypes } from '@/constants/BoxShadowTypes';
-import useTokens from './useTokens';
+import useTokens, { LOCAL_EXPORT_VALUES } from './useTokens';
 import { AnyTokenList, SingleToken } from '@/types/tokens';
 import { AsyncMessageChannel } from '@/AsyncMessageChannel';
 import { AsyncMessageTypes, GetThemeInfoMessageResult } from '@/types/AsyncMessages';
@@ -628,7 +628,7 @@ describe('useToken test', () => {
 
       try {
         await act(async () => {
-          await themeResult.current.createStylesFromSelectedThemes(selectedThemes);
+          await themeResult.current.createStylesFromSelectedThemes(selectedThemes, LOCAL_EXPORT_VALUES);
         });
 
         expect(calls).toEqual(['assign', 'assign', 'assign', 'push']);
@@ -666,7 +666,7 @@ describe('useToken test', () => {
 
         let error: unknown;
         await act(async () => {
-          await themeResult.current.createStylesFromSelectedThemes(selectedThemes).catch((e: unknown) => {
+          await themeResult.current.createStylesFromSelectedThemes(selectedThemes, LOCAL_EXPORT_VALUES).catch((e: unknown) => {
             error = e;
           });
         });

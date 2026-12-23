@@ -1,6 +1,6 @@
 import { ThemeObject } from '@/types';
 import { TokenSetStatus } from '@/constants/TokenSetStatus';
-import { fetchServerResolvedTokens } from './fetchServerResolvedTokens';
+import { requestServerResolvedTokens } from './fetchServerResolvedTokens';
 
 export interface PerThemeServerResolveContext {
   apiBaseUrl: string;
@@ -27,24 +27,22 @@ function buildSelectionsForTheme(theme: ThemeObject): Record<string, string> {
  * Fetches server-resolved token deltas independently for each selected theme,
  * so that a multi-mode variable export writes the correct values per mode.
  *
- * Returns a map keyed by theme.id → flat { tokenName: value } delta. If ANY
- * theme's fetch fails, the entire result is null and the caller falls back
- * to local resolution for every theme — mixing server-resolved and locally-
- * resolved modes in a single export would be worse than either extreme.
+ * Returns a map keyed by theme.id → flat { tokenName: value } delta. Throws if ANY
+ * theme's fetch fails: the plugin's own resolver lacks functions Studio has (round_to,
+ * TokenScript), and Figma keeps 0 or white for a value the plugin can't compute, so an
+ * export must not go on without Studio's values.
  */
 export async function fetchServerResolvedTokensPerTheme(
   selectedThemes: ThemeObject[],
   context: PerThemeServerResolveContext,
-): Promise<Record<string, Record<string, string>> | null> {
-  if (!selectedThemes.length) return null;
-
+): Promise<Record<string, Record<string, string>>> {
   const entries = await Promise.all(
     selectedThemes.map(async (theme) => {
       const themeSelections = buildSelectionsForTheme(theme);
       const activeSets = Object.entries(theme.selectedTokenSets)
         .filter(([, status]) => status === TokenSetStatus.ENABLED)
         .map(([name]) => name);
-      const resolved = await fetchServerResolvedTokens({
+      const resolved = await requestServerResolvedTokens({
         ...context,
         themeSelections,
         activeSets,
@@ -53,13 +51,5 @@ export async function fetchServerResolvedTokensPerTheme(
     }),
   );
 
-  // All-or-nothing: a partial map would silently mix server-resolved and
-  // local resolution across modes within one export.
-  if (entries.some(([, resolved]) => resolved === null)) return null;
-
-  const result: Record<string, Record<string, string>> = {};
-  for (const [id, resolved] of entries) {
-    result[id] = resolved!;
-  }
-  return result;
+  return Object.fromEntries(entries);
 }
