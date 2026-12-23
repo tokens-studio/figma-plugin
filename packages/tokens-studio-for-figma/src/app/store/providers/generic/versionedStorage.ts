@@ -8,7 +8,6 @@ import useStorage from '../../useStorage';
 import { compareUpdatedAt } from '@/utils/date';
 import {
   activeThemeSelector,
-  storeTokenIdInJsonEditorSelector,
   themesListSelector,
   tokensSelector,
   usedTokenSetSelector,
@@ -34,7 +33,6 @@ export async function updateGenericVersionedTokens({
   context,
   updatedAt,
   oldUpdatedAt = null,
-  storeTokenIdInJsonEditor,
 }: UpdateRemoteFunctionPayload): Promise<RemoteResponseData<GenericVersionedMeta> | null> {
   const { id, additionalHeaders, flow } = context as GenericVersionedStorageType;
 
@@ -83,7 +81,7 @@ export async function updateGenericVersionedTokens({
 
     // If the oldUpdatedAt doesn't exist, we still save the tokens
     // This happens in createNewGenericVersionedStorage
-    const success = await storage.save(payload, { storeTokenIdInJsonEditor });
+    const success = await storage.save(payload);
 
     if (success) {
       return {
@@ -117,7 +115,6 @@ export function useGenericVersionedStorage() {
   const themes = useSelector(themesListSelector);
   const activeTheme = useSelector(activeThemeSelector);
   const usedTokenSets = useSelector(usedTokenSetSelector);
-  const storeTokenIdInJsonEditor = useSelector(storeTokenIdInJsonEditorSelector);
 
   const createNewGenericVersionedStorage = useCallback(
     async (
@@ -138,7 +135,6 @@ export function useGenericVersionedStorage() {
           },
           themes,
           updatedAt,
-          storeTokenIdInJsonEditor,
           dispatch,
         });
         AsyncMessageChannel.ReactInstance.message({

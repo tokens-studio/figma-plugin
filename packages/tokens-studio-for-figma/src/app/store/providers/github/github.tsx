@@ -7,7 +7,6 @@ import usePushDialog from '@/app/hooks/usePushDialog';
 import { notifyToUI } from '@/plugin/notifiers';
 import {
   activeThemeSelector,
-  storeTokenIdInJsonEditorSelector,
   localApiStateSelector, themesListSelector, tokensSelector, usedTokenSetSelector,
 } from '@/selectors';
 import { useChangedState } from '@/hooks/useChangedState';
@@ -34,7 +33,6 @@ export function useGitHub() {
   const themes = useSelector(themesListSelector);
   const localApiState = useSelector(localApiStateSelector);
   const usedTokenSet = useSelector(usedTokenSetSelector);
-  const storeTokenIdInJsonEditor = useSelector(storeTokenIdInJsonEditorSelector);
   const { changedPushState } = useChangedState();
   const isProUser = useIsProUser();
   const dispatch = useDispatch<Dispatch>();
@@ -88,7 +86,6 @@ export function useGitHub() {
             metadata,
           }, {
             commitMessage,
-            storeTokenIdInJsonEditor,
           }, {
             tokens: changedPushState.tokens,
             themes: changedPushState.themes,
@@ -102,7 +99,6 @@ export function useGitHub() {
             metadata,
           }, {
             commitMessage,
-            storeTokenIdInJsonEditor,
           });
         }
         const commitSha = await storage.getCommitSha();
@@ -169,7 +165,6 @@ export function useGitHub() {
     activeTheme,
     changedPushState,
     isProUser,
-    storeTokenIdInJsonEditor,
   ]);
 
   const checkAndSetAccess = useCallback(async ({

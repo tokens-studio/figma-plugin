@@ -1,14 +1,9 @@
 import { GitSyncOptimizer, ChangedState } from '../GitSyncOptimizer';
 import { RemoteTokenStorageData } from '../RemoteTokenStorage';
-import { GitStorageSaveOptions, GitStorageSaveOption } from '../GitTokenStorage';
+import { GitStorageSaveOptions } from '../GitTokenStorage';
 import { findDifferentState, CompareStateType } from '@/utils/findDifferentState';
 import { TokenTypes } from '@/constants/TokenTypes';
 import { SingleToken } from '@/types/tokens';
-
-const saveOptions: GitStorageSaveOption = {
-  commitMessage: 'test commit',
-  storeTokenIdInJsonEditor: false,
-};
 
 const existingToken: SingleToken = {
   name: 'foo', value: '8', description: '', type: TokenTypes.SPACING,
@@ -27,7 +22,7 @@ describe('GitSyncOptimizer', () => {
       metadata: { tokenSetOrder: ['global', 'other'] },
     };
 
-    const result = GitSyncOptimizer.optimizeSync(data, saveOptions, changedState);
+    const result = GitSyncOptimizer.optimizeSync(data, changedState);
 
     expect(result.filteredFiles.map((f) => f.path)).toEqual(['global.json', '$metadata.json']);
     expect(result.filesToDelete).toEqual([]);
@@ -47,7 +42,7 @@ describe('GitSyncOptimizer', () => {
       tokenSetChanges: { emptySet: 'NEW' },
     };
 
-    const result = GitSyncOptimizer.optimizeSync(data, saveOptions, changedState);
+    const result = GitSyncOptimizer.optimizeSync(data, changedState);
 
     expect(result.filteredFiles.map((f) => f.path)).toEqual(['emptySet.json', '$metadata.json']);
     const emptySetFile = result.filteredFiles.find((f) => f.path === 'emptySet.json');
@@ -68,7 +63,7 @@ describe('GitSyncOptimizer', () => {
       tokenSetChanges: { emptySet: 'REMOVE' },
     };
 
-    const result = GitSyncOptimizer.optimizeSync(data, saveOptions, changedState);
+    const result = GitSyncOptimizer.optimizeSync(data, changedState);
 
     expect(result.filesToDelete).toEqual(['emptySet.json']);
     expect(result.hasChanges).toBe(true);
@@ -87,7 +82,7 @@ describe('GitSyncOptimizer', () => {
       tokenSetChanges: { removedSet: 'REMOVE' },
     };
 
-    const result = GitSyncOptimizer.optimizeSync(data, saveOptions, changedState);
+    const result = GitSyncOptimizer.optimizeSync(data, changedState);
 
     expect(result.filesToDelete).toEqual(['removedSet.json']);
   });
@@ -105,7 +100,7 @@ describe('GitSyncOptimizer', () => {
       tokenSetChanges: { keptSet: 'REMOVE' },
     };
 
-    const result = GitSyncOptimizer.optimizeSync(data, saveOptions, changedState);
+    const result = GitSyncOptimizer.optimizeSync(data, changedState);
 
     expect(result.filesToDelete).toEqual([]);
   });
@@ -122,7 +117,7 @@ describe('GitSyncOptimizer', () => {
       metadata: null,
     };
 
-    const result = GitSyncOptimizer.optimizeSync(data, saveOptions, changedState);
+    const result = GitSyncOptimizer.optimizeSync(data, changedState);
 
     expect(result.hasChanges).toBe(false);
     expect(result.filteredFiles).toEqual([]);
@@ -147,7 +142,6 @@ describe('GitSyncOptimizer', () => {
 
     const result = GitSyncOptimizer.optimizeSync(
       { tokens: local.tokens, themes: local.themes, metadata: local.metadata },
-      saveOptions,
       {
         tokens: changed.tokens,
         themes: changed.themes,
@@ -175,7 +169,6 @@ describe('GitSyncOptimizer', () => {
 
     const result = GitSyncOptimizer.optimizeSync(
       { tokens: local.tokens, themes: local.themes, metadata: local.metadata },
-      saveOptions,
       {
         tokens: changed.tokens,
         themes: changed.themes,

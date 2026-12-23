@@ -7,7 +7,6 @@ import IsJSONString from '@/utils/isJSONString';
 import { SystemFilenames } from '@/constants/SystemFilenames';
 import { ErrorMessages } from '@/constants/ErrorMessages';
 import { complexSingleFileSchema } from './schemas';
-import { SaveOption } from './FileTokenStorage';
 import { retryHttpRequest } from '@/utils/retryWithBackoff';
 
 type UrlData = {
@@ -16,7 +15,7 @@ type UrlData = {
   $metadata?: RemoteTokenStorageMetadata
 };
 
-export class UrlTokenStorage extends RemoteTokenStorage<unknown, SaveOption> {
+export class UrlTokenStorage extends RemoteTokenStorage {
   private url: string;
 
   private secret: string;

@@ -444,7 +444,6 @@ describe('BitbucketTokenStorage', () => {
     storageProvider.changePath('data/core.json');
     await storageProvider.write(files, {
       commitMessage: '',
-      storeTokenIdInJsonEditor: false,
     });
 
     expect(mockCreateOrUpdateFiles).toBeCalledWith({
@@ -510,7 +509,6 @@ describe('BitbucketTokenStorage', () => {
         ],
         {
           commitMessage: '',
-          storeTokenIdInJsonEditor: false,
         },
       ),
     ).rejects.toThrow(ErrorMessages.GIT_MULTIFILE_PERMISSION_ERROR);

@@ -1,13 +1,7 @@
-import { AnyTokenList } from '@/types/tokens';
+import type { AnyTokenList } from '@/types/tokens';
+import type { SetTokenDataPayload } from '@/types/payloads';
 import removeTokenId from './removeTokenId';
-import { SetTokenDataPayload } from '@/types/payloads';
 
-export default function removeIdPropertyFromTokens(tokens: SetTokenDataPayload['values']) {
-  const tokenObj = Object.entries(tokens).reduce<Record<string, AnyTokenList>>((acc, [key, val]) => {
-    const newTokenList = val.map((token) => removeTokenId(token, true));
-    acc[key] = newTokenList;
-    return acc;
-  }, {});
-
-  return tokenObj;
+export default function removeIdPropertyFromTokens(tokens: SetTokenDataPayload['values']): Record<string, AnyTokenList> {
+  return Object.fromEntries(Object.entries(tokens).map(([set, list]) => [set, list.map(removeTokenId)]));
 }

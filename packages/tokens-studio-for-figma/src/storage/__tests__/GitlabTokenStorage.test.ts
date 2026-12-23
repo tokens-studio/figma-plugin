@@ -471,7 +471,6 @@ describe('GitlabTokenStorage', () => {
       },
     ], {
       commitMessage: userCommitMessage,
-      storeTokenIdInJsonEditor: true,
     });
 
     expect(mockCreateCommits).toHaveBeenCalledWith(
@@ -599,7 +598,6 @@ describe('GitlabTokenStorage', () => {
   //     },
   //   ], {
   //     commitMessage: 'Initial commit',
-  //     storeTokenIdInJsonEditor: true,
   //   });
 
   //   expect(mockCreateCommits).toBeCalledTimes(1);

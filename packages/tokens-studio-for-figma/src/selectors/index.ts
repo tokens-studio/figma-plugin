@@ -63,7 +63,6 @@ export * from './figmaFontsSelector';
 export * from './changedStateSelector';
 export * from './remoteDataSelector';
 export * from './languageSelector';
-export * from './storeTokenIdInJsonEditorSelector';
 export * from './variablesColorSelector';
 export * from './variablesNumberSelector';
 export * from './variablesStringSelector';

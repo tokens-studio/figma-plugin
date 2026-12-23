@@ -3,7 +3,6 @@ import { compressToUTF16 } from 'lz-string';
 import omit from 'just-omit';
 import { createModel } from '@rematch/core';
 import extend from 'just-extend';
-import { v4 as uuidv4 } from 'uuid';
 import * as tokenStateReducers from './reducers/tokenState';
 import * as tokenStateEffects from './effects/tokenState';
 import { pushThemesToStudio } from './effects/tokenState/pushThemesToStudio';
@@ -43,7 +42,7 @@ import tokenTypes from '@/config/tokenType.defs.json';
 import { CompareStateType, findDifferentState } from '@/utils/findDifferentState';
 import { RenameTokensAcrossSetsPayload } from '@/types/payloads/RenameTokensAcrossSets';
 import { wrapTransaction } from '@/profiling/transaction';
-import addIdPropertyToTokens from '@/utils/addIdPropertyToTokens';
+import removeIdPropertyFromTokens from '@/utils/removeIdPropertyFromTokens';
 import { TokenFormat, TokenFormatOptions, setFormat } from '@/plugin/TokenFormatStoreClass';
 import { pushToTokensStudioOAuth } from '../providers/tokens-studio';
 import type { StudioSimpleView } from '@/types/StudioSimpleView';
@@ -305,7 +304,7 @@ export const tokenState = createModel<RootModel>()({
       usedTokenSet: data.usedTokenSets || state.usedTokenSet,
       themes: data.themes || state.themes,
       activeTheme: data.activeTheme || state.activeTheme,
-      tokens: addIdPropertyToTokens(data.sets ?? {}) || addIdPropertyToTokens(state.tokens),
+      tokens: parseTokenValues(data.sets ?? {}),
     }),
     addTokenSet: (state, name: string): TokenState => {
       if (name in state.tokens) {
@@ -392,7 +391,7 @@ export const tokenState = createModel<RootModel>()({
         ...state,
         tokens: {
           ...state.tokens,
-          ...addIdPropertyToTokens(values),
+          ...values,
         },
       };
     },
@@ -404,7 +403,7 @@ export const tokenState = createModel<RootModel>()({
     },
     setTokens: (state, newTokens: Record<string, AnyTokenList>) => ({
       ...state,
-      tokens: addIdPropertyToTokens(newTokens),
+      tokens: newTokens,
     }),
     createToken: (state, data: UpdateTokenPayload) => {
       let newTokens: TokenStore['values'] = {};
@@ -412,7 +411,7 @@ export const tokenState = createModel<RootModel>()({
       const existingToken = state.tokens[data.parent].find((n) => n.name === data.name);
       if (!existingToken) {
         newTokens = {
-          [data.parent]: [...state.tokens[data.parent], updateTokenPayloadToSingleToken(data, uuidv4())],
+          [data.parent]: [...state.tokens[data.parent], updateTokenPayloadToSingleToken(data)],
         };
       }
 
@@ -488,7 +487,6 @@ export const tokenState = createModel<RootModel>()({
                       $deprecated: data.$deprecated,
                       $extensions: data.$extensions,
                     } as UpdateTokenPayload,
-                    uuidv4(),
                   ),
                 } as SingleToken);
                 newTokens[tokenSet] = existingTokens;
@@ -504,7 +502,6 @@ export const tokenState = createModel<RootModel>()({
                   $deprecated: data.$deprecated,
                   $extensions: data.$extensions,
                 } as UpdateTokenPayload,
-                uuidv4(),
               );
               newTokens[tokenSet] = [...state.tokens[tokenSet], newToken as SingleToken];
             }
@@ -1106,7 +1103,10 @@ export const tokenState = createModel<RootModel>()({
       const params = { ...defaults, ...options };
       if (!rootState) return;
       try {
-        const tokensSize = checkStorageSize(rootState.tokenState.tokens);
+        const isLocal = rootState.uiState.storageType.provider === StorageProviderType.LOCAL;
+        // Tokens Studio ids left over from an earlier sync only cost space in the document. The state keeps them.
+        const storedTokens = isLocal ? removeIdPropertyFromTokens(rootState.tokenState.tokens) : rootState.tokenState.tokens;
+        const tokensSize = checkStorageSize(storedTokens);
         const themesSize = checkStorageSize(rootState.tokenState.themes);
 
         // Update the tokensSize in state if it has changed
@@ -1156,7 +1156,7 @@ export const tokenState = createModel<RootModel>()({
           },
           () => {
             // Compress tokens and themes
-            const compressedTokens = compressToUTF16(JSON.stringify(rootState.tokenState.tokens));
+            const compressedTokens = compressToUTF16(JSON.stringify(storedTokens));
             const compressedThemes = compressToUTF16(JSON.stringify(rootState.tokenState.themes));
 
             // Update the compressed values in state
@@ -1168,7 +1168,7 @@ export const tokenState = createModel<RootModel>()({
             updateTokensOnSources({
               tokens: params.shouldUpdateNodes ? rootState.tokenState.tokens : null,
               compressedTokens,
-              tokenValues: rootState.tokenState.tokens,
+              tokenValues: storedTokens,
               usedTokenSet: rootState.tokenState.usedTokenSet,
               themes: rootState.tokenState.themes,
               compressedThemes,
@@ -1176,7 +1176,7 @@ export const tokenState = createModel<RootModel>()({
               settings: rootState.settings,
               updatedAt: new Date().toISOString(),
               lastUpdatedAt: rootState.uiState.lastUpdatedAt ?? new Date().toISOString(),
-              isLocal: rootState.uiState.storageType.provider === StorageProviderType.LOCAL,
+              isLocal,
               editProhibited: rootState.tokenState.editProhibited,
               api: rootState.uiState.api,
               storageType: rootState.uiState.storageType,
@@ -1184,7 +1184,6 @@ export const tokenState = createModel<RootModel>()({
               checkForChanges: rootState.tokenState.checkForChanges,
               shouldSwapStyles: rootState.settings.shouldSwapStyles,
               collapsedTokenSets: rootState.tokenState.collapsedTokenSets,
-              storeTokenIdInJsonEditor: rootState.settings.storeTokenIdInJsonEditor,
               dispatch,
               tokenFormat: rootState.tokenState.tokenFormat,
               tokensSize: rootState.tokenState.tokensSize,
