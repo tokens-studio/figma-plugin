@@ -71,14 +71,36 @@ export default async function createLocalVariablesInPlugin(tokens: Record<string
     const overallConfig = getOverallConfig(themeInfo.themes, selectedThemes);
     const collections = await createNecessaryVariableCollections(themeInfo.themes, selectedThemes, settings);
 
-    // Calculate total number of variables for progress tracking
-    const totalVariableTokens = selectedThemeObjects.reduce((total, theme) => {
+    /**
+     * We perform a pre-flight scan across ALL selected themes. We count the variables for progress tracking, and build
+     * a global map (`providedPlatformsByVariable`) of every platform that HAS a value defined for a given variable name.
+     * Both happen in one pass, as resolving the tokens of a theme is slow.
+     * During the actual update (in setValuesOnVariable), we use this map:
+     * 1. If a platform is missing in the current mode BUT exists globally, we skip it (Aggregation mode).
+     * 2. If a platform is missing in the current mode AND doesn't exist anywhere, we safely remove it from Figma (Orphan Purging).
+     */
+    const providedPlatformsByVariable: Record<string, Set<string>> = {};
+    let totalVariableTokens = 0;
+    selectedThemeObjects.forEach((theme) => {
       const { tokensToCreate } = generateTokensToCreate({
         theme, tokens, overallConfig, serverResolvedTokens: deltaFor(serverResolvedTokens, theme.id),
       });
-      const variableTokenCount = tokensToCreate.filter((token) => checkIfTokenCanCreateVariable(token, settings)).length;
-      return total + variableTokenCount;
-    }, 0);
+      tokensToCreate.forEach((token) => {
+        if (checkIfTokenCanCreateVariable(token, settings)) totalVariableTokens += 1;
+
+        const figmaExtensions = token.$extensions?.['com.figma'] as FigmaExtensions;
+        if (figmaExtensions?.codeSyntax) {
+          const platforms = providedPlatformsByVariable[token.name] || new Set();
+          Object.keys(figmaExtensions.codeSyntax).forEach((key) => {
+            const syntax = getCodeSyntaxValue(figmaExtensions.codeSyntax as CodeSyntax, key);
+            if (syntax !== undefined) {
+              platforms.add(key.toLowerCase());
+            }
+          });
+          providedPlatformsByVariable[token.name] = platforms;
+        }
+      });
+    });
 
     // Complete preparation phase
     postToUI({
@@ -89,7 +111,6 @@ export default async function createLocalVariablesInPlugin(tokens: Record<string
     // Create a single global progress tracker for all variable creation
     let globalProgressTracker: ProgressTracker | null = null;
     const metadataUpdateTracker: Record<string, boolean> = {};
-    const providedPlatformsByVariable: Record<string, Set<string>> = {};
 
     if (totalVariableTokens > 10) {
       // First, ensure any previous job is completed to avoid UI counter accumulation
@@ -121,33 +142,6 @@ export default async function createLocalVariablesInPlugin(tokens: Record<string
       if (!a.$figmaIsExtension && b.$figmaIsExtension) return -1;
       // Both same type, maintain order
       return 0;
-    });
-
-    /**
-     * We perform a pre-flight scan across ALL selected themes. We build a global map
-     * (`providedPlatformsByVariable`) of every platform that HAS a value defined
-     * for a given variable name.
-     * During the actual update (in setValuesOnVariable), we use this map:
-     * 1. If a platform is missing in the current mode BUT exists globally, we skip it (Aggregation mode).
-     * 2. If a platform is missing in the current mode AND doesn't exist anywhere, we safely remove it from Figma (Orphan Purging).
-     */
-    selectedThemeObjects.forEach((theme) => {
-      const { tokensToCreate } = generateTokensToCreate({
-        theme, tokens, overallConfig, serverResolvedTokens: deltaFor(serverResolvedTokens, theme.id),
-      });
-      tokensToCreate.forEach((token) => {
-        const figmaExtensions = token.$extensions?.['com.figma'] as FigmaExtensions;
-        if (figmaExtensions?.codeSyntax) {
-          const platforms = providedPlatformsByVariable[token.name] || new Set();
-          Object.keys(figmaExtensions.codeSyntax).forEach((key) => {
-            const syntax = getCodeSyntaxValue(figmaExtensions.codeSyntax as CodeSyntax, key);
-            if (syntax !== undefined) {
-              platforms.add(key.toLowerCase());
-            }
-          });
-          providedPlatformsByVariable[token.name] = platforms;
-        }
-      });
     });
 
     // Process themes sequentially
