@@ -108,4 +108,8 @@ describe('modifyColor', () => {
       expect(modifyColor(baseColor, { ...alphaModifiers, space: spaceValue.space } as ColorModifier)).toEqual(spaceValue.output);
     });
   });
+
+  it('should read a percentage alpha', () => {
+    expect(modifyColor('#ff0033', { type: ColorModifierTypes.ALPHA, space: ColorSpaceTypes.SRGB, value: '30%' })).toEqual('rgb(100% 0% 20% / 0.3)');
+  });
 });

@@ -1,3 +1,5 @@
+import { ColorModifierTypes } from '@/constants/ColorModifierTypes';
+import { ColorModifier } from '@/types/Modifier';
 import { convertToFigmaColor } from './figmaTransforms/colors';
 
 // Mirrors Studio's Figma exporter (tokenscript/go/pkg/plugins/figma/composed_color.go) so
@@ -134,6 +136,17 @@ export function parseComposedColorReference(rawValue: unknown): ComposedColorRef
     ...(HEX_COLOR_REGEX.test(matched.base.trim()) ? { colorHexLiteral: matched.base.trim() } : {}),
     ...(opacityReference ? { opacityReference } : { opacityLiteral: alphaLiteral(matched.alpha) }),
   };
+}
+
+/**
+ * Composed color for a token, including its color modifier. An alpha modifier replaces the
+ * color's alpha, so it links like set_alpha(value, amount). The other modifiers change the
+ * color itself, which Figma can't express, so those tokens stay flat.
+ */
+export function getComposedColorForToken(rawValue: unknown, modifier?: ColorModifier): ComposedColorReference | null {
+  if (!modifier) return parseComposedColorReference(rawValue);
+  if (modifier.type !== ColorModifierTypes.ALPHA || typeof rawValue !== 'string') return null;
+  return parseComposedColorReference(`set_alpha(${rawValue}, ${modifier.value})`);
 }
 
 export function isVariableComposedColor(value: unknown): value is VariableComposedColor {
