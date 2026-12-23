@@ -236,7 +236,6 @@ export const CreateOrEditThemeForm: React.FC<React.PropsWithChildren<React.Props
   const debouncedTrackSearch = useDebouncedCallback((term: string) => {
     if (searchTerm.trim()) {
       track('Manage Themes Search', {
-        searchTerm: term.trim(),
         searchLength: term.trim().length,
         hasResults: filteredTreeOrListItems.length > 0,
         resultCount: filteredTreeOrListItems.length,
