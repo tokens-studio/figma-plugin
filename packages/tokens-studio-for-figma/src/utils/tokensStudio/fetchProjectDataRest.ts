@@ -39,14 +39,26 @@ export type ProjectData = {
   changeSetId: string;
   /** Whether the project is in Studio's Simple view, read again on every pull, with its collections and modes. */
   simpleView: StudioSimpleView;
+  /** False when Studio refuses the user's writes to this project (no `projects:write`). */
+  canEdit: boolean;
 };
 
-// The project itself, for `themes_simple_view_active`. A failed read fails the pull like any other read: taking
-// it as "not Simple" would show a Simple project's sets and themes as Advanced, with writes Studio then refuses.
-async function fetchThemesSimpleViewActive(apiBaseUrl: string, projectId: string, headers: HeadersInit): Promise<boolean> {
+/**
+ * Whether the user may change the project, from the permissions Studio sends with it. True when Studio sends none:
+ * a write it refuses is still taken back out.
+ */
+export function readCanEditProject(project: unknown): boolean {
+  return (project as any)?.data?.meta?.permissions?.can_update !== false;
+}
+
+// The project itself, for `themes_simple_view_active` and the user's permissions. A failed read fails the pull like
+// any other read: taking it as "not Simple" would show a Simple project's sets and themes as Advanced, with writes
+// Studio then refuses.
+async function fetchProject(apiBaseUrl: string, projectId: string, headers: HeadersInit) {
   const res = await fetch(`${apiBaseUrl}/api/v1/projects/${projectId}`, { headers });
   if (!res.ok) throw await studioApiErrorFromResponse(res, 'Failed to fetch project');
-  return readThemesSimpleViewActive(await res.json());
+  const project = await res.json();
+  return { themesSimpleViewActive: readThemesSimpleViewActive(project), canEdit: readCanEditProject(project) };
 }
 
 function transformTokenValue(token: any): unknown {
@@ -113,12 +125,12 @@ export async function fetchProjectDataRest(
   const branchQuery = `change_set_id=${encodeURIComponent(changeSetId)}`;
 
   // 2. Fetch all required data concurrently
-  const [tokensRes, tokenSetsData, themeGroupsData, themeOptionsData, themesSimpleViewActive] = await Promise.all([
+  const [tokensRes, tokenSetsData, themeGroupsData, themeOptionsData, project] = await Promise.all([
     fetch(`${apiBaseUrl}/api/v1/projects/${projectId}/tokens?${branchQuery}&per_page=10000`, { headers }),
     fetchAllPages(`${apiBaseUrl}/api/v1/projects/${projectId}/token_sets?${branchQuery}&per_page=100`, headers, 'token sets'),
     fetchAllPages(`${apiBaseUrl}/api/v1/projects/${projectId}/theme_groups?${branchQuery}&per_page=100`, headers, 'theme groups'),
     fetchAllPages(`${apiBaseUrl}/api/v1/projects/${projectId}/theme_options?${branchQuery}&per_page=1000`, headers, 'theme options'),
-    fetchThemesSimpleViewActive(apiBaseUrl, projectId, headers),
+    fetchProject(apiBaseUrl, projectId, headers),
   ]);
 
   const handleFetchResponse = async (res: Response, resourceName: string) => {
@@ -350,6 +362,7 @@ export async function fetchProjectDataRest(
     });
   }
 
+  const { themesSimpleViewActive, canEdit } = project;
   const simpleView: StudioSimpleView = {
     projectId,
     active: themesSimpleViewActive,
@@ -367,5 +380,6 @@ export async function fetchProjectDataRest(
     changeSetId,
     hasExceededPaginationLimit,
     simpleView,
+    canEdit,
   };
 }

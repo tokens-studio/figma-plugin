@@ -384,6 +384,7 @@ function pullStudioProject(): Promise<void> {
     const setsAfter = (projectData.tokenSets ?? {}) as Record<string, { id?: string }>;
 
     store.dispatch.tokenState.setStudioSimpleView(projectData.simpleView);
+    store.dispatch.tokenState.setEditProhibited(!projectData.canEdit);
     store.dispatch.tokenState.setTokenData({
       values,
       themes,
@@ -453,7 +454,9 @@ export function useTokensStudioOAuth() {
       }
       // Read on every pull: Studio can switch a project between Simple and Advanced view on its own.
       dispatch.tokenState.setStudioSimpleView(projectData.simpleView);
-      // OAuth mode intentionally allows editing — write-back is handled via REST actions.
+      // Each change is written to Studio as it is made: a user Studio refuses writes from gets the project read-only,
+      // so the plugin doesn't send writes that can only fail.
+      dispatch.tokenState.setEditProhibited(!projectData.canEdit);
       dispatch.tokenState.setServerResolverContext({
         projectId: context.id,
         changeSetId: projectData.changeSetId,
@@ -624,6 +627,7 @@ export function useTokensStudioOAuth() {
         const { tokens: newTokens, themes: newThemes, tokenSetOrder } = projectData;
         forgetStudioSlices();
         dispatch.tokenState.setStudioSimpleView(projectData.simpleView);
+        dispatch.tokenState.setEditProhibited(!projectData.canEdit);
 
         const { themes } = store.getState().tokenState;
         const alignedNewThemes = newThemes.map((remoteTheme) => {
