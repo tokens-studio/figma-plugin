@@ -99,5 +99,6 @@
   "readMoreBitBucket": "बिटबकेट सिंक गाइड पढ़ें.",
   "readMoreGitHub": "GitHub सिंक गाइड पढ़ें.",
   "readMoreGitLab": "GitLab सिंक गाइड पढ़ें.",
-  "baseUrlHelpText": "यदि आपका संगठन एंटरप्राइज़ सर्वर चला रहा है तो जोड़ें"
+  "baseUrlHelpText": "यदि आपका संगठन एंटरप्राइज़ सर्वर चला रहा है तो जोड़ें",
+  "connectedProject": "कनेक्टेड प्रोजेक्ट"
 }

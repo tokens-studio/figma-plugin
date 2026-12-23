@@ -6,6 +6,7 @@ import { createMockStore, render } from '../../../tests/config/setupTest';
 import StorageItem from './StorageItem';
 import { useAuthStore } from '@/app/store/useAuthStore';
 import { StorageProviderType } from '@/constants/StorageProviderType';
+import { getStudioSimpleView } from '@/selectors/studioSimpleViewSelector';
 import type { Organization } from '@/types/oauth';
 import type { StorageTypeCredentials } from '@/types/StorageType';
 
@@ -115,16 +116,13 @@ describe('StorageItem', () => {
 
   describe('Tokens Studio orgs', () => {
     const mockSetActiveOrganization = jest.fn();
-    const mockSetActiveProject = jest.fn();
 
     beforeEach(() => {
       mockLoadProjectTokens.mockReset();
       mockSetActiveOrganization.mockReset();
-      mockSetActiveProject.mockReset();
       useAuthStore.setState({
         organizations: [freeOrg, pluginOnlyOrg, variablesOrg, noAccessOrg, missingAccessOrg],
         setActiveOrganization: mockSetActiveOrganization,
-        setActiveProject: mockSetActiveProject,
       });
     });
 
@@ -141,7 +139,7 @@ describe('StorageItem', () => {
       });
 
       expect(mockSetActiveOrganization).toHaveBeenCalledWith('free', { persist: false });
-      expect(mockLoadProjectTokens).toHaveBeenCalledWith('project-free', undefined, 'free');
+      expect(mockLoadProjectTokens).toHaveBeenCalledWith('project-free', 'main', 'free');
     });
 
     it('loads the projects of an org that is not active yet, then opens its first one', async () => {
@@ -154,19 +152,26 @@ describe('StorageItem', () => {
         }));
       });
       useAuthStore.setState({ organizations: [unloaded], fetchProjects: mockFetchProjects });
-      const result = render(<StorageItem
-        item={{
-          ...studioItem(freeOrg), orgId: 'unloaded', internalId: 'tokens-studio-unloaded', id: '',
-        } as StorageTypeCredentials}
-        onEdit={onEdit}
-      />);
+      const mockStore = createMockStore({});
+      const result = render(
+        <Provider store={mockStore}>
+          <StorageItem
+            item={{
+              ...studioItem(freeOrg), orgId: 'unloaded', internalId: 'tokens-studio-unloaded', id: '',
+            } as StorageTypeCredentials}
+            onEdit={onEdit}
+          />
+        </Provider>,
+      );
 
       await act(async () => {
         await userEvent.click(result.getByTestId('button-storage-item-apply'));
       });
 
       expect(mockFetchProjects).toHaveBeenCalledWith('unloaded');
-      expect(mockLoadProjectTokens).toHaveBeenCalledWith('project-loaded', undefined, 'unloaded');
+      expect(mockLoadProjectTokens).toHaveBeenCalledWith('project-loaded', 'main', 'unloaded');
+      // The connection is named after the project it opened, not after the org's row.
+      expect(mockStore.getState().uiState.api).toMatchObject({ id: 'project-loaded', name: 'Loaded' });
     });
 
     it('says so when an org has no projects to open', async () => {
@@ -229,7 +234,111 @@ describe('StorageItem', () => {
       expect(result.getByText('active')).toBeInTheDocument();
       expect(result.getByTestId('storage-item-sync-blocked')).toHaveTextContent('planCantSyncConnected');
       expect(result.queryByTestId('button-storage-item-apply')).not.toBeInTheDocument();
-      expect(result.getByRole('button', { name: /Project none/ })).toBeDisabled();
+    });
+
+    describe('project cards', () => {
+      const projects = [
+        { id: 'project-one', name: 'Project one', avatarSeed: 'seedone' },
+        { id: 'project-two', name: 'Project two', avatarSeed: 'seedtwo' },
+      ];
+      const org = { ...freeOrg, projects: { data: projects } };
+      const card = (projectId: string) => ({
+        provider: StorageProviderType.TOKENS_STUDIO_OAUTH,
+        internalId: `tokens-studio-${org.id}`,
+        name: projects.find((p) => p.id === projectId)!.name,
+        orgId: org.id,
+        id: projectId,
+      } as StorageTypeCredentials);
+
+      beforeEach(() => {
+        useAuthStore.setState({
+          organizations: [org],
+          activeOrganization: org,
+          activeOrganizationId: org.id,
+        });
+      });
+
+      it('shows the project with its org and plan, and no project dropdown', () => {
+        const result = render(<StorageItem item={card('project-two')} onEdit={onEdit} />);
+
+        expect(result.getByText('Project two')).toBeInTheDocument();
+        expect(result.getByText('Org free')).toBeInTheDocument();
+        expect(result.getByText('Free')).toBeInTheDocument();
+        expect(result.queryByRole('button', { name: /Project one/ })).not.toBeInTheDocument();
+        expect(result.queryByText('Select Project')).not.toBeInTheDocument();
+      });
+
+      it('opens the card\'s own project on Apply', async () => {
+        const result = render(<StorageItem item={card('project-two')} onEdit={onEdit} />);
+
+        await act(async () => {
+          await userEvent.click(result.getByTestId('button-storage-item-apply'));
+        });
+
+        expect(mockLoadProjectTokens).toHaveBeenCalledWith('project-two', 'main', 'free');
+      });
+
+      it('stores the main branch, without a change set from an earlier connection', async () => {
+        const mockStore = createMockStore({});
+        const result = render(
+          <Provider store={mockStore}>
+            <StorageItem item={{ ...card('project-two'), changeSetId: 'old-change-set' } as StorageTypeCredentials} onEdit={onEdit} />
+          </Provider>,
+        );
+
+        await act(async () => {
+          await userEvent.click(result.getByTestId('button-storage-item-apply'));
+        });
+
+        const { api, localApiState } = mockStore.getState().uiState;
+        [api, localApiState].forEach((stored) => {
+          expect(stored).toMatchObject({ id: 'project-two', branch: 'main' });
+          expect((stored as any).changeSetId).toBeUndefined();
+        });
+      });
+
+      it('keeps the Simple view read for the project it applies, switching from another project of the org', async () => {
+        const mockStore = createMockStore({
+          uiState: {
+            storageType: card('project-one'), localApiState: card('project-one'), api: card('project-one'), apiProviders: [],
+          } as any,
+        });
+        mockLoadProjectTokens.mockImplementationOnce(async (projectId: string) => {
+          mockStore.dispatch.tokenState.setStudioSimpleView({ projectId, active: true, collections: [] });
+        });
+        const result = render(
+          <Provider store={mockStore}>
+            <StorageItem item={card('project-two')} onEdit={onEdit} />
+          </Provider>,
+        );
+
+        await act(async () => {
+          await userEvent.click(result.getByTestId('button-storage-item-apply'));
+        });
+
+        expect(getStudioSimpleView(mockStore.getState())).toEqual({ projectId: 'project-two', active: true, collections: [] });
+      });
+
+      it('is active only for the project this file syncs with', () => {
+        const mockStore = createMockStore({
+          uiState: { storageType: card('project-one'), localApiState: card('project-one'), apiProviders: [] } as any,
+        });
+        const one = render(
+          <Provider store={mockStore}>
+            <StorageItem item={card('project-one')} onEdit={onEdit} />
+          </Provider>,
+        );
+        expect(one.getByText('active')).toBeInTheDocument();
+        one.unmount();
+
+        const two = render(
+          <Provider store={mockStore}>
+            <StorageItem item={card('project-two')} onEdit={onEdit} />
+          </Provider>,
+        );
+        expect(two.queryByText('active')).not.toBeInTheDocument();
+        expect(two.getByTestId('button-storage-item-apply')).toBeInTheDocument();
+      });
     });
   });
 });

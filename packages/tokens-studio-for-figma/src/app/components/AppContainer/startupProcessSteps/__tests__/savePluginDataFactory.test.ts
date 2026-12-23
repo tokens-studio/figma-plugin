@@ -90,7 +90,7 @@ describe('savePluginDataFactory', () => {
       await savePluginDataFactory(createMockStore({}).dispatch, params)();
 
       expect(refreshTokens).toHaveBeenCalledTimes(1);
-      expect(mockFetchUserData).toHaveBeenCalledWith(refreshed, undefined, undefined);
+      expect(mockFetchUserData).toHaveBeenCalledWith(refreshed, undefined);
     });
 
     it('skips fetchUserData when the startup refresh was refused and signed the user out', async () => {
@@ -120,7 +120,7 @@ describe('savePluginDataFactory', () => {
       await savePluginDataFactory(createMockStore({}).dispatch, params)();
 
       expect(useAuthStore.getState().activeOrganizationId).toBe('saved-org');
-      expect(mockFetchUserData).toHaveBeenCalledWith(params.oauthTokens, 'project-1', 'file-org');
+      expect(mockFetchUserData).toHaveBeenCalledWith(params.oauthTokens, 'file-org');
     });
 
     it('uses the saved org for a file that does not sync with Studio', async () => {

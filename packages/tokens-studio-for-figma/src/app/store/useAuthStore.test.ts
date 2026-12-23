@@ -125,7 +125,7 @@ describe('useAuthStore Pro and plan labels', () => {
   it('uses the org a Studio-synced file syncs with, without saving it for other files', async () => {
     useAuthStore.setState({ activeOrganizationId: 'paid' });
 
-    await useAuthStore.getState().fetchUserData(tokens, undefined, 'free');
+    await useAuthStore.getState().fetchUserData(tokens, 'free');
 
     expect(useAuthStore.getState().activeOrganizationId).toBe('free');
     expect(useAuthStore.getState().isPro).toBe(false);
@@ -135,7 +135,7 @@ describe('useAuthStore Pro and plan labels', () => {
   it("keeps the saved org when the file's org isn't one of the user's", async () => {
     useAuthStore.setState({ activeOrganizationId: 'free' });
 
-    await useAuthStore.getState().fetchUserData(tokens, undefined, 'someone-elses-org');
+    await useAuthStore.getState().fetchUserData(tokens, 'someone-elses-org');
 
     expect(useAuthStore.getState().activeOrganizationId).toBe('free');
     expect(savedOrgMessages()).toHaveLength(0);
@@ -168,6 +168,21 @@ describe('useAuthStore Pro and plan labels', () => {
     expect(messageSpy).toHaveBeenCalledWith(expect.objectContaining({ activeOrganizationId: 'paid' }));
   });
 
+  it('remembers the org picked in Subscription for the session, not the one a file makes active', async () => {
+    useAuthStore.setState({ activeOrganizationId: 'paid', pickedOrganizationId: null });
+    await useAuthStore.getState().fetchUserData(tokens);
+    // The choice saved for all files isn't a pick made in this session.
+    expect(useAuthStore.getState().pickedOrganizationId).toBeNull();
+
+    useAuthStore.getState().setActiveOrganization('trial');
+    useAuthStore.getState().setActiveOrganization('free', { persist: false });
+    expect(useAuthStore.getState().activeOrganizationId).toBe('free');
+    expect(useAuthStore.getState().pickedOrganizationId).toBe('trial');
+
+    await useAuthStore.getState().logout();
+    expect(useAuthStore.getState().pickedOrganizationId).toBeNull();
+  });
+
   it('labels plans from plan_status', async () => {
     await loadOrganizations();
     const label = (id: string) => getPlanDisplayName(useAuthStore.getState().organizations.find((o) => o.id === id)?.subscription);
@@ -184,6 +199,43 @@ describe('useAuthStore Pro and plan labels', () => {
     await loadOrganizations();
     const org = useAuthStore.getState().organizations.find((o) => o.id === 'variables');
     expect(org?.subscription?.plan_type).toBe('variables');
+  });
+
+  // Shape of GET /api/v1/projects (studio-on-rails ProjectsController#index).
+  it('keeps each project\'s avatar seed and image, so its card shows the avatar Studio shows', async () => {
+    global.fetch = jest.fn(async (url: RequestInfo | URL) => {
+      const href = String(url);
+      if (href.endsWith('/api/v1/auth/me')) return jsonResponse({ data: { id: 'user-1', attributes: { email: 'a@b.c' } } });
+      if (href.endsWith('/api/v1/organizations')) return jsonResponse(organizationsResponse);
+      if (href.includes('/api/v1/projects?organization_id=paid')) {
+        return jsonResponse({
+          data: [
+            { type: 'projects', id: 'p1', attributes: { name: 'One', avatar_seed: 'a1b2c3d4e5f6', image_url: null } },
+            {
+              type: 'projects',
+              id: 'p2',
+              attributes: {
+                name: 'Two', avatar_seed: 'b2', image_url: 'https://example.com/two.png', themes_simple_view_active: true,
+              },
+            },
+          ],
+        });
+      }
+      return jsonResponse({ data: [] });
+    }) as unknown as typeof fetch;
+    useAuthStore.setState({ oauthTokens: { accessToken: 'token' } as any });
+
+    await loadOrganizations();
+    await useAuthStore.getState().fetchProjects('paid');
+
+    const projects = useAuthStore.getState().organizations.find((o) => o.id === 'paid')?.projects.data;
+    expect(projects).toEqual([
+      expect.objectContaining({ id: 'p1', avatarSeed: 'a1b2c3d4e5f6', imageUrl: undefined }),
+      expect.objectContaining({
+        id: 'p2', avatarSeed: 'b2', imageUrl: 'https://example.com/two.png', themesSimpleViewActive: true,
+      }),
+    ]);
+    expect(projects?.[0]).not.toHaveProperty('themesSimpleViewActive');
   });
 });
 

@@ -3,7 +3,7 @@
   "tryAgain": "Try Again",
   "logout": "Log out",
   "organisation": "Organisation",
-  "manageOrg": "Manage Org",
+  "openInStudio": "Open in Studio",
   "currentPlan": "Current plan",
   "plan": "Plan",
   "managePlan": "Manage Plan",
@@ -17,6 +17,5 @@
   "codeExpiresIn": "Code expires in:",
   "waitingForAuthorization": "Waiting for authorization...",
   "activatePlanDescriptionPrefix": "To activate plan go through registration process and then check your email or this link",
-  "activatePlanDescriptionSuffix": "to grab license key",
-  "signOutToEnterLicense": "Por favor cierre sesión en su cuenta de Tokens Studio para ingresar o administrar una clave de licencia heredada."
+  "activatePlanDescriptionSuffix": "to grab license key"
 }

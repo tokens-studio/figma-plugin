@@ -72,6 +72,9 @@ export type Project = {
   id: string;
   name: string;
   slug?: string;
+  // Studio's generated avatar for a project without an image is drawn from this seed.
+  avatarSeed?: string;
+  imageUrl?: string;
   // Studio's `themes_simple_view_active`: the project is in Simple view, where Studio owns its token sets.
   // Missing means it isn't. Every pull reads it again (`tokenState.studioSimpleView`), which is what the
   // plugin's Simple view behaviour follows.
@@ -81,6 +84,7 @@ export type Project = {
 export type Organization = {
   name: string;
   avatarUrl?: string;
+  avatarSeed?: string;
   id: string;
   slug?: string;
   current_user_seat_type?: string;

@@ -99,5 +99,6 @@
   "readMoreBitBucket": "Lees de Bitbucket-synchronisatiehandleiding.",
   "readMoreGitHub": "Lees de GitHub-synchronisatiehandleiding.",
   "readMoreGitLab": "Lees de GitLab-synchronisatiegids.",
-  "baseUrlHelpText": "Voeg toe als uw organisatie een bedrijfsserver gebruikt"
+  "baseUrlHelpText": "Voeg toe als uw organisatie een bedrijfsserver gebruikt",
+  "connectedProject": "Verbonden project"
 }
