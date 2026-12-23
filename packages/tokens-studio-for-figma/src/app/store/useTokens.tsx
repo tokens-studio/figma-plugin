@@ -477,6 +477,7 @@ export default function useTokens() {
       }, [] as string[]);
 
       let stylesAssigned = false;
+      const linkedThemeIds = new Set<string>();
       try {
         for (const themeId of selectedThemes) {
           const selectedTheme = themes.find((theme) => theme.id === themeId);
@@ -524,7 +525,12 @@ export default function useTokens() {
 
               Object.assign(allStyleIds, createStylesResult.styleIds);
 
+              // Any selected theme can receive links here, not only this one. The reducer replaces those that do.
+              const themesBefore = store.getState().tokenState.themes;
               dispatch.tokenState.assignStyleIdsToCurrentTheme({ styleIds: createStylesResult.styleIds, tokens: tokensToCreate, selectedThemes });
+              store.getState().tokenState.themes.forEach((theme, index) => {
+                if (theme !== themesBefore[index]) linkedThemeIds.add(theme.id);
+              });
               stylesAssigned = true;
             } else {
               notifyToUI(`No styles created for theme: ${selectedTheme.name}. Make sure some sets are enabled.`, { error: true });
@@ -532,9 +538,9 @@ export default function useTokens() {
           }
         }
       } finally {
-        // A theme can receive references from any iteration, so push every selected theme.
+        // Tokens Studio replaces a theme's links as a whole, so saving a theme that received none could undo newer ones.
         if (stylesAssigned) {
-          await dispatch.tokenState.pushThemesToStudio(selectedThemes);
+          await dispatch.tokenState.pushThemesToStudio(Array.from(linkedThemeIds));
         }
       }
 
@@ -568,7 +574,7 @@ export default function useTokens() {
 
       dispatch.uiState.completeJob(BackgroundJobs.UI_CREATE_STYLES);
     },
-    [dispatch.tokenState, tokens, settings, themes, dispatch.uiState, serverResolvedTokens],
+    [dispatch.tokenState, tokens, settings, themes, dispatch.uiState, serverResolvedTokens, store],
   );
 
   const renameStylesFromTokens = useCallback(
