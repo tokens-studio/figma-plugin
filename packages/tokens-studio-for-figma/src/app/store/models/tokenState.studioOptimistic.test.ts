@@ -558,6 +558,22 @@ describe('Tokens Studio writes are optimistic', () => {
     });
   });
 
+  describe('in a project the user may only view', () => {
+    afterEach(() => {
+      store.dispatch.tokenState.setEditProhibited(false);
+    });
+
+    it('sends nothing to Studio and shows no error', async () => {
+      store.dispatch.tokenState.setEditProhibited(true);
+      store.dispatch.tokenState.setTokenSetOrder(['brand', 'global']);
+      store.dispatch.tokenState.editToken({ ...color('existing', '#eee'), $extensions: { id: 't-existing' } });
+      await whenStudioWritesIdle();
+
+      expect(sent).toEqual([]);
+      expect(notifyToUI).not.toHaveBeenCalledWith(expect.anything(), { error: true });
+    });
+  });
+
   describe('reordering token sets', () => {
     it('puts the sets back in their order when Studio refuses the new one, and says so', async () => {
       const before = sets();

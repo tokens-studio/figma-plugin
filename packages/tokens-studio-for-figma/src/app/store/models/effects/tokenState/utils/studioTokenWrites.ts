@@ -198,9 +198,10 @@ export function updateStudioTokenSet(rootState: RootState, name: string, action:
 export const REORDER_CONCURRENCY = 4;
 
 /**
- * Sends the requests, `concurrency` at a time, and stops sending at the first one Studio refuses: the whole change is
- * taken back out then, and when the user may not change the project (403) or isn't signed in (401), every other
- * request would be refused too. Requests already on their way are waited for. `saved` counts those Studio took.
+ * Sends the requests, `concurrency` at a time, and stops sending at the first one that fails: Studio refused it, or
+ * didn't answer in time. A refusal takes the whole change back out, and when the user may not change the project (403)
+ * or isn't signed in (401), every other request would be refused too. After a timeout the plugin pulls the project to
+ * see what Studio kept. Requests already on their way are waited for. `saved` counts those Studio took.
  */
 export async function sendUntilRefused(
   sends: (() => Promise<unknown>)[],

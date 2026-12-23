@@ -97,14 +97,23 @@ export default function TokenSetTree({
       }));
   }, [externalItems, tokenFilter, tokens]);
 
+  // The order last sent to bring the sets in line with their folders. When the remote refuses it, the plugin goes
+  // back to the old order, which differs from the folders again: sending the same order again would never end.
+  const lastFolderOrder = React.useRef<string[] | null>(null);
+
   React.useEffect(() => {
-    // Compare saved tokenSet order with GUI tokenSet order and update the tokenSet if there is a difference
-    if (!isEqual(Object.keys(tokens), externalItems.filter(({ isLeaf }) => isLeaf).map(({ path }) => path))) {
-      debouncedOnReorder(filteredSetItems.filter(({ isLeaf }) => isLeaf).map(({ path }) => path));
+    // Compare saved tokenSet order with GUI tokenSet order and update the tokenSet if there is a difference.
+    // A read-only project keeps its order: the change would be refused.
+    if (!editProhibited && !isEqual(Object.keys(tokens), externalItems.filter(({ isLeaf }) => isLeaf).map(({ path }) => path))) {
+      const folderOrder = filteredSetItems.filter(({ isLeaf }) => isLeaf).map(({ path }) => path);
+      if (!isEqual(folderOrder, lastFolderOrder.current)) {
+        lastFolderOrder.current = folderOrder;
+        debouncedOnReorder(folderOrder);
+      }
     }
     // Filter externalItems based on tokenFilter. Filter on the children as well as the name of the set
     setItems(filteredSetItems);
-  }, [externalItems, tokens, debouncedOnReorder, tokenFilter, filteredSetItems]);
+  }, [externalItems, tokens, debouncedOnReorder, tokenFilter, filteredSetItems, editProhibited]);
 
   const determineCheckedState = useCallback((item: TreeItem) => {
     if (item.isLeaf) {
