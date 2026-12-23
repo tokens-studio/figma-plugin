@@ -143,8 +143,6 @@ const mockStartupParams: Omit<StartupMessage, 'licenseKey'> = {
   },
   oauthTokens: null,
   initialLoad: true,
-  usedEmail: null,
-  authData: null,
   selectedExportThemes: [],
   activeOrganizationId: null,
 };

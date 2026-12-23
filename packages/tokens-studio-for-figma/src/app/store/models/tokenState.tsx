@@ -10,7 +10,6 @@ import { pushThemesToStudio } from './effects/tokenState/pushThemesToStudio';
 import parseTokenValues from '@/utils/parseTokenValues';
 import { notifyToUI } from '@/plugin/notifiers';
 import parseJson from '@/utils/parseJson';
-import { TokenData } from '@/types/SecondScreen';
 import updateTokensOnSources from '../updateSources';
 import {
   AnyTokenList, ImportToken, SingleToken, TokenStore, TokenToRename,
@@ -300,13 +299,6 @@ export const tokenState = createModel<RootModel>()({
         ],
       };
     },
-    setNewTokenData: (state, data: TokenData['synced_data']) => ({
-      ...state,
-      usedTokenSet: data.usedTokenSets || state.usedTokenSet,
-      themes: data.themes || state.themes,
-      activeTheme: data.activeTheme || state.activeTheme,
-      tokens: addIdPropertyToTokens(data.sets ?? {}) || addIdPropertyToTokens(state.tokens),
-    }),
     addTokenSet: (state, name: string): TokenState => {
       if (name in state.tokens) {
         notifyToUI('Token set already exists', { error: true });

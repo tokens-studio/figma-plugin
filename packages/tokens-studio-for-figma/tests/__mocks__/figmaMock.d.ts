@@ -3,6 +3,7 @@ export const dispatchFigmaEvent: jest.Mock;
 export const mockOn: jest.Mock;
 export const mockGetAsync: jest.Mock;
 export const mockSetAsync: jest.Mock;
+export const mockDeleteAsync: jest.Mock;
 export const mockNotify: jest.Mock;
 export const mockUiPostMessage: jest.Mock;
 export const mockGetLocalPaintStyles: jest.Mock;
