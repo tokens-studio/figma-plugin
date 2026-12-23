@@ -6,6 +6,7 @@ import { notifyToUI } from '@/plugin/notifiers';
 import { fetchProjectDataRest } from '@/utils/tokensStudio/fetchProjectDataRest';
 import { RestTimeoutError } from '@/utils/tokensStudio/RestTimeoutError';
 import { hasPendingStudioWrites, whenStudioWritesIdle } from '../providers/tokens-studio/studioWrites';
+import { REORDER_CONCURRENCY } from './effects/tokenState/utils/studioTokenWrites';
 import { reloadStudioProject } from '../providers/tokens-studio/tokensStudioOAuth';
 
 // Writes to Tokens Studio show in the plugin at once. Studio answers later; a refusal takes the change back out.
@@ -202,6 +203,16 @@ describe('Tokens Studio writes are optimistic', () => {
 
     afterEach(() => {
       jest.mocked(fetchProjectDataRest).mockReset().mockResolvedValue(null);
+    });
+
+    it('makes the project read-only when Studio says the user may not change it', async () => {
+      jest.mocked(fetchProjectDataRest).mockImplementation(async () => ({ ...studioCopy(), canEdit: false }) as any);
+      await reloadStudioProject();
+      expect(store.getState().tokenState.editProhibited).toBe(true);
+
+      jest.mocked(fetchProjectDataRest).mockImplementation(async () => ({ ...studioCopy(), canEdit: true }) as any);
+      await reloadStudioProject();
+      expect(store.getState().tokenState.editProhibited).toBe(false);
     });
 
     it('puts a refused edit back to what Studio has, and says which edit failed', async () => {
@@ -547,6 +558,22 @@ describe('Tokens Studio writes are optimistic', () => {
     });
   });
 
+  describe('in a project the user may only view', () => {
+    afterEach(() => {
+      store.dispatch.tokenState.setEditProhibited(false);
+    });
+
+    it('sends nothing to Studio and shows no error', async () => {
+      store.dispatch.tokenState.setEditProhibited(true);
+      store.dispatch.tokenState.setTokenSetOrder(['brand', 'global']);
+      store.dispatch.tokenState.editToken({ ...color('existing', '#eee'), $extensions: { id: 't-existing' } });
+      await whenStudioWritesIdle();
+
+      expect(sent).toEqual([]);
+      expect(notifyToUI).not.toHaveBeenCalledWith(expect.anything(), { error: true });
+    });
+  });
+
   describe('reordering token sets', () => {
     it('puts the sets back in their order when Studio refuses the new one, and says so', async () => {
       const before = sets();
@@ -580,6 +607,50 @@ describe('Tokens Studio writes are optimistic', () => {
 
       expect(sets()).toEqual(['brand', 'global']);
       expect(notifyToUI).not.toHaveBeenCalledWith(expect.stringContaining('Couldn\'t reorder'), expect.anything());
+    });
+
+    describe('in a project with many sets', () => {
+      const names = Array.from({ length: 20 }, (_, i) => `set-${i}`);
+
+      beforeEach(() => {
+        store.dispatch.tokenState.setTokens(Object.fromEntries(names.map((name) => [name, []])) as any);
+        store.dispatch.tokenState.setTokenSetMetadata(Object.fromEntries(names.map((name) => [name, { id: `s-${name}` }])));
+        store.dispatch.tokenState.setRemoteData({ tokens: tokens(), themes: [], metadata: { tokenSetOrder: names } } as any);
+      });
+
+      it('sends a few requests at a time', async () => {
+        store.dispatch.tokenState.setTokenSetOrder([...names].reverse());
+
+        await waiting(REORDER_CONCURRENCY);
+        await flush();
+        expect(sent).toHaveLength(REORDER_CONCURRENCY);
+        for (let i = 0; i < names.length; i += 1) {
+          // eslint-disable-next-line no-await-in-loop
+          await waiting(1);
+          ok();
+        }
+        await whenStudioWritesIdle();
+
+        expect(sent).toHaveLength(names.length);
+        expect(sets()).toEqual([...names].reverse());
+      });
+
+      it('stops sending when Studio refuses the user\'s writes, and puts the sets back', async () => {
+        const forbidden = 'You do not have permission to modify this project. Required permission: projects:write';
+        store.dispatch.tokenState.setTokenSetOrder([...names].reverse());
+
+        await waiting(REORDER_CONCURRENCY);
+        answer({ status: 403, body: { errors: [{ detail: forbidden }] } });
+        await flush();
+        // Studio still answers the requests that were already on their way.
+        for (let i = 1; i < REORDER_CONCURRENCY; i += 1) ok();
+        await whenStudioWritesIdle();
+
+        // Only the requests already on their way: none after the refusal.
+        expect(sent).toHaveLength(REORDER_CONCURRENCY);
+        expect(sets()).toEqual(names);
+        expect(notifyToUI).toHaveBeenCalledWith(`Couldn't reorder token sets: ${forbidden}`, { error: true });
+      });
     });
 
     it('keeps the later order when an earlier reorder is refused while the later one is on its way', async () => {

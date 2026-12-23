@@ -95,6 +95,19 @@ describe('fetchProjectDataRest: Simple view', () => {
     expect(data?.themes).toHaveLength(2);
   });
 
+  it('reads whether the user may change the project', async () => {
+    mockStudio(base({ data: { id: 'p1', attributes: { name: 'Northwind' }, meta: { permissions: { can_read: true, can_update: false } } } }));
+    expect((await fetchProjectDataRest('token', API, 'p1', 'main')).canEdit).toBe(false);
+
+    mockStudio(base({ data: { id: 'p1', attributes: { name: 'Northwind' }, meta: { permissions: { can_read: true, can_update: true } } } }));
+    expect((await fetchProjectDataRest('token', API, 'p1', 'main')).canEdit).toBe(true);
+  });
+
+  it('lets the user change a project Studio sends no permissions for', async () => {
+    mockStudio(base({ data: { id: 'p1', attributes: { name: 'Northwind' } } }));
+    expect((await fetchProjectDataRest('token', API, 'p1', 'main')).canEdit).toBe(true);
+  });
+
   it('fails the pull when the project read fails, rather than show a Simple project as Advanced', async () => {
     mockStudio(base(() => ({
       ok: false, status: 500, statusText: 'Server Error', json: async () => ({}),

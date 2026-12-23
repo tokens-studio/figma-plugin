@@ -97,6 +97,9 @@ async function sendToTokensStudioOAuth({
   context, action, data, successCallback, rethrowErrors, notifyOnSuccess = true, batch,
 }: PushToTokensStudioOAuth) {
   if (batch?.signedOut) return null;
+  // Studio refuses every write to a project the user may only view: send none. The change stays in the plugin, as
+  // a variable export's links to themes do, and the UI offers no edits that need Studio.
+  if (store.getState().tokenState.editProhibited) return null;
   let accessToken: string;
   try {
     // Throws when signed out, so the write is reported like any other that wasn't saved.
@@ -384,6 +387,7 @@ function pullStudioProject(): Promise<void> {
     const setsAfter = (projectData.tokenSets ?? {}) as Record<string, { id?: string }>;
 
     store.dispatch.tokenState.setStudioSimpleView(projectData.simpleView);
+    store.dispatch.tokenState.setEditProhibited(projectData.canEdit === false);
     store.dispatch.tokenState.setTokenData({
       values,
       themes,
@@ -453,7 +457,9 @@ export function useTokensStudioOAuth() {
       }
       // Read on every pull: Studio can switch a project between Simple and Advanced view on its own.
       dispatch.tokenState.setStudioSimpleView(projectData.simpleView);
-      // OAuth mode intentionally allows editing — write-back is handled via REST actions.
+      // Each change is written to Studio as it is made: a user Studio refuses writes from gets the project read-only,
+      // so the plugin doesn't send writes that can only fail.
+      dispatch.tokenState.setEditProhibited(projectData.canEdit === false);
       dispatch.tokenState.setServerResolverContext({
         projectId: context.id,
         changeSetId: projectData.changeSetId,
@@ -624,6 +630,7 @@ export function useTokensStudioOAuth() {
         const { tokens: newTokens, themes: newThemes, tokenSetOrder } = projectData;
         forgetStudioSlices();
         dispatch.tokenState.setStudioSimpleView(projectData.simpleView);
+        dispatch.tokenState.setEditProhibited(projectData.canEdit === false);
 
         const { themes } = store.getState().tokenState;
         const alignedNewThemes = newThemes.map((remoteTheme) => {

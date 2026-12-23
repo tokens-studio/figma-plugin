@@ -194,6 +194,39 @@ export function updateStudioTokenSet(rootState: RootState, name: string, action:
   });
 }
 
+/** How many of a reorder's requests are on their way at once. A project can have hundreds of sets. */
+export const REORDER_CONCURRENCY = 4;
+
+/**
+ * Sends the requests, `concurrency` at a time, and stops sending at the first one that fails: Studio refused it, or
+ * didn't answer in time. A refusal takes the whole change back out, and when the user may not change the project (403)
+ * or isn't signed in (401), every other request would be refused too. After a timeout the plugin pulls the project to
+ * see what Studio kept. Requests already on their way are waited for. `saved` counts those Studio took.
+ */
+export async function sendUntilRefused(
+  sends: (() => Promise<unknown>)[],
+  concurrency: number,
+): Promise<{ saved: number; refusal?: { error: unknown } }> {
+  let next = 0;
+  let saved = 0;
+  let refusal: { error: unknown } | undefined;
+  const worker = async () => {
+    while (!refusal && next < sends.length) {
+      const send = sends[next];
+      next += 1;
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        await send();
+        saved += 1;
+      } catch (error) {
+        if (!refusal) refusal = { error };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, sends.length) }, worker));
+  return { saved, refusal };
+}
+
 /**
  * The reducer just put the sets in this order. Studio takes one request per set, so a refusal can leave some
  * sets moved there: the plugin then goes back to its last confirmed order and pulls what Studio has.
@@ -214,7 +247,7 @@ export function reorderStudioTokenSets(dispatch: Dispatch, rootState: RootState,
       const writes = order.flatMap((name, index) => {
         // A set Studio refused to create was taken back out: the others still move.
         const id = unlessRefused(() => setId(rootState, name, localSets.get(name)))?.value;
-        return id ? [pushToTokensStudioOAuth({
+        return id ? [() => pushToTokensStudioOAuth({
           context,
           action: 'UPDATE_TOKEN_SET',
           data: { id, order_index: index },
@@ -222,11 +255,10 @@ export function reorderStudioTokenSets(dispatch: Dispatch, rootState: RootState,
           notifyOnSuccess: false,
         })] : [];
       });
-      const results = await Promise.allSettled(writes);
-      const refusal = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+      const { saved, refusal } = await sendUntilRefused(writes, REORDER_CONCURRENCY);
       if (refusal) {
-        if (results.some((result) => result.status === 'fulfilled')) requestStudioPull();
-        throw refusal.reason;
+        if (saved) requestStudioPull();
+        throw refusal.error;
       }
       return {};
     },
