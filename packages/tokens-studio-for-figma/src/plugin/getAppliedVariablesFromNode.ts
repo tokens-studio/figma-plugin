@@ -9,15 +9,30 @@ export type SelectionVariable = {
   value?: string;
 };
 
-export default function getAppliedVariablesFromNode(node: BaseNode): SelectionVariable[] {
+// Token name per variable id, or null if there is no such variable
+export type VariableNameCache = Map<string, string | null>;
+
+function getVariableTokenName(variableId: string, cache: VariableNameCache) {
+  let name = cache.get(variableId);
+  if (name === undefined) {
+    name = figma.variables.getVariableById(variableId)?.name.split('/').join('.') ?? null;
+    cache.set(variableId, name);
+  }
+  return name;
+}
+
+// Pass the same cache when reading several nodes in one go, as most nodes share a few variables
+export default function getAppliedVariablesFromNode(node: BaseNode, cache: VariableNameCache = new Map()): SelectionVariable[] {
   const localVariables: SelectionVariable[] = [];
-  if (node.type !== 'DOCUMENT' && node.type !== 'PAGE' && node.boundVariables) {
-    Object.entries(node.boundVariables).forEach(([key, value]) => {
+  // Every read of boundVariables builds a new object in Figma, so it is only read once
+  const boundVariables = node.type !== 'DOCUMENT' && node.type !== 'PAGE' ? node.boundVariables : undefined;
+  if (boundVariables) {
+    Object.entries(boundVariables).forEach(([key, value]) => {
       if ('fills' in node && key === 'fills' && Array.isArray(value)) {
-        const variableId = node.boundVariables?.fills?.[0].id;
+        const variableId = boundVariables.fills?.[0].id;
         if (variableId) {
-          const variable = figma.variables.getVariableById(variableId);
-          if (variable) {
+          const variableName = getVariableTokenName(variableId, cache);
+          if (variableName !== null) {
             const paint = clone(node.fills);
             let variableObject: SingleColorToken | null = {} as SingleColorToken;
             if (paint[0].type === 'SOLID') {
@@ -34,18 +49,18 @@ export default function getAppliedVariablesFromNode(node: BaseNode): SelectionVa
             }
             localVariables.push({
               ...variableObject,
-              name: variable?.name.split('/').join('.'),
+              name: variableName,
               type: Properties.fill,
             });
           }
         }
       }
       if (key === 'strokes' && Array.isArray(value)) {
-        const variableId = node.boundVariables?.strokes?.[0].id;
+        const variableId = boundVariables.strokes?.[0].id;
 
         if (variableId) {
-          const variable = figma.variables.getVariableById(variableId);
-          if (variable && 'strokes' in node && typeof node.strokes !== 'undefined') {
+          const variableName = getVariableTokenName(variableId, cache);
+          if (variableName !== null && 'strokes' in node && typeof node.strokes !== 'undefined') {
             const paint = clone(node.strokes);
             let variableObject: SingleColorToken | null = {} as SingleColorToken;
             if (paint[0].type === 'SOLID') {
@@ -62,7 +77,7 @@ export default function getAppliedVariablesFromNode(node: BaseNode): SelectionVa
             }
             localVariables.push({
               ...variableObject,
-              name: variable?.name.split('/').join('.'),
+              name: variableName,
               type: Properties.borderColor,
             });
           }
@@ -71,10 +86,10 @@ export default function getAppliedVariablesFromNode(node: BaseNode): SelectionVa
       if (!Array.isArray(value) && key in node) {
         const variableId = value.id;
         if (variableId && typeof variableId === 'string') {
-          const variable = figma.variables.getVariableById(variableId);
-          if (variable) {
+          const variableName = getVariableTokenName(variableId, cache);
+          if (variableName !== null) {
             localVariables.push({
-              name: variable?.name.split('/').join('.'),
+              name: variableName,
               type: convertVariableTypeToProperty(key),
               // @TODO:: Rightnow, We get value from node directly. We Should investigate whether we can get value from variable by current mode. Rightnow, seems like that there is noway to know the current mode
               ...(key in node && { value: String(node[key as keyof typeof node]) }),

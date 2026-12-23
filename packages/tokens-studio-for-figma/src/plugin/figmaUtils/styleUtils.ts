@@ -23,7 +23,7 @@ export function getStyleId(node: BaseNode, key: StyleTypeName) {
   return undefined;
 }
 
-function getStyleIdFromBackup(node: BaseNode, backupKey: string) {
+export function getStyleIdFromBackup(node: BaseNode, backupKey: string) {
   return tokensSharedDataHandler.get(node, backupKey, (val) => {
     if (val) {
       try {
