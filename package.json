@@ -9,7 +9,7 @@
     "test:watch": "npx turbo run test:watch",
     "format": "prettier --write \"**/*.{ts,tsx,md}\"",
     "format:changed": "git diff --name-only --diff-filter=ACMR main...HEAD | grep -E '\\.(ts|tsx|md)$' | xargs -r prettier --write",
-    "release": "changeset publish",
+    "test:scripts": "node --test scripts/release-scripts.test.mjs scripts/release-candidate.test.mjs scripts/verify-bundle.test.mjs scripts/bundle.test.mjs scripts/workflows.test.mjs",
     "changeset": "changeset"
   },
   "devDependencies": {
@@ -17,12 +17,13 @@
     "@types/glob": "^8.1.0",
     "eslint": "^8.48.0",
     "glob": "^10.5.0",
+    "js-yaml": "^4.1.1",
     "prettier": "^3.0.3",
     "ts-node": "^10.8.1",
     "turbo": "^2.11.13"
   },
   "name": "tokens-studio-plugin-monorepo",
-  "packageManager": "yarn@1.22.19",
+  "packageManager": "yarn@1.18.0",
   "workspaces": {
     "packages": [
       "apps/*",

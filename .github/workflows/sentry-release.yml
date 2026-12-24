@@ -1,0 +1,32 @@
+# Tells Sentry a version is live once it is published in Figma. The publisher publishes the
+# draft GitHub Release after Figma, which runs this. The build itself only uploads source maps,
+# so Sentry never shows a deploy for a version users don't have.
+
+name: Sentry release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Record the deploy in Sentry
+    if: startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-22.04
+    environment:
+      name: production
+    env:
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+      SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - name: Finalize the release and record the deploy
+        run: |
+          version="${TAG#v}"
+          npx --yes @sentry/cli@2.39.1 releases finalize "figma-tokens@$version"
+          npx --yes @sentry/cli@2.39.1 releases deploys "figma-tokens@$version" new \
+            --env production --name "plugin@$version"

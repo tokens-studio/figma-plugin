@@ -187,12 +187,10 @@ module.exports = wrapper((env, argv) => {
           },
           release: {
             name: 'figma-tokens@' + version,
-            finalize: true,
+            // The build only uploads source maps. The Sentry release workflow finalizes the
+            // release and records the deploy once the version is published in Figma.
+            finalize: false,
             cleanArtifacts: true,
-            deploy: {
-              name: 'plugin@' + version,
-              env: process.env.ENVIRONMENT
-            },
             setCommits: {
               auto: true,
               ignoreMissing: true,
