@@ -1,4 +1,3 @@
-import { ORGANIZATION_PRICE_EUR, TEAM_PRICE_PER_EDITOR_EUR } from '@/constants/StudioPricing';
 import type { Organization } from '@/types/oauth';
 import { isActivePlanStatus } from '@/utils/tokensStudio/organizationAccess';
 
@@ -6,45 +5,31 @@ import { isActivePlanStatus } from '@/utils/tokensStudio/organizationAccess';
 export type PlanTier = 'free' | 'team' | 'organization';
 export type BillingCycle = 'yearly' | 'monthly';
 
-// Names, descriptions and benefits are in the `subscription` translations, under `plans.<tier>`.
+// Names are in the `subscription` translations, under `plans.<tier>`. Prices and descriptions come from Studio's
+// plan catalog (`planCatalog.ts`).
 export type PlanConfig = {
   tier: PlanTier;
-  // Brand colour of the plan: the underline, the upgrade button and the header of its details modal.
+  // Brand colour of the plan: the underline, the sign-up button and the banner.
   color: string;
   // Text colour on top of `color`.
   onColor: string;
-  hasBadge?: boolean;
-  // Euros a month
-  price: Record<BillingCycle, number>;
-  // Translation keys under `plans.<tier>.benefits`, in display order
-  benefits: string[];
 };
-
-// Lowest to highest. The order decides what is an upgrade.
-export const PLAN_ORDER: PlanTier[] = ['free', 'team', 'organization'];
 
 export const PLANS: Record<PlanTier, PlanConfig> = {
   free: {
     tier: 'free',
     color: '#91EB4C',
     onColor: '#0D2F02',
-    price: { yearly: 0, monthly: 0 },
-    benefits: ['platform', 'editors', 'viewers', 'projects', 'themes', 'exports'],
   },
   team: {
     tier: 'team',
     color: '#FF709C',
     onColor: '#2F0210',
-    hasBadge: true,
-    price: TEAM_PRICE_PER_EDITOR_EUR,
-    benefits: ['plugin', 'platform', 'editors', 'projects', 'support'],
   },
   organization: {
     tier: 'organization',
     color: '#A499FF',
     onColor: '#08022F',
-    price: ORGANIZATION_PRICE_EUR,
-    benefits: ['team', 'editors', 'projects', 'support', 'security'],
   },
 };
 
@@ -65,21 +50,16 @@ export function getPlanTier(org?: Organization | null): PlanTier | null {
   const subscription = org?.subscription;
   if (!subscription) return null;
   if (subscription.plan_type === 'free' || subscription.plan_status === 'free') return 'free';
-  const slug = (subscription.current_plan || '').toLowerCase();
-  const tier = SLUG_TO_TIER[slug];
+  const tier = SLUG_TO_TIER[(subscription.current_plan || '').toLowerCase()];
   if (!tier) return null;
   if (tier !== 'free' && !isActivePlanStatus(subscription.plan_status)) return 'free';
   return tier;
 }
 
-export type PlanOffer = {
-  plan: PlanConfig;
-};
-
-// The plans offered under "Plans & Upgrades": only the plans above the current one, lowest first. Lower plans
-// aren't offered; switching down happens on the subscription page in Studio. With no current plan every plan
-// is offered.
-export function getPlanOffers(current: PlanTier | null): PlanOffer[] {
-  const index = current ? PLAN_ORDER.indexOf(current) : -1;
-  return PLAN_ORDER.slice(index + 1).map((tier) => ({ plan: PLANS[tier] }));
+// The plans to offer, lowest first. Orgs on a paid plan get none: they change plans on the subscription page in
+// Studio. A signed-in user has an account already, so Free is only offered when signed out.
+export function getOfferedTiers(signedOut: boolean, current: PlanTier | null): PlanTier[] {
+  if (signedOut) return ['free', 'team', 'organization'];
+  if (!current || current === 'free') return ['team', 'organization'];
+  return [];
 }

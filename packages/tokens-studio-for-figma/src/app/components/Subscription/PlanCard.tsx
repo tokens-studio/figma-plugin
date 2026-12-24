@@ -2,7 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavArrowRight } from 'iconoir-react';
 import { styled } from '@/stitches.config';
-import type { BillingCycle, PlanConfig } from './plans';
+import type { PlanConfig } from './plans';
 
 export const PlanButton = styled('button', {
   all: 'unset',
@@ -32,14 +32,9 @@ export const PlanButton = styled('button', {
         '&:hover': { backgroundColor: '$bgSubtle' },
       },
     },
-    size: {
-      small: {},
-      large: { minHeight: 32, fontSize: '12px' },
-    },
   },
   defaultVariants: {
     variant: 'outline',
-    size: 'small',
   },
 });
 
@@ -51,11 +46,6 @@ const Card = styled('div', {
   border: '1px solid $borderSubtle',
   borderRadius: '8px',
   minWidth: 0,
-  variants: {
-    current: {
-      true: { backgroundColor: '$bgSubtle' },
-    },
-  },
 });
 
 const Name = styled('div', {
@@ -80,7 +70,7 @@ const Description = styled('div', {
   color: '$fgDefault',
 });
 
-export const DetailsLink = styled('button', {
+const DetailsLink = styled('button', {
   all: 'unset',
   display: 'inline-flex',
   alignItems: 'center',
@@ -118,6 +108,13 @@ const PriceNote = styled('span', {
   color: '$fgMuted',
 });
 
+// Holds the place of text that is still loading.
+const Placeholder = styled('div', {
+  height: 12,
+  borderRadius: '$small',
+  backgroundColor: '$bgSubtle',
+});
+
 const Actions = styled('div', {
   display: 'flex',
   gap: '$3',
@@ -127,37 +124,43 @@ const Actions = styled('div', {
 
 type Props = {
   plan: PlanConfig;
-  billing: BillingCycle;
+  // Both are missing while the plan catalog loads, or when it could not be loaded.
+  description?: string;
+  price?: string;
+  priceNote: string;
+  isLoading: boolean;
   ctaLabel: string;
-  // `plan` fills the button with the plan colour; `outline` is for managing, switching down or signing up.
+  // `plan` fills the button with the plan colour.
   ctaVariant: 'plan' | 'outline';
-  current?: boolean;
   onCta: (plan: PlanConfig) => void;
   onShowDetails: (plan: PlanConfig) => void;
 };
 
 export function PlanCard({
-  plan, billing, ctaLabel, ctaVariant, current = false, onCta, onShowDetails,
+  plan, description, price, priceNote, isLoading, ctaLabel, ctaVariant, onCta, onShowDetails,
 }: Props) {
   const handleCta = React.useCallback(() => onCta(plan), [onCta, plan]);
   const handleShowDetails = React.useCallback(() => onShowDetails(plan), [onShowDetails, plan]);
   const { t } = useTranslation(['subscription']);
 
   return (
-    <Card current={current} data-testid={`plan-card-${plan.tier}`}>
+    <Card data-testid={`plan-card-${plan.tier}`}>
       <Name>{t(`plans.${plan.tier}.name`)}</Name>
       <Underline css={{ backgroundColor: plan.color }} />
       <div>
-        <Description>{t(`plans.${plan.tier}.description`)}</Description>
+        {isLoading ? <Placeholder /> : <Description>{description}</Description>}
         <DetailsLink type="button" onClick={handleShowDetails} css={{ marginTop: '6px' }}>
           {t('whatsIncluded')}
           <NavArrowRight width={12} height={12} />
         </DetailsLink>
       </div>
-      <PriceRow>
-        <Price>{`€${plan.price[billing]}`}</Price>
-        <PriceNote>{t(`plans.${plan.tier}.priceNote.${billing}`)}</PriceNote>
-      </PriceRow>
+      {isLoading && <Placeholder css={{ width: '60%' }} />}
+      {price && (
+        <PriceRow>
+          <Price>{price}</Price>
+          <PriceNote>{priceNote}</PriceNote>
+        </PriceRow>
+      )}
       <Actions>
         <PlanButton
           type="button"

@@ -1,5 +1,5 @@
 import type { Organization } from '@/types/oauth';
-import { getPlanOffers, getPlanTier } from './plans';
+import { getOfferedTiers, getPlanTier } from './plans';
 
 const org = (subscription: Partial<NonNullable<Organization['subscription']>>): Organization => ({
   id: 'org',
@@ -27,16 +27,18 @@ describe('getPlanTier', () => {
   });
 });
 
-describe('getPlanOffers', () => {
-  const offers = (tier: Parameters<typeof getPlanOffers>[0]) => getPlanOffers(tier).map(({ plan }) => plan.tier);
-
-  it('offers every plan without a current plan', () => {
-    expect(offers(null)).toEqual(['free', 'team', 'organization']);
+describe('getOfferedTiers', () => {
+  it('offers every plan when signed out', () => {
+    expect(getOfferedTiers(true, null)).toEqual(['free', 'team', 'organization']);
   });
 
-  it('offers only the plans above the current one', () => {
-    expect(offers('free')).toEqual(['team', 'organization']);
-    expect(offers('team')).toEqual(['organization']);
-    expect(offers('organization')).toEqual([]);
+  it('offers the paid plans to signed-in users who are not on one', () => {
+    expect(getOfferedTiers(false, 'free')).toEqual(['team', 'organization']);
+    expect(getOfferedTiers(false, null)).toEqual(['team', 'organization']);
+  });
+
+  it('offers nothing to orgs on a paid plan', () => {
+    expect(getOfferedTiers(false, 'team')).toEqual([]);
+    expect(getOfferedTiers(false, 'organization')).toEqual([]);
   });
 });
