@@ -95,7 +95,26 @@ maps, `SENTRY_AUTH_TOKEN`. Run `yarn build` and `yarn bundle` (the bundle is wri
 `dist/bundle.zip` and fails when the build is missing), then
 `node scripts/verify-bundle.mjs dist/bundle.zip --version <version>`.
 `node scripts/release-notes.mjs <version>` writes the notes to `dist/`.
-`yarn test:scripts` runs the tests of the release scripts.
+
+## Tests
+
+`yarn test:scripts` runs the release tests; the `Tests` job in CI runs them on every PR.
+
+- `release-candidate.test.mjs` runs the candidate check against a throwaway git repository
+  with a local origin and a fake `gh`: the version merge releases, a later merge with the same
+  untagged version doesn't, a hand-made bump or a commit off `main` stops the run, a tag on the
+  same commit resumes and a tag elsewhere stops it, an existing draft blocks a second one.
+- `bundle.test.mjs` runs `bundle.ts` on a missing, an empty and a complete build.
+- `verify-bundle.test.mjs` feeds the zip check wrong ids, versions, empty files, source maps
+  and env files.
+- `workflows.test.mjs` reads the workflow files and fails if an edit breaks a guarantee: the
+  build uses the candidate commit, writes only after the tests and the second check, creates
+  drafts only, sends Sentry nothing on a dry run, and every workflow uses Node 22.
+- `release-scripts.test.mjs` covers the notes and the changeset check.
+- The `Workflow lint` job runs actionlint on PRs that change a workflow.
+
+The tests can't cover GitHub itself: environment approvals, Prevent self-review, the release
+App and the real API. Check those with a dry run and on the first supervised release.
 
 ## Sentry variables
 
