@@ -1,0 +1,33 @@
+<!-- Apply tokens: a spacing token, its right-click menu and the layer it changes. -->
+<div class="ch" data-hue="green">
+  <span class="ch-ground" data-shape="flower-14" style="--ch-ground-x:28%;--ch-ground-y:62%"></span>
+  <div class="ch-stage"><div class="s">
+
+<div class="ch-card sp"><div class="ch-strong h">Spacing</div><div class="lab">spacing</div><div class="chips"><span>xs</span><span>sm</span><b>md</b><span>lg</span><span>xl</span></div>
+<div class="layer"><i></i><i></i><i></i><em class="g1">16</em><em class="g2">16</em></div></div>
+<div class="ch-card menu"><p>Gap<b>✓</b></p><p>All</p><p class="on">Horizontal padding</p><p>Vertical padding</p><p>Row gap</p><p>Top</p><p>Right</p></div>
+<svg class="cur" width="24" height="24" viewBox="0 0 24 24"><path d="M4 3l16 7-7 2.5L10 20z" fill="#18181a" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/></svg>
+  </div></div>
+</div>
+<style>
+  .ch-ground { -webkit-mask: var(--ch-shape) center / contain no-repeat; }
+  .s { position: relative; width: 460px; height: 230px; }
+  .s > * { position: absolute; }
+  .lab { font: 500 10px/1 Geist; color: var(--ch-muted); margin: 9px 0 5px; }
+  .ramp { display: flex; gap: 4px; }
+  .ramp i { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 12%); }
+
+  .sp { left: 26px; top: 36px; width: 320px; height: 230px; padding: 16px; transform: rotate(-3deg); }
+  .h { font-size: 14px; }
+  .chips { display: flex; gap: 6px; }
+  .chips > * { padding: 8px 11px; border-radius: 7px; background: rgb(0 0 0 / 6%); font: 500 12px/1 Geist; }
+  .chips b { background: var(--ch-ink); color: #fff; }
+  .layer { position: relative; display: flex; gap: 26px; width: 200px; margin-top: 18px; padding: 14px; border: 2px solid #0d99ff; }
+  .layer i { width: 40px; height: 62px; border-radius: 8px; background: var(--ch-hue); }
+  .layer em { position: absolute; top: 36px; width: 26px; text-align: center; font: 600 10px/16px Geist; color: #fff; background: #ff24bd; border-radius: 3px; }
+  .g1 { left: 54px; } .g2 { left: 120px; }
+  .menu { left: 262px; top: 46px; width: 170px; height: 230px; padding: 6px; transform: rotate(4deg); }
+  .menu p { display: flex; justify-content: space-between; margin: 0; padding: 0 10px; font: 500 12px/27px Geist; border-radius: 7px; }
+  .menu .on { background: var(--ch-ink); color: #fff; }
+  .cur { left: 394px; top: 112px; }
+</style>

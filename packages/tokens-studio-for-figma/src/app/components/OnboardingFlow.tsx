@@ -16,6 +16,8 @@ const StyledLink = styled('a', {
 });
 
 const StyledImage = styled('img', {
+  width: '100%',
+  aspectRatio: '2 / 1',
   borderRadius: '$medium',
   marginBottom: '$3',
 });
@@ -32,6 +34,8 @@ function fetchOnboardingImage(idx: number) {
       return require('../assets/onboardingflow/3.webp');
     case 4:
       return require('../assets/onboardingflow/4.webp');
+    case 5:
+      return require('../assets/onboardingflow/5.webp');
     default:
       return '';
   }
@@ -47,17 +51,22 @@ export default function OnboardingFlow() {
     {
       title: 'createTokens',
       excerpt: 'createTokensText',
-      read_more_link: 'https://docs.tokens.studio/tokens/creating-tokens',
+      read_more_link: 'https://docs.tokens.studio/manage-tokens/token-types/',
     },
     {
       title: 'reference',
       excerpt: 'referenceText',
-      read_more_link: 'https://docs.tokens.studio/tokens/aliases',
+      read_more_link: 'https://docs.tokens.studio/manage-tokens/token-values/references',
     },
     {
       title: 'apply',
       excerpt: 'applyText',
-      read_more_link: 'https://docs.tokens.studio/tokens/applying-tokens',
+      read_more_link: 'https://docs.tokens.studio/manage-tokens/token-types/color/#apply-color-tokens',
+    },
+    {
+      title: 'studio',
+      excerpt: 'studioText',
+      read_more_link: 'https://tokens.studio/product?ref=figma-plugin&utm_source=figma-plugin&utm_medium=onboarding',
     },
     {
       title: 'knowMore',
