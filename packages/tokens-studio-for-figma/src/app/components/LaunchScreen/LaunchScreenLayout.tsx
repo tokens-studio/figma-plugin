@@ -4,6 +4,7 @@ import { styled } from '@/stitches.config';
 // at the bottom; the space above holds the logo or the launch animation.
 export const LaunchScreenLayout = styled('div', {
   position: 'relative',
+  isolation: 'isolate',
   display: 'flex',
   flexDirection: 'column',
   alignItems: 'center',

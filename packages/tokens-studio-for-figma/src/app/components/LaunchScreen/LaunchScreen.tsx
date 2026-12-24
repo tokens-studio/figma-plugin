@@ -15,7 +15,8 @@ const DOCS_URL = 'https://docs.tokens.studio/?ref=launchscreen';
 const REPORT_ISSUE_URL = 'https://github.com/tokens-studio/figma-plugin/issues';
 
 // Fills the screen behind the buttons. 'contain' keeps the whole animation visible at any
-// plugin size; the video's dark background blends into the layout around it.
+// plugin size. The video's background is slightly darker than the layout's, and its exact color depends
+// on the decoder, so 'lighten' lets the layout color win there and hides the edges of the video.
 const LaunchAnimation = styled('video', {
   position: 'absolute',
   inset: 0,
@@ -23,6 +24,7 @@ const LaunchAnimation = styled('video', {
   height: '100%',
   objectFit: 'contain',
   objectPosition: 'top center',
+  mixBlendMode: 'lighten',
   pointerEvents: 'none',
 });
 
