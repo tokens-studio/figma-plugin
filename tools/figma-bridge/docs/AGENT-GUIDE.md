@@ -5,7 +5,7 @@
 > Figma 126.9 and newer strip that switch and validate the `app.asar` hash, so
 > this no longer works, and patching or re-signing Figma.app is not allowed.
 > To run and test the plugin in Figma, follow
-> [`.claude/skills/design-bridge/SKILL.md`](../../../.claude/skills/design-bridge/SKILL.md).
+> [`.agents/skills/design-bridge/SKILL.md`](../../../.agents/skills/design-bridge/SKILL.md).
 > This folder stays only until its removal is decided.
 
 Copy-paste recipes for driving Figma from bash over the CDP bridge. This is the

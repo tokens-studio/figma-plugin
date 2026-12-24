@@ -4,6 +4,7 @@ import {
   act, render, createMockStore, waitFor,
 } from '../../../tests/config/setupTest';
 import ImportedTokensDialog from './ImportedTokensDialog';
+import { StorageProviderType } from '@/constants/StorageProviderType';
 
 // Hide log calls unless they are expected. This is mainly related to react-modal
 jest.spyOn(console, 'error').mockImplementation(() => { });
@@ -869,6 +870,95 @@ describe('ImportedTokensDialog', () => {
       expect(mockStore.getState().tokenState.tokens['Spacing/Default']).toEqual([{
         name: 'spacing.sm', type: 'dimension', value: '12', $extensions,
       }]);
+    });
+  });
+
+  it('keeps every mode of a Simple view project on Import all, and adds only the variable references', async () => {
+    const api = { provider: StorageProviderType.TOKENS_STUDIO_OAUTH, id: 'p1' };
+    const mode = (id: string, name: string) => ({
+      id, name, group: 'Scheme', selectedTokenSets: { [`Scheme/${name}`]: 'enabled' }, $figmaStyleReferences: { bg: `S:${id},` },
+    });
+    const updated = {
+      ...mode('o-night', 'Night'), $figmaVariableReferences: { bg: 'key' }, $figmaCollectionId: 'c1', $figmaModeId: 'm2',
+    };
+    const mockStore = createMockStore({
+      uiState: { api, storageType: api } as any,
+      tokenState: {
+        activeTokenSet: 'Scheme/Default',
+        tokens: { 'Scheme/Default': [{ name: 'bg', type: 'color', value: '#fff' }], 'Scheme/Night': [{ name: 'bg', type: 'color', value: '#000' }] },
+        themes: [mode('o-default', 'Default'), mode('o-night', 'Night')],
+        importedTokens: {
+          newTokens: [],
+          updatedTokens: [{
+            name: 'bg', type: 'color', value: '#f00', parent: 'Scheme/Night',
+          }],
+        },
+        importedThemes: {
+          newThemes: [{
+            id: 'motion-mode 1', name: 'Mode 1', group: 'Motion', selectedTokenSets: {},
+          }],
+          updatedThemes: [updated],
+        },
+        studioSimpleView: { projectId: 'p1', active: true, collections: [] },
+      } as any,
+    });
+    const result = render(
+      <Provider store={mockStore}>
+        <ImportedTokensDialog />
+      </Provider>,
+    );
+
+    await act(async () => {
+      (await result.findByText('importAll')).click();
+    });
+
+    await waitFor(() => {
+      expect(mockStore.getState().tokenState.tokens['Scheme/Night'][0].value).toBe('#f00');
+    });
+    expect(Object.keys(mockStore.getState().tokenState.tokens)).toEqual(['Scheme/Default', 'Scheme/Night']);
+    expect(mockStore.getState().tokenState.themes).toEqual([mode('o-default', 'Default'), updated]);
+  });
+
+  it('lists the new tokens Tokens Studio already created apart, without Create all or a create button', async () => {
+    const api = {
+      provider: StorageProviderType.TOKENS_STUDIO_OAUTH, id: 'p1', changeSetId: 'cs1',
+    };
+    const token = (name: string, parent: string) => ({
+      name, type: 'color', value: '#00f', parent,
+    });
+    const mockStore = createMockStore({
+      uiState: { api, storageType: api } as any,
+      tokenState: {
+        activeTokenSet: 'Scheme/Default',
+        tokens: { 'Scheme/Default': [], 'Scheme/Night': [] },
+        // setTokensFromVariables marks the sets whose tokens it wrote to Studio when the import was confirmed.
+        tokenSetMetadata: { 'Scheme/Default': { id: 's-default' }, 'Scheme/Night': { id: 's-night', fromVariableImport: true } },
+        importedTokens: { newTokens: [token('accent', 'Scheme/Night'), token('loose', 'Scheme/Default')], updatedTokens: [] },
+        importedThemes: { newThemes: [], updatedThemes: [] },
+      } as any,
+    });
+    const result = render(
+      <Provider store={mockStore}>
+        <ImportedTokensDialog />
+      </Provider>,
+    );
+
+    const saved = await result.findByTestId('imported-tokens-saved-to-studio');
+    expect(saved).toHaveTextContent('accent');
+    expect(saved).not.toHaveTextContent('loose');
+    expect(result.getAllByTestId('imported-tokens-dialog-update-button')).toHaveLength(1);
+
+    await act(async () => {
+      result.getByTestId('button-import-create-all').click();
+    });
+    expect(mockStore.getState().tokenState.tokens['Scheme/Default'].map((t: any) => t.name)).toEqual(['loose']);
+    expect(mockStore.getState().tokenState.tokens['Scheme/Night']).toEqual([]);
+
+    await act(async () => {
+      result.getByTestId('button-import-all').click();
+    });
+    await waitFor(() => {
+      expect(mockStore.getState().tokenState.tokens['Scheme/Night'].map((t: any) => t.name)).toEqual(['accent']);
     });
   });
 });
