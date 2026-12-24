@@ -18,5 +18,54 @@
   "waitingForAuthorization": "Waiting for authorization...",
   "activatePlanDescriptionPrefix": "To activate plan go through registration process and then check your email or this link",
   "activatePlanDescriptionSuffix": "to grab license key",
-  "signOutToEnterLicense": "Por favor cierre sesión en su cuenta de Tokens Studio para ingresar o administrar una clave de licencia heredada."
+  "signOutToEnterLicense": "Por favor cierre sesión en su cuenta de Tokens Studio para ingresar o administrar una clave de licencia heredada.",
+  "signUp": "Sign up",
+  "createAccount": "Create an Account",
+  "learnMore": "Learn more",
+  "dismiss": "Dismiss",
+  "whatsIncluded": "What’s included",
+  "plansAndUpgrades": "Plans & Upgrades",
+  "billingPeriod": "Billing period",
+  "yearly": "Yearly",
+  "yearlySave": "Yearly (save up to {{percent}}%)",
+  "monthly": "Monthly",
+  "proLicenceActive": "Pro licence active",
+  "legacyLicence": "Have a legacy licence key?",
+  "priceNote": {
+    "free": "No billing details required",
+    "perEditor": {
+      "yearly": "per editor / month, no plan fee, billed annually",
+      "monthly": "per editor / month, no plan fee, billed monthly"
+    },
+    "perPlan": {
+      "yearly": "per month, billed annually",
+      "monthly": "per month, billed monthly"
+    }
+  },
+  "banners": {
+    "none": {
+      "title": "The agent-native design system platform",
+      "text": "Create a free account to try the Studio platform with one project and one editor, and unlimited viewers."
+    },
+    "free": {
+      "title": "Get more with Team",
+      "text": "Unlock all paid plugin features like Multi-file Sync, Branching, Documentation and Token Flow, plus 5 projects in Studio."
+    },
+    "team": {
+      "title": "Ready for organization-level power?",
+      "text": "Get 5 included editors, unlimited projects and branches, and onboarding with priority support."
+    }
+  },
+  "plans": {
+    "free": {
+      "name": "Free",
+      "description": "One project and one editor to try Studio, with unlimited viewers. Does not include Pro in Tokens Studio for Figma."
+    },
+    "team": {
+      "name": "Team"
+    },
+    "organization": {
+      "name": "Organization"
+    }
+  }
 }

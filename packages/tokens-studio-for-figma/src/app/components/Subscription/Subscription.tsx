@@ -1,22 +1,26 @@
 import React from 'react';
 import { styled } from '@/stitches.config';
 import SubscriptionAccount from './SubscriptionAccount';
-
-// ─── Sub-tab row: "Plans" and "Account" as pill buttons ─────────────
+import SubscriptionPlans from './SubscriptionPlans';
+import { LegacyLicence } from './LegacyLicence';
 
 const Wrapper = styled('div', {
   display: 'flex',
   flexDirection: 'column',
+  gap: '$5',
   height: '100%',
-  overflow: 'hidden',
+  overflowY: 'auto',
   flex: 1,
+  padding: '$4',
+  '& > *': { flexShrink: 0 },
 });
 
 export default function Subscription() {
-  // Hidden "Plans" tab to match main branch behavior
   return (
     <Wrapper className="content">
       <SubscriptionAccount />
+      <SubscriptionPlans />
+      <LegacyLicence />
     </Wrapper>
   );
 }
