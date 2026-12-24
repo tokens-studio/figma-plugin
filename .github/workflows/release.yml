@@ -1,53 +1,164 @@
-# This workflow will do a clean install of node dependencies, build the source code and run tests across different versions of node
-# For more information see: https://help.github.com/actions/language-and-framework-guides/using-nodejs-with-github-actions
+# Releases the Figma plugin. See developer-knowledgebase/creating-a-release.md.
+#
+# On every push to main:
+#   1. version-pr keeps the Version Packages PR up to date with the pending changesets.
+#   2. candidate checks whether the pushed commit is the merge of that PR. Only that commit
+#      ships: a version without a tag is not enough, because later merges keep the version.
+#   3. release waits for approval in the production environment, builds that exact commit,
+#      checks the zip, tags the commit v<version> and attaches the files to a draft GitHub Release.
+# The publisher tests the zip, publishes it in Figma, then publishes the draft. Publishing the
+# draft records the deploy in Sentry (sentry-release.yml).
 
 name: Release
 
 on:
-    # Allows you to run this workflow manually from the Actions tab.
-    # As there are a number of changes that need to happen during release we don't automatically release on push
-    workflow_dispatch:
-        inputs:
-            environment:
-              description: "Environment to deploy into"
-              type: environment
-              default: production
-            createRelease:
-                description: "Whether to create a release as part of the workflow"
-                type: boolean
-                default: false
+  push:
+    branches: [main]
+  # Manual fallback: a dry run builds any commit; a real run retries a Version Packages merge.
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "Full commit id to build. A real run needs the Version Packages merge commit; a dry run defaults to the branch head."
+        type: string
+        required: false
+      dry_run:
+        description: "Build and check the bundle only: no tag, release or Sentry upload"
+        type: boolean
+        default: true
 
-# Needed permissions for changesets
 permissions:
-    contents: write
-    id-token: write
-    pull-requests: write
-
+  contents: read
 
 jobs:
-  # install dependencies and store artifact
-  release:
-    name: Prepare figma plugin
-    environment:
-        name: ${{ inputs.environment }}
+  version-pr:
+    name: Update the Version Packages PR
+    if: github.event_name == 'push'
     runs-on: ubuntu-22.04
+    concurrency:
+      group: version-pr
+      cancel-in-progress: true
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
+      # A PR opened with GITHUB_TOKEN doesn't trigger CI. With the release App configured,
+      # the PR and its updates come from the App, so the normal PR checks run on them.
+      - name: Get the release App token
+        id: app
+        if: vars.RELEASE_APP_ID != ''
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
+        with:
+          token: ${{ steps.app.outputs.token || github.token }}
       - name: Setup Node.js environment
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
           node-version: '22.x'
           cache: yarn
           cache-dependency-path: '**/yarn.lock'
       - name: Install dependencies
-        run: yarn  --frozen-lockfile  --immutable
-      # Generate the expected env file
+        run: yarn --frozen-lockfile --immutable
+      # No publish command: with changesets pending this opens or updates the PR,
+      # without any it does nothing.
+      - name: Open or update the Version Packages PR
+        uses: changesets/action@v1
+        with:
+          title: Version Packages
+          commit: Version Packages
+        env:
+          GITHUB_TOKEN: ${{ steps.app.outputs.token || github.token }}
+
+  candidate:
+    name: Is this commit a release?
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      build: ${{ steps.decide.outputs.build }}
+      publish: ${{ steps.decide.outputs.publish }}
+      version: ${{ steps.decide.outputs.version }}
+      sha: ${{ steps.decide.outputs.sha }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Setup Node.js environment
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+      - name: Decide
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ github.event_name == 'push' && github.sha || inputs.commit || (inputs.dry_run && github.sha) || '' }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          if [ -z "$COMMIT" ]; then
+            echo "A real run needs the full commit id of the Version Packages merge." >&2
+            exit 1
+          fi
+          if [ "$DRY_RUN" = "true" ]; then
+            node scripts/release-candidate.mjs --sha "$COMMIT" --dry-run
+          else
+            node scripts/release-candidate.mjs --sha "$COMMIT"
+          fi
+
+  release:
+    name: Build v${{ needs.candidate.outputs.version }}
+    needs: candidate
+    if: needs.candidate.outputs.build == 'true'
+    runs-on: ubuntu-22.04
+    # Required reviewers approve before the build gets the production secrets.
+    environment:
+      name: production
+    # One release at a time, automatic and manual runs alike. Never cancel a running one.
+    concurrency:
+      group: release-production
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: read
+    env:
+      VERSION: ${{ needs.candidate.outputs.version }}
+      SHA: ${{ needs.candidate.outputs.sha }}
+      PUBLISH: ${{ needs.candidate.outputs.publish }}
+      ZIP: dist/tokens-studio-for-figma-${{ needs.candidate.outputs.version }}.zip
+    steps:
+      # A clean checkout of the candidate commit, never the branch head.
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.candidate.outputs.sha }}
+          fetch-depth: 0
+      - name: Setup Node.js environment
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+          cache: yarn
+          cache-dependency-path: '**/yarn.lock'
+      - name: Install dependencies
+        run: yarn --frozen-lockfile --immutable
+      - name: Run tests
+        run: yarn test && yarn test:scripts
+
+      # The approval may have waited a long time: check the commit again before any write.
+      - name: Check the candidate again
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release-candidate.mjs --sha "$SHA" --require-release
+
       - name: Make envfile
         uses: SpicyPizza/create-envfile@v2.0
         with:
           file_name: packages/tokens-studio-for-figma/.env.production
-          envkey_ENVIRONMENT: ${{ inputs.environment }}
+          envkey_ENVIRONMENT: production
           envkey_LICENSE_API_URL: ${{ vars.LICENSE_API_URL }}
           envkey_SECOND_SCREEN_APP_URL: ${{ vars.SECOND_SCREEN_APP_URL }}
           envkey_TOKEN_FLOW_APP_URL: ${{ vars.TOKEN_FLOW_APP_URL }}
@@ -55,31 +166,80 @@ jobs:
           envkey_SENTRY_ORG: ${{ vars.SENTRY_ORG }}
           envkey_SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
           envkey_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
-          envkey_MIXPANEL_ACCESS_TOKEN: ${{ secrets.MIXPANEL_ACCESS_TOKEN }} 
-          envkey_STORYBLOK_ACCESS_TOKEN: ${{ secrets.STORYBLOK_ACCESS_TOKEN }} 
-          envkey_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }} 
-          envkey_SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          envkey_MIXPANEL_ACCESS_TOKEN: ${{ secrets.MIXPANEL_ACCESS_TOKEN }}
+          envkey_STORYBLOK_ACCESS_TOKEN: ${{ secrets.STORYBLOK_ACCESS_TOKEN }}
+          envkey_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          # Only a real release uploads source maps to Sentry; a dry run writes nothing there.
+          envkey_SENTRY_AUTH_TOKEN: ${{ needs.candidate.outputs.publish == 'true' && secrets.SENTRY_AUTH_TOKEN || '' }}
           envkey_TOKENS_STUDIO_API_HOST: ${{ secrets.TOKENS_STUDIO_API_HOST }}
           envkey_FIGMA_ID_HASH_SECRET: ${{ secrets.FIGMA_ID_HASH_SECRET }}
- 
-      # Build the figma plugin package
+
       - name: Build Package
         run: npm run build
+      - name: Bundle
+        run: |
+          npm run bundle
+          mv dist/bundle.zip "$ZIP"
+      - name: Check the bundle
+        run: node scripts/verify-bundle.mjs "$ZIP" --version "$VERSION"
+      - name: Write release notes
+        run: node scripts/release-notes.mjs "$VERSION" --out dist
+      - name: Checksum
+        run: (cd dist && sha256sum "$(basename "$ZIP")" > SHA256SUMS && cat SHA256SUMS)
 
-      # Create the bundle for Figma
-      - name: Bundle 
-        run: npm run bundle
-      # Generate the release automatically in Github. This should not result in a publish to npm
-      # We should disable this if doing beta releases   
-      - name: Create Release
-        if: ${{ inputs.createRelease }}
-        id: changesets
-        uses: changesets/action@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      # Store artifact for later use
       - name: Store Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: package
-          path: dist/bundle.zip
+          name: tokens-studio-for-figma-${{ needs.candidate.outputs.version }}
+          path: |
+            ${{ env.ZIP }}
+            dist/SHA256SUMS
+            dist/figma-release-notes.txt
+            dist/release-notes.md
+
+      # The tag marks the exact commit that was built. The release stays a draft until the
+      # version is live in Figma, so GitHub never announces a version users don't have.
+      - name: Tag the commit
+        if: env.PUBLISH == 'true'
+        run: |
+          if ! git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" > /dev/null; then
+            git tag "v$VERSION" "$SHA"
+            git push origin "refs/tags/v$VERSION"
+          fi
+      - name: Create the draft release
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" \
+            --draft \
+            --verify-tag \
+            --title "v$VERSION" \
+            --notes-file dist/release-notes.md \
+            "$ZIP" dist/SHA256SUMS dist/figma-release-notes.txt
+
+      - name: Next step
+        run: |
+          {
+            if [ "$PUBLISH" = "true" ]; then
+              echo "## v$VERSION is ready to test and publish in Figma"
+              echo
+              echo "Commit \`$SHA\`. The draft is under $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases."
+              echo
+              echo "1. Download the zip and \`SHA256SUMS\` from the draft into a new folder and run \`shasum -a 256 -c SHA256SUMS\`."
+              echo "2. Unzip it. In Figma desktop, import \`packages/tokens-studio-for-figma/manifest.json\` from that folder."
+              echo "3. In a scratch file: the footer shows $VERSION; create a color token, apply it, reopen the plugin and check the fill and the token are still there; try the riskiest change in the notes."
+              echo "4. Publish from the same folder: Plugins → Development → Manage plugins in development → Tokens Studio → Publish a new release. Paste \`figma-release-notes.txt\`."
+              echo "5. Check the public plugin shows $VERSION, then publish the draft GitHub Release. That records the deploy in Sentry."
+            else
+              echo "## Dry run: built $VERSION at \`$SHA\`"
+              echo
+              echo "No tag, release or Sentry upload. The bundle is in this run's artifacts."
+            fi
+            echo
+            echo '### Figma release notes'
+            echo
+            echo '```text'
+            cat dist/figma-release-notes.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

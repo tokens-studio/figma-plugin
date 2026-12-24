@@ -37,3 +37,4 @@ if nothing changed.
 | Skill | What it does |
 |---|---|
 | [design-bridge](design-bridge/SKILL.md) | Run and test a build of the plugin in a real Figma file |
+| [figma-release](figma-release/SKILL.md) | Release a new version of the plugin, from the Version Packages merge to Figma |
