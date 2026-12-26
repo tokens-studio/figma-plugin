@@ -1,0 +1,56 @@
+import type { RootState } from '@/app/store';
+
+export const aliasBaseFontSizeSelector = (state: RootState) => state.settings.aliasBaseFontSize;
+export const baseFontSizeSelector = (state: RootState) => state.settings.baseFontSize;
+export const createStylesWithVariableReferencesSelector = (state: RootState) => state.settings.createStylesWithVariableReferences;
+export const ignoreFirstPartForStylesSelector = (state: RootState) => state.settings.ignoreFirstPartForStyles;
+export const inspectDeepSelector = (state: RootState) => state.settings.inspectDeep;
+export const languageSelector = (state: RootState) => state.settings.language;
+export const prefixStylesWithThemeNameSelector = (state: RootState) => state.settings.prefixStylesWithThemeName;
+export const removeStylesAndVariablesWithoutConnectionSelector = (state: RootState) => state.settings.removeStylesAndVariablesWithoutConnection;
+export const renameExistingStylesAndVariablesSelector = (state: RootState) => state.settings.renameExistingStylesAndVariables;
+export const storeTokenIdInJsonEditorSelector = (state: RootState) => state.settings.storeTokenIdInJsonEditor;
+export const stylesColorSelector = (state: RootState) => state.settings.stylesColor;
+export const stylesEffectSelector = (state: RootState) => state.settings.stylesEffect;
+export const stylesGradientSelector = (state: RootState) => state.settings.stylesGradient;
+export const stylesTypographySelector = (state: RootState) => state.settings.stylesTypography;
+export const tokenTypeSelector = (state: RootState) => state.settings.tokenType;
+export const variablesBooleanSelector = (state: RootState) => state.settings.variablesBoolean;
+export const variablesColorSelector = (state: RootState) => state.settings.variablesColor;
+export const variablesMotionSelector = (state: RootState) => state.settings.variablesMotion;
+export const variablesNumberSelector = (state: RootState) => state.settings.variablesNumber;
+export const variablesStringSelector = (state: RootState) => state.settings.variablesString;
+export const windowSizeSelector = (state: RootState) => state.settings.uiWindow;
+
+export const activeThemeSelector = (state: RootState) => state.tokenState.activeTheme;
+export const collapsedTokenSetsSelector = (state: RootState) => state.tokenState.collapsedTokenSets;
+export const collapsedTokenTypeObjSelector = (state: RootState) => state.tokenState.collapsedTokenTypeObj;
+export const editProhibitedSelector = (state: RootState) => state.tokenState.editProhibited;
+export const hasUnsavedChangesSelector = (state: RootState) => state.tokenState.hasUnsavedChanges;
+export const lastSyncedStateSelector = (state: RootState) => state.tokenState.lastSyncedState;
+export const themesListSelector = (state: RootState) => state.tokenState.themes;
+export const usedTokenSetSelector = (state: RootState) => state.tokenState.usedTokenSet;
+export const themeObjectsSelector = themesListSelector;
+
+export const activeTabSelector = (state: RootState) => state.uiState.activeTab;
+export const apiProvidersSelector = (state: RootState) => state.uiState.apiProviders;
+export const backgroundJobsSelector = (state: RootState) => state.uiState.backgroundJobs;
+export const collapsedSelector = (state: RootState) => state.uiState.collapsed;
+export const displayTypeSelector = (state: RootState) => state.uiState.displayType;
+export const figmaFontsSelector = (state: RootState) => state.uiState.figmaFonts;
+export const getLastopened = (state: RootState) => state.uiState.lastOpened;
+export const hideDeprecatedTokensSelector = (state: RootState) => state.uiState.hideDeprecatedTokens;
+export const localApiStateSelector = (state: RootState) => state.uiState.localApiState;
+export const manageThemesModalOpenSelector = (state: RootState) => state.uiState.manageThemesModalOpen;
+export const projectURLSelector = (state: RootState) => state.uiState.projectURL;
+export const scrollPositionSetSelector = (state: RootState) => state.uiState.scrollPositionSet;
+export const showEditFormSelector = (state: RootState) => state.uiState.showEditForm;
+export const showEmptyGroupsSelector = (state: RootState) => state.uiState.showEmptyGroups;
+export const showPullDialogSelector = (state: RootState) => state.uiState.showPullDialog;
+export const showPushDialogSelector = (state: RootState) => state.uiState.showPushDialog;
+export const storageTypeSelector = (state: RootState) => state.uiState.storageType;
+export const tokenFilterSelector = (state: RootState) => state.uiState.tokenFilter;
+
+export const isFigmaEnterpriseSelector = (state: RootState) => state.userState.isFigmaEnterprise;
+export const licenseDetailsSelector = (state: RootState) => state.userState.licenseDetails;
+export const licenseStatusSelector = (state: RootState) => state.userState.licenseStatus;

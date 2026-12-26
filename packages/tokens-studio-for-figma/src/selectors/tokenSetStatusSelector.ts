@@ -1,6 +1,6 @@
 import { createSelector } from 'reselect';
 import { TokenSetStatus } from '@/constants/TokenSetStatus';
-import { usedTokenSetSelector } from './usedTokenSetSelector';
+import { usedTokenSetSelector } from './fields';
 import type { RootState } from '@/app/store';
 
 export const tokenSetStatusSelector = createSelector(

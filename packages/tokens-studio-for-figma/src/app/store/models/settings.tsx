@@ -1,13 +1,12 @@
 /* eslint-disable import/prefer-default-export */
-import { createModel } from '@rematch/core';
+import { createModel, RematchRootState } from '@rematch/core';
 import i18next from 'i18next';
+import { fieldReducer } from './fieldReducer';
 import { track } from '@/utils/analytics';
 import { RootModel } from '@/types/RootModel';
 import { UpdateMode } from '@/constants/UpdateMode';
 import { AsyncMessageTypes } from '@/types/AsyncMessages';
 import { AsyncMessageChannel } from '@/AsyncMessageChannel';
-import * as settingsStateReducers from './reducers/settingsState';
-import * as settingsStateEffects from './effects/settingsState';
 import { defaultBaseFontSize } from '@/constants/defaultBaseFontSize';
 import { setupReplay } from '@/app/sentry';
 import { ApplyVariablesStylesOrRawValues } from '@/constants/ApplyVariablesStyleOrder';
@@ -71,6 +70,35 @@ const setUI = (state: SettingsState) => {
   });
 };
 
+const setField = fieldReducer<SettingsState>();
+type SettingsRoot = RematchRootState<RootModel>;
+
+function persistSettings(_payload: unknown, root: SettingsRoot) {
+  setUI(root.settings);
+}
+
+function saveVariableExportSettings(_payload: unknown, { settings }: SettingsRoot) {
+  const {
+    ignoreFirstPartForStyles, prefixStylesWithThemeName, createStylesWithVariableReferences,
+    renameExistingStylesAndVariables, removeStylesAndVariablesWithoutConnection,
+  } = settings;
+  AsyncMessageChannel.ReactInstance.message({
+    type: AsyncMessageTypes.SET_VARIABLE_EXPORT_SETTINGS,
+    settings: JSON.stringify({
+      ignoreFirstPartForStyles,
+      prefixStylesWithThemeName,
+      createStylesWithVariableReferences,
+      renameExistingStylesAndVariables,
+      removeStylesAndVariablesWithoutConnection,
+    }),
+  });
+}
+
+function persistExportSettings(payload: unknown, root: SettingsRoot) {
+  persistSettings(payload, root);
+  saveVariableExportSettings(payload, root);
+}
+
 export const settings = createModel<RootModel>()({
   state: {
     uiWindow: {
@@ -114,7 +142,21 @@ export const settings = createModel<RootModel>()({
     stylesGradient: false,
   } as SettingsState,
   reducers: {
-    ...settingsStateReducers,
+    setCreateStylesWithVariableReferences: setField('createStylesWithVariableReferences'),
+    setExportExtendedCollections: setField('exportExtendedCollections'),
+    setIgnoreFirstPartForStyles: setField('ignoreFirstPartForStyles'),
+    setPrefixStylesWithThemeName: setField('prefixStylesWithThemeName'),
+    setRemoveStylesAndVariablesWithoutConnection: setField('removeStylesAndVariablesWithoutConnection'),
+    setRenameExistingStylesAndVariables: setField('renameExistingStylesAndVariables'),
+    setStylesColor: setField('stylesColor'),
+    setStylesEffect: setField('stylesEffect'),
+    setStylesGradient: setField('stylesGradient'),
+    setStylesTypography: setField('stylesTypography'),
+    setVariablesBoolean: setField('variablesBoolean'),
+    setVariablesColor: setField('variablesColor'),
+    setVariablesMotion: setField('variablesMotion'),
+    setVariablesNumber: setField('variablesNumber'),
+    setVariablesString: setField('variablesString'),
     setSessionRecording(state, payload: boolean) {
       if (payload) {
         // Setup the session recording if it's not already setup
@@ -126,18 +168,8 @@ export const settings = createModel<RootModel>()({
         sessionRecording: payload,
       };
     },
-    setInspectDeep(state, payload: boolean) {
-      return {
-        ...state,
-        inspectDeep: payload,
-      };
-    },
-    setLanguage(state, payload: string) {
-      return {
-        ...state,
-        language: payload,
-      };
-    },
+    setInspectDeep: setField('inspectDeep'),
+    setLanguage: setField('language'),
     setWindowSize(state, payload: { width: number; height: number }) {
       return {
         ...state,
@@ -173,106 +205,26 @@ export const settings = createModel<RootModel>()({
         ...payload,
       };
     },
-    setBaseFontSize(state, payload: string) {
-      return {
-        ...state,
-        baseFontSize: payload,
-      };
-    },
-    setAliasBaseFontSize(state, payload: string) {
-      return {
-        ...state,
-        aliasBaseFontSize: payload,
-      };
-    },
+    setBaseFontSize: setField('baseFontSize'),
+    setAliasBaseFontSize: setField('aliasBaseFontSize'),
     triggerWindowChange(state) {
       setUI(state);
       return state;
     },
-    setUpdateMode(state, payload: UpdateMode) {
-      return {
-        ...state,
-        updateMode: payload,
-      };
-    },
-    setUpdateRemote(state, payload: boolean) {
-      return {
-        ...state,
-        updateRemote: payload,
-      };
-    },
-    setUpdateOnChange(state, payload: boolean) {
-      return {
-        ...state,
-        updateOnChange: payload,
-      };
-    },
-    setApplyVariablesStyleOrRawValue(state, payload: ApplyVariablesStylesOrRawValues) {
-      return {
-        ...state,
-        applyVariablesStylesOrRawValue: payload,
-      };
-    },
-    setShouldSwapStyles(state, payload: boolean) {
-      return {
-        ...state,
-        shouldSwapStyles: payload,
-      };
-    },
-    setShouldUpdateStyles(state, payload: boolean) {
-      return {
-        ...state,
-        shouldUpdateStyles: payload,
-      };
-    },
-    setTokenType(state, payload: TokenModeType) {
-      return {
-        ...state,
-        tokenType: payload,
-      };
-    },
-    setStoreTokenIdInJsonEditorSelector(state, payload: boolean) {
-      return {
-        ...state,
-        storeTokenIdInJsonEditor: payload,
-      };
-    },
-    setAutoApplyThemeOnDrop(state, payload: boolean) {
-      return {
-        ...state,
-        autoApplyThemeOnDrop: payload,
-      };
-    },
-    setShouldSwapFigmaModes(state, payload: boolean) {
-      return {
-        ...state,
-        shouldSwapFigmaModes: payload,
-      };
-    },
-    setSeenTermsUpdate2026(state, payload: boolean) {
-      return {
-        ...state,
-        seenTermsUpdate2026: payload,
-      };
-    },
-    setSeenTermsUpdate2026Subprocessors(state, payload: boolean) {
-      return {
-        ...state,
-        seenTermsUpdate2026Subprocessors: payload,
-      };
-    },
-    setBitbucketSecurityNoticeViews2026(state, payload: number) {
-      return {
-        ...state,
-        bitbucketSecurityNoticeViews2026: payload,
-      };
-    },
-    setSeenGenericVersionedHeaderMigrationDialog(state, payload: boolean) {
-      return {
-        ...state,
-        seenGenericVersionedHeaderMigrationDialog: payload,
-      };
-    },
+    setUpdateMode: setField('updateMode'),
+    setUpdateRemote: setField('updateRemote'),
+    setUpdateOnChange: setField('updateOnChange'),
+    setApplyVariablesStyleOrRawValue: setField('applyVariablesStylesOrRawValue'),
+    setShouldSwapStyles: setField('shouldSwapStyles'),
+    setShouldUpdateStyles: setField('shouldUpdateStyles'),
+    setTokenType: setField('tokenType'),
+    setStoreTokenIdInJsonEditorSelector: setField('storeTokenIdInJsonEditor'),
+    setAutoApplyThemeOnDrop: setField('autoApplyThemeOnDrop'),
+    setShouldSwapFigmaModes: setField('shouldSwapFigmaModes'),
+    setSeenTermsUpdate2026: setField('seenTermsUpdate2026'),
+    setSeenTermsUpdate2026Subprocessors: setField('seenTermsUpdate2026Subprocessors'),
+    setBitbucketSecurityNoticeViews2026: setField('bitbucketSecurityNoticeViews2026'),
+    setSeenGenericVersionedHeaderMigrationDialog: setField('seenGenericVersionedHeaderMigrationDialog'),
   },
   effects: () => ({
     setLanguage: (payload: string, rootState) => {
@@ -293,64 +245,39 @@ export const settings = createModel<RootModel>()({
         height: payload.isMinimized ? 50 : payload.height,
       });
     },
-    setShouldSwapStyles: (payload, rootState) => {
-      setUI(rootState.settings);
-    },
-    setShouldSwapFigmaModes: (payload, rootState) => {
-      setUI(rootState.settings);
-    },
-    setShouldUpdateStyles: (payload, rootState) => {
-      setUI(rootState.settings);
-    },
-    setUpdateMode: (payload, rootState) => {
-      setUI(rootState.settings);
-    },
-    setUpdateRemote: (payload, rootState) => {
-      setUI(rootState.settings);
-    },
-    setUpdateOnChange: (payload, rootState) => {
-      setUI(rootState.settings);
-    },
-    setApplyVariablesStyleOrRawValue: (payload, rootState) => {
-      setUI(rootState.settings);
-    },
-    setInspectDeep: (payload, rootState) => {
-      setUI(rootState.settings);
-    },
-    setUISettings: (payload, rootState) => {
-      setUI(rootState.settings);
-    },
-    setSessionRecording: (payload, rootState) => {
-      setUI(rootState.settings);
-    },
-    setBaseFontSize: (payload, rootState) => {
-      setUI(rootState.settings);
-    },
-    setAliasBaseFontSize: (payload, rootState) => {
-      setUI(rootState.settings);
-    },
-    setStoreTokenIdInJsonEditorSelector: (payload, rootState) => {
-      setUI(rootState.settings);
-    },
-    setAutoApplyThemeOnDrop: (payload: boolean, rootState) => {
-      setUI(rootState.settings);
-    },
-    setSeenGenericVersionedHeaderMigrationDialog: (payload: boolean, rootState) => {
-      setUI(rootState.settings);
-    },
-    setSeenTermsUpdate2026: (payload: boolean, rootState) => {
-      setUI(rootState.settings);
-    },
-    setSeenTermsUpdate2026Subprocessors: (payload: boolean, rootState) => {
-      setUI(rootState.settings);
-    },
-    setBitbucketSecurityNoticeViews2026: (payload: number, rootState) => {
-      setUI(rootState.settings);
-    },
-    ...Object.fromEntries(
-      (Object.entries(settingsStateEffects).map(([key, factory]) => (
-        [key, factory()]
-      ))),
-    ),
+    setShouldSwapStyles: persistSettings,
+    setShouldSwapFigmaModes: persistSettings,
+    setShouldUpdateStyles: persistSettings,
+    setUpdateMode: persistSettings,
+    setUpdateRemote: persistSettings,
+    setUpdateOnChange: persistSettings,
+    setApplyVariablesStyleOrRawValue: persistSettings,
+    setInspectDeep: persistSettings,
+    setUISettings: persistSettings,
+    setSessionRecording: persistSettings,
+    setBaseFontSize: persistSettings,
+    setAliasBaseFontSize: persistSettings,
+    setStoreTokenIdInJsonEditorSelector: persistSettings,
+    setAutoApplyThemeOnDrop: persistSettings,
+    setSeenGenericVersionedHeaderMigrationDialog: persistSettings,
+    setSeenTermsUpdate2026: persistSettings,
+    setSeenTermsUpdate2026Subprocessors: persistSettings,
+    setBitbucketSecurityNoticeViews2026: persistSettings,
+    setCreateStylesWithVariableReferences: persistExportSettings,
+    setExportExtendedCollections: persistSettings,
+    setIgnoreFirstPartForStyles: persistExportSettings,
+    setPrefixStylesWithThemeName: persistExportSettings,
+    setRemoveStylesAndVariablesWithoutConnection: persistExportSettings,
+    setRenameExistingStylesAndVariables: persistExportSettings,
+    setStylesTypography: persistSettings,
+    setStylesColor: persistSettings,
+    setStylesEffect: persistSettings,
+    setStylesGradient: persistSettings,
+    setVariablesBoolean: persistSettings,
+    setVariablesColor: persistSettings,
+    setVariablesMotion: persistSettings,
+    setVariablesNumber: persistSettings,
+    setVariablesString: persistSettings,
+    saveVariableExportSettings,
   }),
 });

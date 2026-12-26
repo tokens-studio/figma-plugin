@@ -1,17 +1,13 @@
 import { Bitbucket, Schema } from 'bitbucket';
 import compact from 'just-compact';
+import { directoryFile, splitGitFile } from './utils/gitFiles';
 import {
   RemoteTokenStorageFile,
-  RemoteTokenStorageMetadata,
   RemoteTokenstorageErrorMessage,
 } from './RemoteTokenStorage';
-import { GitMultiFileObject, GitSingleFileObject, GitTokenStorage } from './GitTokenStorage';
-import { AnyTokenSet } from '@/types/tokens';
-import { ThemeObjectsList } from '@/types';
-import { SystemFilenames } from '@/constants/SystemFilenames';
+import { GitSingleFileObject, GitTokenStorage } from './GitTokenStorage';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 import { retryHttpRequest } from '@/utils/retryWithBackoff';
-import { isMissingFileError } from './utils/handleMissingFileError';
 
 type CreatedOrUpdatedFileType = {
   owner: string;
@@ -310,33 +306,7 @@ export class BitbucketTokenStorage extends GitTokenStorage {
       if (this.path.endsWith('.json')) {
         const jsonFile = await this.fetchJsonFile(url);
 
-        return [
-          {
-            type: 'themes',
-            path: `${SystemFilenames.THEMES}.json`,
-            data: jsonFile.$themes ?? [],
-          },
-          ...(jsonFile.$metadata
-            ? [
-              {
-                type: 'metadata' as const,
-                path: `${SystemFilenames.METADATA}.json`,
-                data: jsonFile.$metadata,
-              },
-            ]
-            : []),
-          ...(
-            Object.entries(jsonFile).filter(([key]) => !Object.values<string>(SystemFilenames).includes(key)) as [
-              string,
-              AnyTokenSet<false>,
-            ][]
-          ).map<RemoteTokenStorageFile>(([name, tokenSet]) => ({
-            name,
-            type: 'tokenSet',
-            path: `${name}.json`,
-            data: tokenSet,
-          })),
-        ];
+        return splitGitFile(jsonFile, (name) => `${name}.json`);
       }
 
       // Multi file (directory path)
@@ -376,30 +346,7 @@ export class BitbucketTokenStorage extends GitTokenStorage {
               throw new Error(`Failed to fetch file ${path}`);
             }
 
-            const parsed = JSON.parse(fileContent) as GitMultiFileObject;
-
-            if (name === SystemFilenames.THEMES) {
-              return {
-                path: filePath,
-                type: 'themes',
-                data: parsed as ThemeObjectsList,
-              };
-            }
-
-            if (name === SystemFilenames.METADATA) {
-              return {
-                path: filePath,
-                type: 'metadata',
-                data: parsed as RemoteTokenStorageMetadata,
-              };
-            }
-
-            return {
-              path: filePath,
-              name,
-              type: 'tokenSet',
-              data: parsed as AnyTokenSet<false>,
-            };
+            return directoryFile(filePath, name, JSON.parse(fileContent));
           } catch (parseError) {
             console.error(`[Bitbucket Sync] Failed to parse JSON file '${path}': ${parseError instanceof Error ? parseError.message : parseError}`);
             throw parseError;
@@ -408,11 +355,7 @@ export class BitbucketTokenStorage extends GitTokenStorage {
       }
     } catch (e) {
       console.error('Error', e);
-      // For specific Bitbucket 404 errors (file/directory not found), return empty array to allow creation
-      if (isMissingFileError(e)) {
-        return [];
-      }
-      return this.handleError(e, StorageProviderType.BITBUCKET);
+      return this.handleReadError(e, StorageProviderType.BITBUCKET);
     }
   }
 

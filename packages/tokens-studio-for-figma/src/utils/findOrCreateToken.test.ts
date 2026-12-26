@@ -1,3 +1,4 @@
+import { makeToken } from '@/utils/test/tokens';
 import { findOrCreateToken } from './findOrCreateToken';
 import { TokenTypes } from '@/constants/TokenTypes';
 import { StyleToCreateToken } from '@/types/payloads';
@@ -28,11 +29,7 @@ describe('findOrCreateToken', () => {
 
   it('should return existing token when bound variable matches existing token', () => {
     // Setup: Add existing token with variable name
-    const existingToken = {
-      name: 'brand.primary',
-      value: 'Inter',
-      type: TokenTypes.FONT_FAMILIES,
-    };
+    const existingToken = makeToken('brand.primary', TokenTypes.FONT_FAMILIES, 'Inter');
     mockTokenArray.push(existingToken);
 
     const result = findOrCreateToken(
@@ -58,11 +55,7 @@ describe('findOrCreateToken', () => {
       mockVariables,
     );
 
-    expect(result).toEqual({
-      name: 'brand.primary',
-      value: 'Inter',
-      type: TokenTypes.FONT_FAMILIES,
-    });
+    expect(result).toEqual(makeToken('brand.primary', TokenTypes.FONT_FAMILIES, 'Inter'));
     expect(mockTokenArray).toHaveLength(1);
   });
 
@@ -78,21 +71,13 @@ describe('findOrCreateToken', () => {
       mockVariables,
     );
 
-    expect(result).toEqual({
-      name: 'fontsizes.0',
-      value: '24',
-      type: TokenTypes.FONT_SIZES,
-    });
+    expect(result).toEqual(makeToken('fontsizes.0', TokenTypes.FONT_SIZES, '24'));
     expect(mockTokenArray).toHaveLength(1);
   });
 
   it('should return existing token by value when no bound variable', () => {
     // Setup: Add existing token with same value
-    const existingToken = {
-      name: 'fontsizes.0',
-      value: '24',
-      type: TokenTypes.FONT_SIZES,
-    };
+    const existingToken = makeToken('fontsizes.0', TokenTypes.FONT_SIZES, '24');
     mockTokenArray.push(existingToken);
 
     const styleWithoutBoundVar = { boundVariables: {} } as any;
@@ -126,11 +111,7 @@ describe('findOrCreateToken', () => {
       mockVariables,
     );
 
-    expect(result).toEqual({
-      name: 'fontfamilies.0',
-      value: 'Inter',
-      type: TokenTypes.FONT_FAMILIES,
-    });
+    expect(result).toEqual(makeToken('fontfamilies.0', TokenTypes.FONT_FAMILIES, 'Inter'));
     expect(mockTokenArray).toHaveLength(1);
   });
 });

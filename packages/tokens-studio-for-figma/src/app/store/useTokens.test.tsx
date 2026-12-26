@@ -1,6 +1,7 @@
 import React from 'react';
 import { renderHook, act } from '@testing-library/react';
 import { Provider } from 'react-redux';
+import { resolvedToken, makeToken } from '@/utils/test/tokens';
 import { TokenTypes } from '@/constants/TokenTypes';
 import { BoxShadowTypes } from '@/constants/BoxShadowTypes';
 import useTokens from './useTokens';
@@ -31,54 +32,14 @@ type GetFormattedTokensOptions = {
 };
 
 const resolvedTokens: AnyTokenList = [
-  {
-    name: 'size.6',
-    type: TokenTypes.SIZING,
-    value: '2',
-    rawValue: '2',
-  },
-  {
-    name: 'size.alias',
-    type: TokenTypes.SIZING,
-    value: '2',
-    rawValue: '{size.6}',
-  },
-  {
-    name: 'color.slate.50',
-    type: TokenTypes.COLOR,
-    value: '#f8fafc',
-    rawValue: '#f8fafc',
-  },
-  {
-    name: 'color.alias',
-    type: TokenTypes.COLOR,
-    value: '#f8fafc',
-    rawValue: '{color.slate.50}',
-  },
-  {
-    name: 'border-radius.0',
-    type: TokenTypes.BORDER_RADIUS,
-    value: '64px',
-    rawValue: '64px',
-  },
-  {
-    name: 'border-radius.alias',
-    type: TokenTypes.BORDER_RADIUS,
-    value: '64px',
-    rawValue: '{border-radius.0}',
-  },
-  {
-    name: 'opacity.10',
-    type: TokenTypes.OPACITY,
-    value: '10%',
-    rawValue: '10%',
-  },
-  {
-    name: 'opacity.alias',
-    type: TokenTypes.OPACITY,
-    rawValue: '10%',
-    value: '{opacity.10}',
-  },
+  resolvedToken('size.6', TokenTypes.SIZING, '2', '2'),
+  resolvedToken('size.alias', TokenTypes.SIZING, '2', '{size.6}'),
+  resolvedToken('color.slate.50', TokenTypes.COLOR, '#f8fafc', '#f8fafc'),
+  resolvedToken('color.alias', TokenTypes.COLOR, '#f8fafc', '{color.slate.50}'),
+  resolvedToken('border-radius.0', TokenTypes.BORDER_RADIUS, '64px', '64px'),
+  resolvedToken('border-radius.alias', TokenTypes.BORDER_RADIUS, '64px', '{border-radius.0}'),
+  resolvedToken('opacity.10', TokenTypes.OPACITY, '10%', '10%'),
+  resolvedToken('opacity.alias', TokenTypes.OPACITY, '{opacity.10}', '10%'),
   {
     name: 'typography.headlines.small',
     type: TokenTypes.TYPOGRAPHY,
@@ -138,30 +99,10 @@ const resolvedTokens: AnyTokenList = [
       textCase: 'none',
     },
   },
-  {
-    name: 'font-family.serif',
-    type: TokenTypes.FONT_FAMILIES,
-    value: 'IBM Plex Serif',
-    rawValue: 'IBM Plex Serif',
-  },
-  {
-    name: 'font-family.alias',
-    type: TokenTypes.FONT_FAMILIES,
-    rawValue: '{font-family.serif}',
-    value: 'IBM Plex Serif',
-  },
-  {
-    name: 'line-height.1',
-    type: TokenTypes.LINE_HEIGHTS,
-    value: '130%',
-    rawValue: '130%',
-  },
-  {
-    name: 'line-height.alias',
-    type: TokenTypes.LINE_HEIGHTS,
-    value: '130%',
-    rawValue: '{line-height.1}',
-  },
+  resolvedToken('font-family.serif', TokenTypes.FONT_FAMILIES, 'IBM Plex Serif', 'IBM Plex Serif'),
+  resolvedToken('font-family.alias', TokenTypes.FONT_FAMILIES, 'IBM Plex Serif', '{font-family.serif}'),
+  resolvedToken('line-height.1', TokenTypes.LINE_HEIGHTS, '130%', '130%'),
+  resolvedToken('line-height.alias', TokenTypes.LINE_HEIGHTS, '130%', '{line-height.1}'),
   {
     name: 'typography.headlines.boxshadow',
     type: TokenTypes.BOX_SHADOW,
@@ -211,30 +152,10 @@ const resolvedTokens: AnyTokenList = [
       type: BoxShadowTypes.DROP_SHADOW,
     },
   },
-  {
-    name: 'font-weight.regular',
-    type: TokenTypes.FONT_WEIGHTS,
-    value: 'Regular',
-    rawValue: 'Regular',
-  },
-  {
-    name: 'font-weight.alias',
-    type: TokenTypes.FONT_WEIGHTS,
-    value: 'Regular',
-    rawValue: '{font-weight.regular}',
-  },
-  {
-    name: 'font-style.normal',
-    type: TokenTypes.OTHER,
-    value: 'normal',
-    rawValue: 'normal',
-  },
-  {
-    name: 'font-style.alias',
-    type: TokenTypes.OTHER,
-    value: 'normal',
-    rawValue: '{font-style.normal}',
-  },
+  resolvedToken('font-weight.regular', TokenTypes.FONT_WEIGHTS, 'Regular', 'Regular'),
+  resolvedToken('font-weight.alias', TokenTypes.FONT_WEIGHTS, 'Regular', '{font-weight.regular}'),
+  resolvedToken('font-style.normal', TokenTypes.OTHER, 'normal', 'normal'),
+  resolvedToken('font-style.alias', TokenTypes.OTHER, 'normal', '{font-style.normal}'),
 ];
 
 const mockConfirm = jest.fn();
@@ -268,16 +189,8 @@ describe('useToken test', () => {
   });
 
   it('isAlias test', () => {
-    const aliasToken: SingleToken = {
-      name: 'color.alias',
-      type: TokenTypes.COLOR,
-      value: '{color.slate.50}',
-    };
-    const token: SingleToken = {
-      name: 'color.alias',
-      type: TokenTypes.COLOR,
-      value: '#0033ff',
-    };
+    const aliasToken: SingleToken = makeToken('color.alias', TokenTypes.COLOR, '{color.slate.50}');
+    const token: SingleToken = makeToken('color.alias', TokenTypes.COLOR, '#0033ff');
     expect(result.current.isAlias(aliasToken, resolvedTokens)).toBe(true);
     expect(result.current.isAlias(token, resolvedTokens)).toBe(false);
   });
@@ -700,26 +613,10 @@ describe('useToken test', () => {
 
     it('respects decision to only create text styles', async () => {
       const tokens = [
-        {
-          name: 'white',
-          value: '#ffffff',
-          type: 'color',
-        },
-        {
-          name: 'headline',
-          value: { fontFamily: 'Inter', fontWeight: 'Bold' },
-          type: 'typography',
-        },
-        {
-          name: 'shadow',
-          value: '{shadows.default}',
-          type: 'boxShadow',
-        },
-        {
-          name: 'bg.default',
-          value: '#ffffff',
-          type: 'color',
-        },
+        makeToken('white', 'color', '#ffffff'),
+        makeToken('headline', 'typography', { fontFamily: 'Inter', fontWeight: 'Bold' }),
+        makeToken('shadow', 'boxShadow', '{shadows.default}'),
+        makeToken('bg.default', 'color', '#ffffff'),
       ];
 
       const newMockStore = createMockStore({
@@ -935,16 +832,8 @@ describe('useToken test', () => {
             { name: 'spacing-1', value: '{base.base-50} {base.base-150}', type: TokenTypes.SPACING },
             { name: 'spacing-2', value: '{base.base-125} {base.base-50}', type: TokenTypes.SPACING },
             { name: 'spacing-3', value: '{base.base-50}', type: TokenTypes.SPACING },
-            {
-              name: 'borderWidth-1',
-              value: '{base.base-350} {base.base-187} {base.base-50}',
-              type: TokenTypes.BORDER_WIDTH,
-            },
-            {
-              name: 'borderWidth-2',
-              value: '{base.base-50} {base.base-187} {base.base-150}',
-              type: TokenTypes.BORDER_WIDTH,
-            },
+            makeToken('borderWidth-1', TokenTypes.BORDER_WIDTH, '{base.base-350} {base.base-187} {base.base-50}'),
+            makeToken('borderWidth-2', TokenTypes.BORDER_WIDTH, '{base.base-50} {base.base-187} {base.base-150}'),
             { name: 'borderWidth-3', value: '{base.base-187}', type: TokenTypes.BORDER_WIDTH },
             { name: 'text', value: 'text value', type: TokenTypes.TEXT },
             { name: 'shadow.base', value: '#1450c8', type: TokenTypes.COLOR },

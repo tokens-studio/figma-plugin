@@ -8,7 +8,7 @@ import { styled } from '@/stitches.config';
 import { Modal } from '../Modal/Modal';
 import { useAuthStore } from '@/app/store/useAuthStore';
 import { legacyOnlyLicenseSelector } from '@/selectors/legacyOnlyLicenseSelector';
-import { activeTabSelector } from '@/selectors/activeTabSelector';
+import { activeTabSelector } from '@/selectors/fields';
 import { Tabs } from '@/constants/Tabs';
 import { LEGACY_LICENSE_CUTOVER_DATE, LEGACY_LICENSE_SUPPORT_URL } from '@/constants/LegacyLicense';
 import { TERMS_UPDATE_MODAL_KEY } from '../TermsUpdateModal';

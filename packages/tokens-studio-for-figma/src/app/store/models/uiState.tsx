@@ -1,5 +1,6 @@
 /* eslint-disable import/prefer-default-export */
 import { createModel } from '@rematch/core';
+import { fieldReducer } from './fieldReducer';
 import { track } from '@/utils/analytics';
 import type { RootModel } from '@/types/RootModel';
 import { NodeTokenRefMap } from '@/types/NodeTokenRefMap';
@@ -113,6 +114,8 @@ const defaultConfirmState: ConfirmProps = {
   input: undefined,
 };
 
+const setField = fieldReducer<UIState>();
+
 export const uiState = createModel<RootModel>()({
   state: {
     selectionValues: [] as SelectionGroup[],
@@ -168,22 +171,10 @@ export const uiState = createModel<RootModel>()({
     triggerMigrationEdit: null,
   } as unknown as UIState,
   reducers: {
-    setShowConvertTokenFormatModal: (state, data: boolean) => ({
-      ...state,
-      showConvertTokenFormatModal: data,
-    }),
-    setShowPushDialog: (state, data: { state: string | false, overrides?: PushOverrides }) => ({
-      ...state,
-      showPushDialog: data,
-    }),
-    setShowPullDialog: (state, data: string | false) => ({
-      ...state,
-      showPullDialog: data,
-    }),
-    setHasRemoteChange: (state, data: boolean) => ({
-      ...state,
-      hasRemoteChange: data,
-    }),
+    setShowConvertTokenFormatModal: setField('showConvertTokenFormatModal'),
+    setShowPushDialog: setField('showPushDialog'),
+    setShowPullDialog: setField('showPullDialog'),
+    setHasRemoteChange: setField('hasRemoteChange'),
     setShowConfirm: (
       state,
       data: {
@@ -217,14 +208,8 @@ export const uiState = createModel<RootModel>()({
       ...state,
       confirmState: defaultConfirmState,
     }),
-    setEditToken: (state, data: EditTokenObject) => ({
-      ...state,
-      editToken: data,
-    }),
-    setShowEditForm: (state, data: boolean) => ({
-      ...state,
-      showEditForm: data,
-    }),
+    setEditToken: setField('editToken'),
+    setShowEditForm: setField('showEditForm'),
     setDisplayType: (state, data: DisplayType) => {
       track('setDisplayType', { type: data });
 
@@ -419,36 +404,18 @@ export const uiState = createModel<RootModel>()({
         secondScreenEnabled: !state.secondScreenEnabled,
       };
     },
-    setShowAutoSuggest: (state, data: boolean) => ({
-      ...state,
-      showAutoSuggest: data,
-    }),
-    setSidebarWidth: (state, data: number) => ({
-      ...state,
-      sidebarWidth: data,
-    }),
-    setSelectedExportThemes: (state, data: string[]) => ({
-      ...state,
-      selectedExportThemes: data,
-    }),
+    setShowAutoSuggest: setField('showAutoSuggest'),
+    setSidebarWidth: setField('sidebarWidth'),
+    setSelectedExportThemes: setField('selectedExportThemes'),
     setLastError: (state, data: {
       type: ErrorCategory; message: string; header?: string; code?: string
     } | null) => ({
       ...state,
       lastError: data,
     }),
-    setShowBitbucketMigrationDialog: (state, data: boolean) => ({
-      ...state,
-      showBitbucketMigrationDialog: data,
-    }),
-    setLegacyLicenseNoticeDismissed: (state, data: boolean) => ({
-      ...state,
-      legacyLicenseNoticeDismissed: data,
-    }),
-    setTriggerMigrationEdit: (state, data: any) => ({
-      ...state,
-      triggerMigrationEdit: data,
-    }),
+    setShowBitbucketMigrationDialog: setField('showBitbucketMigrationDialog'),
+    setLegacyLicenseNoticeDismissed: setField('legacyLicenseNoticeDismissed'),
+    setTriggerMigrationEdit: setField('triggerMigrationEdit'),
   },
   effects: (_dispatch) => ({
     setOnboardingExplainerSets: (payload) => {

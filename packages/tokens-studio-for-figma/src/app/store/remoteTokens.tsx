@@ -1,16 +1,13 @@
 import { useDispatch, useSelector } from 'react-redux';
 import { useCallback, useMemo } from 'react';
 import compact from 'just-compact';
+import { useGitProvider } from './providers/useGitProvider';
 import { track } from '@/utils/analytics';
 import { useJSONbin } from './providers/jsonbin';
 import useURL from './providers/url';
 import { Dispatch } from '../store';
 import useStorage from './useStorage';
-import { useGitHub } from './providers/github';
-import { useGitLab } from './providers/gitlab';
 import { useSupernova } from './providers/supernova';
-import { useBitbucket } from './providers/bitbucket';
-import { useADO } from './providers/ado';
 import useFile from '@/app/store/providers/file';
 import { BackgroundJobs } from '@/constants/BackgroundJobs';
 import {
@@ -34,7 +31,7 @@ import { useTokensStudioOAuth } from './providers/tokens-studio';
 import { notifyToUI } from '@/plugin/notifiers';
 import { BITBUCKET_SECURITY_NOTICE_MAX_VIEWS } from '@/constants/BitbucketSecurityNotice';
 import { savesNewBitbucketApiToken } from '@/utils/bitbucketSecurityNotice';
-import { apiProvidersSelector } from '@/selectors/apiProvidersSelector';
+import { apiProvidersSelector } from '@/selectors/fields';
 
 export type PushOverrides = { branch: string; commitMessage: string };
 
@@ -64,31 +61,14 @@ export default function useRemoteTokens() {
   const { pullTokensFromJSONBin, addJSONBinCredentials, createNewJSONBin } = useJSONbin();
   const { addGenericVersionedCredentials, pullTokensFromGenericVersionedStorage, createNewGenericVersionedStorage } = useGenericVersionedStorage();
   const {
-    addNewGitHubCredentials,
-    syncTokensWithGitHub,
-    pullTokensFromGitHub,
-    pushTokensToGitHub,
-    createGithubBranch,
-    fetchGithubBranches,
-    checkRemoteChangeForGitHub,
-  } = useGitHub();
-  const {
-    addNewGitLabCredentials,
-    syncTokensWithGitLab,
-    pullTokensFromGitLab,
-    pushTokensToGitLab,
-    fetchGitLabBranches,
-    createGitLabBranch,
-    checkRemoteChangeForGitLab,
-  } = useGitLab();
-  const {
-    addNewBitbucketCredentials,
-    syncTokensWithBitbucket,
-    pullTokensFromBitbucket,
-    pushTokensToBitbucket,
-    fetchBitbucketBranches,
-    createBitbucketBranch,
-  } = useBitbucket();
+    addCredentials: addGitCredentials,
+    sync: syncGit,
+    pull: pullGit,
+    push: pushGit,
+    fetchBranches: fetchGitBranches,
+    createBranch: createGitBranch,
+    checkRemoteChange: checkGitChange,
+  } = useGitProvider();
   const {
     addNewSupernovaCredentials, syncTokensWithSupernova, pushTokensToSupernova, pullTokensFromSupernova,
   } = useSupernova();
@@ -98,14 +78,6 @@ export default function useRemoteTokens() {
     fetchBranchesForTokensStudio,
     pushTokensToTokensStudioOAuth,
   } = useTokensStudioOAuth();
-  const {
-    addNewADOCredentials,
-    syncTokensWithADO,
-    pullTokensFromADO,
-    pushTokensToADO,
-    createADOBranch,
-    fetchADOBranches,
-  } = useADO();
   const { pullTokensFromURL } = useURL();
   const { readTokensFromFileOrDirectory } = useFile();
 
@@ -130,20 +102,11 @@ export default function useRemoteTokens() {
             remoteData = await pullTokensFromGenericVersionedStorage(context);
             break;
           }
-          case StorageProviderType.GITHUB: {
-            remoteData = await pullTokensFromGitHub(context);
-            break;
-          }
-          case StorageProviderType.BITBUCKET: {
-            remoteData = await pullTokensFromBitbucket(context);
-            break;
-          }
-          case StorageProviderType.GITLAB: {
-            remoteData = await pullTokensFromGitLab(context);
-            break;
-          }
+          case StorageProviderType.GITHUB:
+          case StorageProviderType.GITLAB:
+          case StorageProviderType.BITBUCKET:
           case StorageProviderType.ADO: {
-            remoteData = await pullTokensFromADO(context);
+            remoteData = await pullGit(context);
             break;
           }
           case StorageProviderType.URL: {
@@ -225,12 +188,6 @@ export default function useRemoteTokens() {
           }
           if (shouldOverride || activeTab === Tabs.LOADING || skipConfirmation) {
             switch (context.provider) {
-              case StorageProviderType.JSONBIN: {
-                break;
-              }
-              case StorageProviderType.GENERIC_VERSIONED_STORAGE: {
-                break;
-              }
               case StorageProviderType.GITHUB: {
                 dispatch.uiState.setApiData({
                   ...context,
@@ -238,20 +195,11 @@ export default function useRemoteTokens() {
                 });
                 break;
               }
-              case StorageProviderType.BITBUCKET: {
-                break;
-              }
               case StorageProviderType.GITLAB: {
                 dispatch.uiState.setApiData({
                   ...context,
                   ...(remoteData.commitDate ? { commitDate: remoteData.commitDate } : {}),
                 });
-                break;
-              }
-              case StorageProviderType.ADO: {
-                break;
-              }
-              case StorageProviderType.URL: {
                 break;
               }
               case StorageProviderType.TOKENS_STUDIO_OAUTH: {
@@ -335,12 +283,9 @@ export default function useRemoteTokens() {
       dispatch,
       api,
       pullTokensFromGenericVersionedStorage,
-      pullTokensFromGitHub,
-      pullTokensFromGitLab,
-      pullTokensFromBitbucket,
+      pullGit,
       pullTokensFromJSONBin,
       pullTokensFromURL,
-      pullTokensFromADO,
       showPullDialog,
       showPullDialogError,
       closePullDialog,
@@ -358,20 +303,11 @@ export default function useRemoteTokens() {
       setStorageType({ provider: context, shouldSetInDocument: true });
       let content: RemoteResponseData | null = null;
       switch (context.provider) {
-        case StorageProviderType.GITHUB: {
-          content = await syncTokensWithGitHub(context);
-          break;
-        }
-        case StorageProviderType.GITLAB: {
-          content = await syncTokensWithGitLab(context);
-          break;
-        }
-        case StorageProviderType.BITBUCKET: {
-          content = await syncTokensWithBitbucket(context);
-          break;
-        }
+        case StorageProviderType.GITHUB:
+        case StorageProviderType.GITLAB:
+        case StorageProviderType.BITBUCKET:
         case StorageProviderType.ADO: {
-          content = await syncTokensWithADO(context);
+          content = await syncGit(context);
           break;
         }
         case StorageProviderType.SUPERNOVA: {
@@ -406,10 +342,7 @@ export default function useRemoteTokens() {
       dispatch,
       setStorageType,
       pullTokens,
-      syncTokensWithGitHub,
-      syncTokensWithGitLab,
-      syncTokensWithBitbucket,
-      syncTokensWithADO,
+      syncGit,
       syncTokensWithSupernova,
       syncTokensWithTokensStudioOAuth,
     ],
@@ -420,20 +353,11 @@ export default function useRemoteTokens() {
       const isFolder = 'filePath' in context && !context.filePath?.endsWith('.json');
       let pushResult;
       switch (context.provider) {
-        case StorageProviderType.GITHUB: {
-          pushResult = await pushTokensToGitHub(context, overrides);
-          break;
-        }
-        case StorageProviderType.GITLAB: {
-          pushResult = await pushTokensToGitLab(context);
-          break;
-        }
-        case StorageProviderType.BITBUCKET: {
-          pushResult = await pushTokensToBitbucket(context);
-          break;
-        }
+        case StorageProviderType.GITHUB:
+        case StorageProviderType.GITLAB:
+        case StorageProviderType.BITBUCKET:
         case StorageProviderType.ADO: {
-          pushResult = await pushTokensToADO(context);
+          pushResult = await pushGit(context, context.provider === StorageProviderType.GITHUB ? overrides : undefined);
           break;
         }
         case StorageProviderType.SUPERNOVA: {
@@ -473,10 +397,7 @@ export default function useRemoteTokens() {
     },
     [
       api,
-      pushTokensToGitHub,
-      pushTokensToGitLab,
-      pushTokensToBitbucket,
-      pushTokensToADO,
+      pushGit,
       pushTokensToSupernova,
       pushTokensToTokensStudioOAuth,
       tokens,
@@ -522,20 +443,11 @@ export default function useRemoteTokens() {
           }
           break;
         }
-        case StorageProviderType.GITHUB: {
-          content = await addNewGitHubCredentials(credentials);
-          break;
-        }
-        case StorageProviderType.GITLAB: {
-          content = await addNewGitLabCredentials(credentials);
-          break;
-        }
-        case StorageProviderType.BITBUCKET: {
-          content = await addNewBitbucketCredentials(credentials);
-          break;
-        }
+        case StorageProviderType.GITHUB:
+        case StorageProviderType.GITLAB:
+        case StorageProviderType.BITBUCKET:
         case StorageProviderType.ADO: {
-          content = await addNewADOCredentials(credentials);
+          content = await addGitCredentials(credentials);
           break;
         }
         case StorageProviderType.URL: {
@@ -581,10 +493,7 @@ export default function useRemoteTokens() {
       apiProviders,
       addJSONBinCredentials,
       addGenericVersionedCredentials,
-      addNewGitLabCredentials,
-      addNewGitHubCredentials,
-      addNewBitbucketCredentials,
-      addNewADOCredentials,
+      addGitCredentials,
       addNewSupernovaCredentials,
       syncTokensWithTokensStudioOAuth,
       createNewJSONBin,
@@ -598,20 +507,11 @@ export default function useRemoteTokens() {
     async (context: StorageTypeCredentials, branch: string, source?: string) => {
       let newBranchCreated = false;
       switch (context.provider) {
-        case StorageProviderType.GITHUB: {
-          newBranchCreated = await createGithubBranch(context, branch, source);
-          break;
-        }
-        case StorageProviderType.GITLAB: {
-          newBranchCreated = await createGitLabBranch(context, branch, source);
-          break;
-        }
-        case StorageProviderType.BITBUCKET: {
-          newBranchCreated = await createBitbucketBranch(context, branch, source);
-          break;
-        }
+        case StorageProviderType.GITHUB:
+        case StorageProviderType.GITLAB:
+        case StorageProviderType.BITBUCKET:
         case StorageProviderType.ADO: {
-          newBranchCreated = await createADOBranch(context, branch, source);
+          newBranchCreated = await createGitBranch(context, branch, source);
           break;
         }
         default:
@@ -619,27 +519,24 @@ export default function useRemoteTokens() {
       }
       return newBranchCreated;
     },
-    [createGithubBranch, createGitLabBranch, createBitbucketBranch, createADOBranch],
+    [createGitBranch],
   );
 
   const fetchBranches = useCallback(
     async (context: StorageTypeCredentials) => {
       switch (context.provider) {
         case StorageProviderType.GITHUB:
-          return fetchGithubBranches(context);
         case StorageProviderType.GITLAB:
-          return fetchGitLabBranches(context);
         case StorageProviderType.BITBUCKET:
-          return fetchBitbucketBranches(context);
         case StorageProviderType.ADO:
-          return fetchADOBranches(context);
+          return fetchGitBranches(context);
         case StorageProviderType.TOKENS_STUDIO_OAUTH:
           return fetchBranchesForTokensStudio(context as any);
         default:
           return null;
       }
     },
-    [fetchGithubBranches, fetchGitLabBranches, fetchBitbucketBranches, fetchADOBranches],
+    [fetchGitBranches, fetchBranchesForTokensStudio],
   );
 
   const deleteProvider = useCallback((provider: any) => {
@@ -693,44 +590,13 @@ export default function useRemoteTokens() {
 
   const checkRemoteChange = useCallback(
     async (context: StorageTypeCredentials = api): Promise<boolean> => {
-      let hasChange = false;
-      switch (context?.provider) {
-        case StorageProviderType.JSONBIN: {
-          hasChange = false;
-          break;
-        }
-        case StorageProviderType.GENERIC_VERSIONED_STORAGE: {
-          hasChange = false;
-          break;
-        }
-        case StorageProviderType.GITHUB: {
-          hasChange = await checkRemoteChangeForGitHub(context);
-          break;
-        }
-        case StorageProviderType.BITBUCKET: {
-          hasChange = false;
-          break;
-        }
-        case StorageProviderType.GITLAB: {
-          hasChange = await checkRemoteChangeForGitLab(context);
-          break;
-        }
-        case StorageProviderType.ADO: {
-          hasChange = false;
-          break;
-        }
-        case StorageProviderType.URL: {
-          hasChange = false;
-          break;
-        }
-        default:
-          hasChange = false;
-          break;
-      }
+      const hasChange = context?.provider === StorageProviderType.GITHUB || context?.provider === StorageProviderType.GITLAB
+        ? await checkGitChange(context)
+        : false;
       dispatch.uiState.setHasRemoteChange(hasChange);
       return hasChange;
     },
-    [api, checkRemoteChangeForGitHub, checkRemoteChangeForGitLab, dispatch.uiState],
+    [api, checkGitChange, dispatch.uiState],
   );
 
   const restoreProviderWithAutoPull = useCallback(

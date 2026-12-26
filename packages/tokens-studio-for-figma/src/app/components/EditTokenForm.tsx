@@ -138,80 +138,27 @@ function EditTokenForm({ resolvedTokens }: Props) {
     return existingToken;
   }, [internalEditToken, resolvedTokens, selectedTokenSets]);
 
-  const hasAnotherTokenThatStartsWithName = React.useMemo(
-    () => resolvedTokens
-      .filter((token) => token.internal__Parent === activeTokenSet)
-      .filter((token) => token.name !== internalEditToken?.initialName)
-      .find((token) => token.name.startsWith(`${internalEditToken?.name}.`)),
-    [internalEditToken, resolvedTokens, activeTokenSet],
-  );
-
-  const hasCurlyBraces = React.useMemo(() => {
-    if (internalEditToken?.name) {
-      return internalEditToken.name.includes('{') || internalEditToken.name.includes('}');
-    }
-    return false;
-  }, [internalEditToken]);
-
-  const hasDollarForFirstCharacter = React.useMemo(() => {
-    if (internalEditToken?.name) {
-      return internalEditToken.name.startsWith('$');
-    }
-    return false;
-  }, [internalEditToken]);
-
-  const hasPriorTokenName = React.useMemo(() => {
-    const tokensWithSameParent = resolvedTokens.filter((t) => t.internal__Parent === activeTokenSet);
-    if (internalEditToken.status && [EditTokenFormStatus.CREATE, EditTokenFormStatus.DUPLICATE].includes(internalEditToken.status)) {
-      // If we are creating a new token, disallow naming it as a prefix of an existing token
-      return tokensWithSameParent.find((t) => internalEditToken.name?.startsWith(`${t.name}.`));
-    }
-    if (internalEditToken?.status === EditTokenFormStatus.EDIT) {
-      // If we are editing a token, only disallow the name if it's prefix matches another token and it is not the token we are currently editing
-      return tokensWithSameParent.find(
-        (t) => internalEditToken.name?.startsWith(`${t.name}.`) && internalEditToken.initialName !== t.name,
-      );
-    }
-    return false;
-  }, [internalEditToken, resolvedTokens, activeTokenSet]);
-
-  const nameWasChanged = React.useMemo(
-    () => internalEditToken?.initialName !== internalEditToken?.name,
-    [internalEditToken],
-  );
-
-  const hasEmptyGroups = React.useMemo(() => {
-    if (internalEditToken?.name) {
-      return internalEditToken.name.includes('..')
-        || internalEditToken.name.startsWith('.')
-        || internalEditToken.name.endsWith('.');
-    }
-    return false;
-  }, [internalEditToken]);
-
   React.useEffect(() => {
-    if ((internalEditToken?.status !== EditTokenFormStatus.EDIT || nameWasChanged) && hasNameThatExistsAlready) {
+    const { initialName, name, status } = internalEditToken;
+    const editing = status === EditTokenFormStatus.EDIT;
+    const renamed = initialName !== name;
+    const activeTokens = resolvedTokens.filter((token) => token.internal__Parent === activeTokenSet);
+
+    // Check the most specific errors first. An existing name is allowed when editing the same token.
+    if ((status || renamed) && name && name.split('.').includes('')) {
+      setError(t('tokenNamesCantContainEmptyGroups', { ns: 'errors' }));
+    } else if ((status || renamed) && (name?.includes('{') || name?.includes('}'))) {
+      setError(t('tokenNamesCantContainCurlyBraces', { ns: 'errors' }));
+    } else if ((status || renamed) && name?.startsWith('$')) {
+      setError(t('tokenNamesCantStartWithDollar', { ns: 'errors' }));
+    } else if (status && activeTokens.some((token) => (!editing || token.name !== initialName) && name?.startsWith(`${token.name}.`))) {
+      setError(t('cantCreateGroupThatSharesNameWithExistingToken', { ns: 'errors' }));
+    } else if ((!editing || renamed) && activeTokens.some((token) => token.name !== initialName && token.name.startsWith(`${name}.`))) {
+      setError(t('mustNotUseNameOfAnotherGroup', { ns: 'errors' }));
+    } else if ((!editing || renamed) && hasNameThatExistsAlready) {
       setError(t('tokenNamesMustBeUnique', { ns: 'errors' }));
     }
-    if (
-      (internalEditToken?.status !== EditTokenFormStatus.EDIT || nameWasChanged)
-      && hasAnotherTokenThatStartsWithName
-    ) {
-      setError(t('mustNotUseNameOfAnotherGroup', { ns: 'errors' }));
-    }
-    if ((internalEditToken?.status || nameWasChanged) && hasPriorTokenName) {
-      setError(t('cantCreateGroupThatSharesNameWithExistingToken', { ns: 'errors' }));
-    }
-    if ((internalEditToken?.status || nameWasChanged) && hasDollarForFirstCharacter) {
-      setError(t('tokenNamesCantStartWithDollar', { ns: 'errors' }));
-    }
-    if ((internalEditToken?.status || nameWasChanged) && hasCurlyBraces) {
-      setError(t('tokenNamesCantContainCurlyBraces', { ns: 'errors' }));
-    }
-    if ((internalEditToken?.status || nameWasChanged) && hasEmptyGroups) {
-      setError(t('tokenNamesCantContainEmptyGroups', { ns: 'errors' }));
-    }
-  }, [internalEditToken, hasNameThatExistsAlready, nameWasChanged, hasAnotherTokenThatStartsWithName, hasEmptyGroups]);
+  }, [internalEditToken, hasNameThatExistsAlready, resolvedTokens, activeTokenSet, t]);
 
   const handleChange = React.useCallback(
     (property: string, value: string) => {
@@ -224,13 +171,8 @@ function EditTokenForm({ resolvedTokens }: Props) {
   );
 
   const handleNameChange = React.useCallback<React.ChangeEventHandler<HTMLInputElement>>(
-    (e) => {
-      setError(null);
-      if (internalEditToken) {
-        setInternalEditToken({ ...internalEditToken, [e.target.name]: e.target.value });
-      }
-    },
-    [internalEditToken],
+    (e) => handleChange(e.target.name, e.target.value),
+    [handleChange],
   );
 
   const handleBlur = React.useCallback(() => {
@@ -447,24 +389,12 @@ function EditTokenForm({ resolvedTokens }: Props) {
     [internalEditToken],
   );
 
-  const handleDeprecatedToggle = React.useCallback(
-    (isDeprecated: boolean) => {
-      if (internalEditToken) {
-        if (isDeprecated) {
-          setInternalEditToken({
-            ...internalEditToken,
-            $deprecated: {
-              severity: 'warning',
-              message: '',
-            },
-          });
-        } else {
-          setInternalEditToken({
-            ...internalEditToken,
-            $deprecated: undefined,
-          });
-        }
-      }
+  const handleDeprecatedCheckboxChange = React.useCallback(
+    (checked: boolean | string) => {
+      setInternalEditToken({
+        ...internalEditToken,
+        $deprecated: checked === true ? { severity: 'warning', message: '' } : undefined,
+      });
     },
     [internalEditToken],
   );
@@ -499,11 +429,6 @@ function EditTokenForm({ resolvedTokens }: Props) {
     [handleDeprecatedChange],
   );
 
-  const handleDeprecatedCheckboxChange = React.useCallback(
-    (checked: boolean | string) => handleDeprecatedToggle(checked === true),
-    [handleDeprecatedToggle],
-  );
-
   const handleReplacementTokenInputChange = React.useCallback(
     (value: string) => handleDeprecatedChange('replacementToken', value),
     [handleDeprecatedChange],
@@ -536,28 +461,19 @@ function EditTokenForm({ resolvedTokens }: Props) {
         .split('/')
         .map((n) => n.trim())
         .join('.');
+      const tokenFields = {
+        description: internalEditToken.description ?? internalEditToken.oldDescription,
+        parent: activeTokenSet,
+        type,
+        value: trimmedValue as SingleToken['value'],
+        ...($extensions ? { $extensions } : {}),
+        ...($deprecated ? { $deprecated } : {}),
+      };
       if (internalEditToken.status === EditTokenFormStatus.CREATE) {
         track('Create token', { type: internalEditToken.type, isModifier: !!$extensions?.['studio.tokens']?.modify });
-        createSingleToken({
-          description: internalEditToken.description ?? internalEditToken.oldDescription,
-          parent: activeTokenSet,
-          name: newName,
-          type,
-          value: trimmedValue as SingleToken['value'],
-          ...($extensions ? { $extensions } : {}),
-          ...($deprecated ? { $deprecated } : {}),
-        });
+        createSingleToken({ ...tokenFields, name: newName });
       } else if (internalEditToken.status === EditTokenFormStatus.EDIT) {
-        editSingleToken({
-          description: internalEditToken.description ?? internalEditToken.oldDescription,
-          parent: activeTokenSet,
-          name: newName,
-          oldName,
-          type,
-          value: trimmedValue as SingleToken['value'],
-          ...($extensions ? { $extensions } : {}),
-          ...($deprecated ? { $deprecated } : {}),
-        });
+        editSingleToken({ ...tokenFields, name: newName, oldName });
         if (themes.length > 0 && tokenTypesToCreateVariable.includes(internalEditToken.type)) {
           updateVariablesFromToken({
             parent: activeTokenSet,
@@ -572,25 +488,10 @@ function EditTokenForm({ resolvedTokens }: Props) {
         if (oldName && oldName !== newName) {
           track('Edit token', { renamed: true, type: internalEditToken.type });
           const choices: Choice[] = [
-            {
-              key: UpdateMode.SELECTION,
-              label: 'Selection',
-              unique: true,
-              enabled: UpdateMode.SELECTION === lastUsedRenameOption,
-            },
-            {
-              key: UpdateMode.PAGE,
-              label: 'Page',
-              unique: true,
-              enabled: UpdateMode.PAGE === lastUsedRenameOption,
-            },
-            {
-              key: UpdateMode.DOCUMENT,
-              label: 'Document',
-              unique: true,
-              enabled: UpdateMode.DOCUMENT === lastUsedRenameOption,
-            },
-          ];
+            { key: UpdateMode.SELECTION, label: 'Selection' },
+            { key: UpdateMode.PAGE, label: 'Page' },
+            { key: UpdateMode.DOCUMENT, label: 'Document' },
+          ].map((choice) => ({ ...choice, unique: true, enabled: choice.key === lastUsedRenameOption }));
           if (themes.length > 0 && tokenTypesToCreateVariable.includes(internalEditToken.type)) {
             choices.push({
               key: ModalOptions.RENAME_VARIABLE,
@@ -607,12 +508,8 @@ function EditTokenForm({ resolvedTokens }: Props) {
               enabled: lastUsedRenameStyles,
             });
           }
-          const tokenSetsContainsSameToken: string[] = [];
-          Object.entries(tokens).forEach(([tokenSet, tokenList]) => {
-            if (tokenList.find((token) => token.name === oldName)) {
-              tokenSetsContainsSameToken.push(tokenSet);
-            }
-          });
+          const tokenSetsContainsSameToken = Object.keys(tokens)
+            .filter((set) => tokens[set].some((token) => token.name === oldName));
           if (tokenSetsContainsSameToken.length > 1) {
             choices.push({
               key: ModalOptions.RENAME_ACROSS_SETS,
@@ -648,15 +545,7 @@ function EditTokenForm({ resolvedTokens }: Props) {
       } else if (internalEditToken.status === EditTokenFormStatus.DUPLICATE) {
         oldName = internalEditToken.initialName?.slice(0, internalEditToken.initialName?.lastIndexOf('-copy'));
         duplicateSingleToken({
-          description: internalEditToken.description ?? internalEditToken.oldDescription,
-          parent: activeTokenSet,
-          newName,
-          oldName,
-          type,
-          value: trimmedValue as SingleToken['value'],
-          tokenSets: selectedTokenSets,
-          ...($extensions ? { $extensions } : {}),
-          ...($deprecated ? { $deprecated } : {}),
+          ...tokenFields, newName, oldName, tokenSets: selectedTokenSets,
         });
       }
     }

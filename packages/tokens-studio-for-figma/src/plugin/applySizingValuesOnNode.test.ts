@@ -1,228 +1,69 @@
 import { applySizingValuesOnNode } from './applySizingValuesOnNode';
 
-describe('applySizingValuesOnNode', () => {
-  const baseFontSize = '16';
+describe.each([
+  {
+    key: 'width', value: '200px', size: [200, 100], layoutMode: 'VERTICAL', parent: { width: 500 }, fullSize: [500, 100],
+  },
+  {
+    key: 'height', value: '150px', size: [100, 150], layoutMode: 'HORIZONTAL', parent: { height: 300 }, fullSize: [100, 300],
+  },
+  {
+    key: 'sizing', value: '100px', size: [100, 100], layoutMode: 'VERTICAL', parent: { width: 400, height: 300 }, fullSize: [400, 300],
+  },
+])('applySizingValuesOnNode with $key', ({
+  key, value, size, layoutMode, parent, fullSize,
+}) => {
+  async function apply(input: string, frame?: Partial<FrameNode>) {
+    const node = {
+      id: 'node-id',
+      type: 'RECTANGLE',
+      width: 100,
+      height: 100,
+      layoutAlign: 'INHERIT',
+      resize: jest.fn(),
+      parent: frame && { type: 'FRAME', ...frame },
+    } as unknown as RectangleNode;
+    await applySizingValuesOnNode(node, { [key]: 'size-token' }, { [key]: input }, '16');
+    return node;
+  }
 
-  beforeEach(() => {
-    jest.clearAllMocks();
+  it('resizes the requested dimensions', async () => {
+    expect((await apply(value)).resize).toHaveBeenCalledWith(...size);
   });
 
-  describe('width property handling', () => {
-    it('should handle normal width values', async () => {
-      const mockNode = {
-        id: 'node-id',
-        resize: jest.fn(),
-        type: 'RECTANGLE',
-        height: 100,
-      };
-      const values = { width: '200px' };
-      const data = { width: 'width-token' };
-
-      await applySizingValuesOnNode(mockNode as unknown as BaseNode, data, values, baseFontSize);
-
-      expect(mockNode.resize).toHaveBeenCalledWith(200, 100);
-    });
-
-    it('should set layoutAlign to STRETCH for 100% width in auto layout parent', async () => {
-      const mockNode = {
-        id: 'node-id-layout',
-        resize: jest.fn(),
-        type: 'RECTANGLE',
-        layoutAlign: 'INHERIT',
-        height: 100,
-        parent: {
-          type: 'FRAME',
-          layoutMode: 'VERTICAL', // This makes isAutoLayout return true
-        },
-      };
-      const values = { width: '100%' };
-      const data = { width: 'width-token' };
-
-      await applySizingValuesOnNode(mockNode as unknown as BaseNode, data, values, baseFontSize);
-
-      expect(mockNode.layoutAlign).toBe('STRETCH');
-      expect(mockNode.resize).not.toHaveBeenCalled();
-    });
-
-    it('should set width to parent width for 100% width in regular parent', async () => {
-      const mockNode = {
-        id: 'node-id-parent',
-        resize: jest.fn(),
-        type: 'RECTANGLE',
-        height: 100,
-        parent: {
-          type: 'FRAME',
-          width: 500,
-          // No layoutMode, so isAutoLayout returns false
-        },
-      };
-      const values = { width: '100%' };
-      const data = { width: 'width-token' };
-
-      await applySizingValuesOnNode(mockNode as unknown as BaseNode, data, values, baseFontSize);
-
-      expect(mockNode.resize).toHaveBeenCalledWith(500, 100);
-    });
-
-    it('should fallback to normal width handling if 100% but no applicable parent', async () => {
-      const mockNode = {
-        id: 'node-id',
-        resize: jest.fn(),
-        type: 'RECTANGLE',
-        height: 100,
-        // No parent
-      };
-      const values = { width: '100%' };
-      const data = { width: 'width-token' };
-
-      await applySizingValuesOnNode(mockNode as unknown as BaseNode, data, values, baseFontSize);
-
-      expect(mockNode.resize).toHaveBeenCalledWith(100, 100); // transformValue('100%', 'sizing', '16') = 100
-    });
+  it('stretches 100% inside auto layout', async () => {
+    const node = await apply('100%', { layoutMode: layoutMode as FrameNode['layoutMode'] });
+    expect(node.layoutAlign).toBe('STRETCH');
+    expect(node.resize).not.toHaveBeenCalled();
   });
 
-  describe('height property handling', () => {
-    it('should handle normal height values', async () => {
-      const mockNode = {
-        id: 'node-id',
-        resize: jest.fn(),
-        type: 'RECTANGLE',
-        width: 100,
-      };
-      const values = { height: '150px' };
-      const data = { height: 'height-token' };
-
-      await applySizingValuesOnNode(mockNode as unknown as BaseNode, data, values, baseFontSize);
-
-      expect(mockNode.resize).toHaveBeenCalledWith(100, 150);
-    });
-
-    it('should set layoutAlign to STRETCH for 100% height in auto layout parent', async () => {
-      const mockNode = {
-        id: 'node-id-layout',
-        resize: jest.fn(),
-        type: 'RECTANGLE',
-        layoutAlign: 'INHERIT',
-        width: 100,
-        parent: {
-          type: 'FRAME',
-          layoutMode: 'HORIZONTAL', // This makes isAutoLayout return true
-        },
-      };
-      const values = { height: '100%' };
-      const data = { height: 'height-token' };
-
-      await applySizingValuesOnNode(mockNode as unknown as BaseNode, data, values, baseFontSize);
-
-      expect(mockNode.layoutAlign).toBe('STRETCH');
-      expect(mockNode.resize).not.toHaveBeenCalled();
-    });
-
-    it('should set height to parent height for 100% height in regular parent', async () => {
-      const mockNode = {
-        id: 'node-id-parent-height',
-        resize: jest.fn(),
-        type: 'RECTANGLE',
-        width: 100,
-        parent: {
-          type: 'FRAME',
-          height: 300,
-          // No layoutMode, so isAutoLayout returns false
-        },
-      };
-      const values = { height: '100%' };
-      const data = { height: 'height-token' };
-
-      await applySizingValuesOnNode(mockNode as unknown as BaseNode, data, values, baseFontSize);
-
-      expect(mockNode.resize).toHaveBeenCalledWith(100, 300);
-    });
-
-    it('should fallback to normal height handling if 100% but no applicable parent', async () => {
-      const mockNode = {
-        id: 'node-id',
-        resize: jest.fn(),
-        type: 'RECTANGLE',
-        width: 100,
-        // No parent
-      };
-      const values = { height: '100%' };
-      const data = { height: 'height-token' };
-
-      await applySizingValuesOnNode(mockNode as unknown as BaseNode, data, values, baseFontSize);
-
-      expect(mockNode.resize).toHaveBeenCalledWith(100, 100); // transformValue('100%', 'sizing', '16') = 100
-    });
+  it('matches the parent for 100% inside a regular frame', async () => {
+    expect((await apply('100%', parent)).resize).toHaveBeenCalledWith(...fullSize);
   });
 
-  describe('sizing (both) property handling', () => {
-    it('should handle normal sizing values', async () => {
-      const mockNode = {
-        id: 'node-id',
-        resize: jest.fn(),
-        type: 'RECTANGLE',
-      };
-      const values = { sizing: '100px' };
-      const data = { sizing: 'sizing-token' };
-
-      await applySizingValuesOnNode(mockNode as unknown as BaseNode, data, values, baseFontSize);
-
-      expect(mockNode.resize).toHaveBeenCalledWith(100, 100);
-    });
-
-    it('should set layoutAlign to STRETCH for 100% sizing in auto layout parent', async () => {
-      const mockNode = {
-        id: 'node-id-layout',
-        resize: jest.fn(),
-        type: 'RECTANGLE',
-        layoutAlign: 'INHERIT',
-        parent: {
-          type: 'FRAME',
-          layoutMode: 'VERTICAL', // This makes isAutoLayout return true
-        },
-      };
-      const values = { sizing: '100%' };
-      const data = { sizing: 'sizing-token' };
-
-      await applySizingValuesOnNode(mockNode as unknown as BaseNode, data, values, baseFontSize);
-
-      expect(mockNode.layoutAlign).toBe('STRETCH');
-      expect(mockNode.resize).not.toHaveBeenCalled();
-    });
-
-    it('should set size to parent size for 100% sizing in regular parent', async () => {
-      const mockNode = {
-        id: 'node-id-parent-size',
-        resize: jest.fn(),
-        type: 'RECTANGLE',
-        parent: {
-          type: 'FRAME',
-          width: 400,
-          height: 300,
-          // No layoutMode, so isAutoLayout returns false
-        },
-      };
-      const values = { sizing: '100%' };
-      const data = { sizing: 'sizing-token' };
-
-      await applySizingValuesOnNode(mockNode as unknown as BaseNode, data, values, baseFontSize);
-
-      expect(mockNode.resize).toHaveBeenCalledWith(400, 300);
-    });
-
-    it('should fallback to normal sizing handling if 100% but no applicable parent', async () => {
-      const mockNode = {
-        id: 'node-id',
-        resize: jest.fn(),
-        type: 'RECTANGLE',
-        // No parent
-      };
-      const values = { sizing: '100%' };
-      const data = { sizing: 'sizing-token' };
-
-      await applySizingValuesOnNode(mockNode as unknown as BaseNode, data, values, baseFontSize);
-
-      expect(mockNode.resize).toHaveBeenCalledWith(100, 100); // transformValue('100%', 'sizing', '16') = 100
-    });
+  it('uses the transformed value for 100% without a parent', async () => {
+    expect((await apply('100%')).resize).toHaveBeenCalledWith(100, 100);
   });
+});
+
+it.each([
+  { id: '1:2', layout: { layoutMode: 'VERTICAL' }, applies: true },
+  { id: '1:3', layout: { parent: { type: 'FRAME', layoutMode: 'HORIZONTAL' } }, applies: true },
+  { id: 'I1:2', layout: { layoutMode: 'VERTICAL' }, applies: false },
+  { id: '1:4', layout: {}, applies: false },
+])('applies size constraints only to eligible layout nodes ($id)', async ({ id, layout, applies }) => {
+  const constraints = {
+    minWidth: null, maxWidth: null, minHeight: null, maxHeight: null,
+  };
+  const node = {
+    type: 'FRAME', id, ...layout, ...constraints,
+  } as unknown as FrameNode;
+  const data = {
+    minWidth: 'a', maxWidth: 'b', minHeight: 'c', maxHeight: 'd',
+  };
+  const values = {
+    minWidth: 10, maxWidth: 20, minHeight: 30, maxHeight: 40,
+  };
+  await applySizingValuesOnNode(node, data, values, '16');
+  expect(node).toMatchObject(applies ? values : constraints);
 });

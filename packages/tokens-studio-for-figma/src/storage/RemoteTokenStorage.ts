@@ -56,6 +56,22 @@ export type RemoteTokenStorageFile<Metadata = unknown> =
 type RemoteStorageSaveOptions = {
   storeTokenIdInJsonEditor: boolean;
 };
+
+export function buildRemoteFiles<Metadata>(
+  data: RemoteTokenStorageData<Metadata>,
+  saveOptions: RemoteStorageSaveOptions,
+): RemoteTokenStorageFile<Metadata>[] {
+  const tokenSets = convertTokensToObject(data.tokens, saveOptions.storeTokenIdInJsonEditor);
+  const files = Object.entries(tokenSets).map<RemoteTokenStorageFile<Metadata>>(([name, tokens]) => ({
+    type: 'tokenSet', name, path: `${name}.json`, data: tokens,
+  }));
+  files.push({ type: 'themes', path: `${SystemFilenames.THEMES}.json`, data: data.themes });
+  if (data.metadata) {
+    files.push({ type: 'metadata', path: `${SystemFilenames.METADATA}.json`, data: data.metadata });
+  }
+  return files;
+}
+
 export abstract class RemoteTokenStorage<
   Metadata = unknown,
   SaveOptions extends RemoteStorageSaveOptions = { storeTokenIdInJsonEditor: boolean },
@@ -83,36 +99,7 @@ export abstract class RemoteTokenStorage<
   }
 
   public async save(data: RemoteTokenStorageData<Metadata>, saveOptions: SaveOptions): Promise<boolean> {
-    const files: RemoteTokenStorageFile<Metadata>[] = [];
-    // First we'll convert the incoming data into files
-    // in this generic implementation we will ignore whether multi file is enabled or not (ie for Github)
-    // how these "files" are written is up to the read and write implementation
-    const tokenSetObjects = convertTokensToObject({ ...data.tokens }, saveOptions.storeTokenIdInJsonEditor);
-    Object.entries(tokenSetObjects).forEach(([name, tokenSet]) => {
-      files.push({
-        type: 'tokenSet',
-        name,
-        path: `${name}.json`,
-        data: tokenSet,
-      });
-    });
-
-    // we will also include a separate file for the themes called $themes
-    files.push({
-      type: 'themes',
-      path: `${SystemFilenames.THEMES}.json`,
-      data: data.themes,
-    });
-
-    if ('metadata' in data && data.metadata) {
-      files.push({
-        type: 'metadata',
-        path: `${SystemFilenames.METADATA}.json`,
-        data: data.metadata,
-      });
-    }
-
-    return this.write(files, saveOptions);
+    return this.write(buildRemoteFiles(data, saveOptions), saveOptions);
   }
 
   public async retrieve(): Promise<RemoteResponseData<Metadata> | null> {

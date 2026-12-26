@@ -1,166 +1,53 @@
+import { makeToken } from '@/utils/test/tokens';
 import { TokenFormatOptions, setFormat } from '@/plugin/TokenFormatStoreClass';
 import { validateRenameGroupName, validateDuplicateGroupName, ErrorType } from './validateGroupName';
 
 const tokens = {
-  global: [{
-    name: 'buttons.foo.default',
-    type: 'color',
-    value: '#0fa',
-  }, {
-    name: 'buttons.foo.primary',
-    type: 'color',
-    value: '#0af',
-  }, {
-    name: 'buttons.foo.secondary',
-    type: 'color',
-    value: '#a0f',
-  }, {
-    name: 'buttons.foo.superlongtokenname',
-    type: 'color',
-    value: '#0af',
-  }, {
-    name: 'buttons.default',
-    type: 'sizing',
-    value: '16',
-  }, {
-    name: 'buttons.primary',
-    type: 'sizing',
-    value: '12',
-  }, {
-    name: 'buttons.superlongtokenname',
-    type: 'sizing',
-    value: '16',
-  }, {
-    name: 'buttons2.default',
-    type: 'color',
-    value: '#0af',
-  }],
-  theme: [{
-    name: 'buttons.test.test.default',
-    type: 'color',
-    value: '#0af',
-  }, {
-    name: 'buttons.test.test.primary',
-    type: 'color',
-    value: '#0af',
-  }, {
-    name: 'buttons.test.test.secondary',
-    type: 'color',
-    value: '#a0f',
-  }, {
-    name: 'buttons.test.test.superlongtokenname',
-    type: 'color',
-    value: '#0af',
-  }],
+  global: [
+    makeToken('buttons.foo.default', 'color', '#0fa'),
+    makeToken('buttons.foo.primary', 'color', '#0af'),
+    makeToken('buttons.foo.secondary', 'color', '#a0f'),
+    makeToken('buttons.foo.superlongtokenname', 'color', '#0af'),
+    makeToken('buttons.default', 'sizing', '16'),
+    makeToken('buttons.primary', 'sizing', '12'),
+    makeToken('buttons.superlongtokenname', 'sizing', '16'),
+    makeToken('buttons2.default', 'color', '#0af'),
+  ],
+  theme: [
+    makeToken('buttons.test.test.default', 'color', '#0af'),
+    makeToken('buttons.test.test.primary', 'color', '#0af'),
+    makeToken('buttons.test.test.secondary', 'color', '#a0f'),
+    makeToken('buttons.test.test.superlongtokenname', 'color', '#0af'),
+  ],
 };
 
 const tokens2 = {
   global: [
-    {
-      name: 'buttons123.default',
-      type: 'color',
-      value: '#0fa',
-    },
-    {
-      name: 'buttons123.primary',
-      type: 'color',
-      value: '#0af',
-    },
-    {
-      name: 'buttons123.secondary',
-      type: 'color',
-      value: '#a0f',
-    },
-    {
-      name: 'buttons123.superlongtokenname',
-      type: 'color',
-      value: '#0af',
-    },
-    {
-      name: 'buttons.default',
-      type: 'sizing',
-      value: '16',
-    },
-    {
-      name: 'buttons.primary',
-      type: 'sizing',
-      value: '12',
-    },
-    {
-      name: 'buttons.superlongtokenname',
-      type: 'sizing',
-      value: '16',
-    },
-    {
-      name: 'buttons2',
-      type: 'sizing',
-      value: '12',
-    },
-    {
-      name: 'buttons3.test',
-      type: 'spacing',
-      value: '16',
-    },
+    makeToken('buttons123.default', 'color', '#0fa'),
+    makeToken('buttons123.primary', 'color', '#0af'),
+    makeToken('buttons123.secondary', 'color', '#a0f'),
+    makeToken('buttons123.superlongtokenname', 'color', '#0af'),
+    makeToken('buttons.default', 'sizing', '16'),
+    makeToken('buttons.primary', 'sizing', '12'),
+    makeToken('buttons.superlongtokenname', 'sizing', '16'),
+    makeToken('buttons2', 'sizing', '12'),
+    makeToken('buttons3.test', 'spacing', '16'),
   ],
 };
 
 const tokens3 = {
   global: [
-    {
-      name: 'colors.red.100',
-      type: 'color',
-      value: '#0af',
-    },
-    {
-      name: 'colors.red.bar',
-      type: 'color',
-      value: '#0fa',
-    },
-    {
-      name: 'colors.foo.bar.100',
-      type: 'color',
-      value: '#f7fafc',
-    },
-    {
-      name: 'colors.foo.bar.200',
-      type: 'color',
-      value: '#edf2f7',
-    },
-    {
-      name: 'colors.foo.bar.300',
-      type: 'color',
-      value: '#e2e8f0',
-    },
-    {
-      name: 'colors.foo.bar.400',
-      type: 'color',
-      value: '#cbd5e0',
-    },
-    {
-      name: 'colors.foo.bar.500',
-      type: 'color',
-      value: '#a0aec0',
-    },
-    {
-      name: 'colors.foo.bar.600',
-      type: 'color',
-      value: '#718096',
-    },
-    {
-      name: 'colors.foo.bar.700',
-      type: 'color',
-      value: '#4a5568',
-    },
-    {
-      name: 'colors.foo.bar.800',
-      type: 'color',
-      value: '#2d3748',
-    },
-    {
-      name: 'colors.foo.bar.900',
-      type: 'color',
-      value: '#1a202c',
-    },
+    makeToken('colors.red.100', 'color', '#0af'),
+    makeToken('colors.red.bar', 'color', '#0fa'),
+    makeToken('colors.foo.bar.100', 'color', '#f7fafc'),
+    makeToken('colors.foo.bar.200', 'color', '#edf2f7'),
+    makeToken('colors.foo.bar.300', 'color', '#e2e8f0'),
+    makeToken('colors.foo.bar.400', 'color', '#cbd5e0'),
+    makeToken('colors.foo.bar.500', 'color', '#a0aec0'),
+    makeToken('colors.foo.bar.600', 'color', '#718096'),
+    makeToken('colors.foo.bar.700', 'color', '#4a5568'),
+    makeToken('colors.foo.bar.800', 'color', '#2d3748'),
+    makeToken('colors.foo.bar.900', 'color', '#1a202c'),
   ],
 };
 
@@ -189,11 +76,7 @@ describe('validateRenameGroupName', () => {
     const newName = 'colors.red';
     expect(validateRenameGroupName(tokens3[activeTokenSet], type, oldName, newName)).toEqual({
       type: ErrorType.OverlappingToken,
-      foundOverlappingTokens: [{
-        name: 'colors.red.bar',
-        type: 'color',
-        value: '#0fa',
-      }],
+      foundOverlappingTokens: [makeToken('colors.red.bar', 'color', '#0fa')],
     });
   });
   it('should not allow renaming group to existing group name with overlapping tokens', () => {
@@ -204,11 +87,7 @@ describe('validateRenameGroupName', () => {
 
     expect(validateRenameGroupName(tokens[activeTokenSet], type, oldName, newName)).toEqual({
       type: ErrorType.OverlappingGroup,
-      possibleDuplicates: [{
-        name: 'buttons.default',
-        type: 'sizing',
-        value: '16',
-      }],
+      possibleDuplicates: [makeToken('buttons.default', 'sizing', '16')],
     });
   });
   it('should prevent overlapping token name with group name', () => {
@@ -218,11 +97,7 @@ describe('validateRenameGroupName', () => {
     const newName = 'buttons.default';
     expect(validateRenameGroupName(tokens[activeTokenSet], type, oldName, newName)).toEqual({
       type: ErrorType.OverlappingToken,
-      foundOverlappingTokens: [{
-        name: 'buttons.default',
-        type: 'sizing',
-        value: '16',
-      }],
+      foundOverlappingTokens: [makeToken('buttons.default', 'sizing', '16')],
     });
   });
   it('should prevent overlapping tokens due to overlapping group name and token names', () => {
@@ -232,21 +107,9 @@ describe('validateRenameGroupName', () => {
     const newName = 'buttons';
     expect(validateRenameGroupName(tokens2[activeTokenSet], type, oldName, newName)).toEqual({
       type: ErrorType.OverlappingGroup,
-      possibleDuplicates: [{
-        name: 'buttons.default',
-        type: 'sizing',
-        value: '16',
-      },
-      {
-        name: 'buttons.primary',
-        type: 'sizing',
-        value: '12',
-      },
-      {
-        name: 'buttons.superlongtokenname',
-        type: 'sizing',
-        value: '16',
-      }],
+      possibleDuplicates: [makeToken('buttons.default', 'sizing', '16'),
+        makeToken('buttons.primary', 'sizing', '12'),
+        makeToken('buttons.superlongtokenname', 'sizing', '16')],
     });
   });
   it('should not allow renaming group with existing token name', () => {
@@ -256,11 +119,7 @@ describe('validateRenameGroupName', () => {
     const newName = 'buttons2';
     expect(validateRenameGroupName(tokens2[activeTokenSet], type, oldName, newName)).toEqual({
       type: ErrorType.OverlappingToken,
-      foundOverlappingTokens: [{
-        name: 'buttons2',
-        type: 'sizing',
-        value: '12',
-      }],
+      foundOverlappingTokens: [makeToken('buttons2', 'sizing', '12')],
     });
   });
   it('should allow renaming group to a group name that exists, but doesn\'t have overlapping tokens', () => {
@@ -330,11 +189,7 @@ describe('validateDuplicateGroupName', () => {
     expect(validateDuplicateGroupName(tokens, selectedTokenSets, activeTokenSet, type, oldName, newName)).toEqual({
       type: ErrorType.OverlappingToken,
       foundOverlappingTokens: {
-        global: [{
-          name: 'buttons.default',
-          type: 'sizing',
-          value: '16',
-        }],
+        global: [makeToken('buttons.default', 'sizing', '16')],
       },
     });
   });
@@ -348,21 +203,9 @@ describe('validateDuplicateGroupName', () => {
     expect(validateDuplicateGroupName(tokens2, selectedTokenSets, activeTokenSet, type, oldName, newName)).toEqual({
       type: ErrorType.OverlappingGroup,
       possibleDuplicates: {
-        global: [{
-          name: 'buttons.default',
-          type: 'sizing',
-          value: '16',
-        },
-        {
-          name: 'buttons.primary',
-          type: 'sizing',
-          value: '12',
-        },
-        {
-          name: 'buttons.superlongtokenname',
-          type: 'sizing',
-          value: '16',
-        }],
+        global: [makeToken('buttons.default', 'sizing', '16'),
+          makeToken('buttons.primary', 'sizing', '12'),
+          makeToken('buttons.superlongtokenname', 'sizing', '16')],
       },
     });
   });
@@ -376,11 +219,7 @@ describe('validateDuplicateGroupName', () => {
     expect(validateDuplicateGroupName(tokens2, selectedTokenSets, activeTokenSet, type, oldName, newName)).toEqual({
       type: ErrorType.OverlappingToken,
       foundOverlappingTokens: {
-        global: [{
-          name: 'buttons2',
-          type: 'sizing',
-          value: '12',
-        }],
+        global: [makeToken('buttons2', 'sizing', '12')],
       },
     });
   });
@@ -403,11 +242,7 @@ describe('validateDuplicateGroupName', () => {
     expect(validateDuplicateGroupName(tokens3, selectedTokenSets, activeTokenSet, type, oldName, newName)).toEqual({
       type: ErrorType.OverlappingToken,
       foundOverlappingTokens: {
-        global: [{
-          name: 'colors.red.bar',
-          type: 'color',
-          value: '#0fa',
-        }],
+        global: [makeToken('colors.red.bar', 'color', '#0fa')],
       },
     });
   });

@@ -8,23 +8,13 @@ export function toggleManyTokenSets(state: TokenState, data: ToggleManyTokenSets
       .filter(([tokenSet]) => !data.sets.includes(tokenSet)),
   );
 
-  if (data.shouldCheck) {
-    return {
-      ...state,
-      activeTheme: {},
-      usedTokenSet: {
-        ...oldSetsWithoutInput,
-        ...Object.fromEntries(data.sets.map((tokenSet) => ([tokenSet, TokenSetStatus.ENABLED]))),
-      },
-    };
-  }
-
+  const status = data.shouldCheck ? TokenSetStatus.ENABLED : TokenSetStatus.DISABLED;
   return {
     ...state,
     activeTheme: {},
     usedTokenSet: {
       ...oldSetsWithoutInput,
-      ...Object.fromEntries(data.sets.map((tokenSet) => ([tokenSet, TokenSetStatus.DISABLED]))),
+      ...Object.fromEntries(data.sets.map((tokenSet) => ([tokenSet, status]))),
       // @README see comment (1) - ensure that all token sets are always available
     },
   };

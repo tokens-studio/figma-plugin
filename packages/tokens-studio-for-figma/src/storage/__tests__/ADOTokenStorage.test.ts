@@ -1,7 +1,9 @@
+import {
+  emptyThemes, globalFile, lightThemes, nestedTokenSet, redTokenSet, themesFile,
+} from '../fixtures/tokenFiles';
 import { ADOTokenStorage } from '../ADOTokenStorage';
 import { mockFetch } from '../../../tests/__mocks__/fetchMock';
 import { TokenTypes } from '@/constants/TokenTypes';
-import { TokenSetStatus } from '@/constants/TokenSetStatus';
 import { ErrorMessages } from '@/constants/ErrorMessages';
 
 describe('ADOTokenStorage', () => {
@@ -139,21 +141,8 @@ describe('ADOTokenStorage', () => {
     mockFetch.mockImplementationOnce(() => Promise.resolve({
       ok: true,
       json: () => Promise.resolve({
-        global: {
-          colors: {
-            red: {
-              type: TokenTypes.COLOR,
-              value: '#ff0000',
-            },
-          },
-        },
-        $themes: [
-          {
-            id: 'dark',
-            name: 'Dark',
-            selectedTokenSets: {},
-          },
-        ],
+        global: nestedTokenSet(),
+        $themes: emptyThemes('dark'),
       }),
     }));
 
@@ -162,26 +151,13 @@ describe('ADOTokenStorage', () => {
     expect(result[0]).toEqual({
       type: 'themes',
       path: 'data/tokens.json',
-      data: [
-        {
-          id: 'dark',
-          name: 'Dark',
-          selectedTokenSets: {},
-        },
-      ],
+      data: emptyThemes('dark'),
     });
     expect(result[1]).toEqual({
       type: 'tokenSet',
       name: 'global',
       path: 'data/tokens.json',
-      data: {
-        colors: {
-          red: {
-            type: TokenTypes.COLOR,
-            value: '#ff0000',
-          },
-        },
-      },
+      data: nestedTokenSet(),
     });
   });
 
@@ -216,13 +192,7 @@ describe('ADOTokenStorage', () => {
       }),
     })).mockImplementationOnce(() => Promise.resolve({
       ok: true,
-      json: () => Promise.resolve([
-        {
-          id: 'light',
-          name: 'Light',
-          selectedTokenSets: {},
-        },
-      ]),
+      json: () => Promise.resolve(emptyThemes('light')),
     })).mockImplementationOnce(() => Promise.resolve({
       ok: true,
       json: () => Promise.resolve({
@@ -334,31 +304,8 @@ describe('ADOTokenStorage', () => {
         path: '$metadata.json',
         data: {},
       },
-      {
-        type: 'themes',
-        path: '$themes.json',
-        data: [
-          {
-            id: 'light',
-            name: 'Light',
-            selectedTokenSets: {
-              global: TokenSetStatus.ENABLED,
-            },
-          },
-        ],
-      },
-      {
-        type: 'tokenSet',
-        name: 'global',
-        path: 'global.json',
-        data: {
-          red: {
-            type: TokenTypes.COLOR,
-            name: 'red',
-            value: '#ff0000',
-          },
-        },
-      },
+      themesFile(),
+      globalFile(),
     ], {
       commitMessage: 'Initial commit',
     })).toBe(true);
@@ -388,22 +335,8 @@ describe('ADOTokenStorage', () => {
                   newContent: {
                     content: JSON.stringify({
                       $metadata: {},
-                      $themes: [
-                        {
-                          id: 'light',
-                          name: 'Light',
-                          selectedTokenSets: {
-                            global: TokenSetStatus.ENABLED,
-                          },
-                        },
-                      ],
-                      global: {
-                        red: {
-                          type: TokenTypes.COLOR,
-                          name: 'red',
-                          value: '#ff0000',
-                        },
-                      },
+                      $themes: lightThemes(),
+                      global: redTokenSet(),
                     }, null, 2),
                     contentType: 'rawtext',
                   },
@@ -502,42 +435,13 @@ describe('ADOTokenStorage', () => {
           tokenSetOrder: ['global'],
         },
       },
-      {
-        type: 'themes',
-        path: '$themes.json',
-        data: [
-          {
-            id: 'light',
-            name: 'Light',
-            selectedTokenSets: {
-              global: TokenSetStatus.ENABLED,
-            },
-          },
-        ],
-      },
-      {
-        type: 'tokenSet',
-        name: 'global',
-        path: 'global.json',
-        data: {
-          red: {
-            type: TokenTypes.COLOR,
-            name: 'red',
-            value: '#ff0000',
-          },
-        },
-      },
+      themesFile(),
+      globalFile(),
       {
         type: 'tokenSet',
         name: 'core-rename',
         path: 'core-rename.json',
-        data: {
-          red: {
-            type: TokenTypes.COLOR,
-            name: 'red',
-            value: '#ff0000',
-          },
-        },
+        data: redTokenSet(),
       },
     ], {
       commitMessage: 'Initial commit',
@@ -576,15 +480,7 @@ describe('ADOTokenStorage', () => {
                   changeType: 'add',
                   item: { path: '/multifile/$themes.json' },
                   newContent: {
-                    content: JSON.stringify([
-                      {
-                        id: 'light',
-                        name: 'Light',
-                        selectedTokenSets: {
-                          global: TokenSetStatus.ENABLED,
-                        },
-                      },
-                    ], null, 2),
+                    content: JSON.stringify(lightThemes(), null, 2),
                     contentType: 'rawtext',
                   },
                 },
@@ -592,13 +488,7 @@ describe('ADOTokenStorage', () => {
                   changeType: 'add',
                   item: { path: '/multifile/global.json' },
                   newContent: {
-                    content: JSON.stringify({
-                      red: {
-                        type: TokenTypes.COLOR,
-                        name: 'red',
-                        value: '#ff0000',
-                      },
-                    }, null, 2),
+                    content: JSON.stringify(redTokenSet(), null, 2),
                     contentType: 'rawtext',
                   },
                 },
@@ -606,13 +496,7 @@ describe('ADOTokenStorage', () => {
                   changeType: 'add',
                   item: { path: '/multifile/core-rename.json' },
                   newContent: {
-                    content: JSON.stringify({
-                      red: {
-                        type: TokenTypes.COLOR,
-                        name: 'red',
-                        value: '#ff0000',
-                      },
-                    }, null, 2),
+                    content: JSON.stringify(redTokenSet(), null, 2),
                     contentType: 'rawtext',
                   },
                 },

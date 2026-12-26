@@ -171,6 +171,8 @@ describe('pullTokensFactory', () => {
     expect(state.uiState.api).toEqual({ ...mockStorageType, secret: 'secret' });
     expect(state.uiState.localApiState).toEqual({ ...mockStorageType, secret: 'secret' });
     expect(mockPullTokens).toBeCalledTimes(1);
+    expect(mockPullTokens).toHaveBeenCalledWith(expect.objectContaining({ updateLocalTokens: true }));
+    expect(state.tokenState.activeTheme).toEqual({});
     expect(state.uiState.activeTab).toEqual(Tabs.TOKENS);
   });
 
@@ -320,6 +322,7 @@ describe('pullTokensFactory', () => {
     expect(mockUseRemoteTokens.pullTokens).toBeCalledTimes(1);
     expect(state.branchState.branches).toEqual(['main']);
     expect(state.tokenState.tokens).toEqual(mockParams.localTokenData?.values);
+    expect(mockPullTokens).toHaveBeenCalledWith(expect.objectContaining({ updateLocalTokens: false }));
     expect(state.uiState.activeTab).toEqual(Tabs.TOKENS);
     expect(state.tokenState.remoteData).toEqual({ metadata: null, themes: [], tokens: {} });
   });

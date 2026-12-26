@@ -81,14 +81,14 @@ const getDefaultStore = () => ({
   },
 });
 
+function renderDialog(mockStore: ReturnType<typeof createMockStore>) {
+  return render(<Provider store={mockStore}><ImportedTokensDialog /></Provider>);
+}
+
 describe('ImportedTokensDialog', () => {
   it('shows dialog with newTokenlist and updateTokenlist', async () => {
     const mockStore = createMockStore(getDefaultStore());
-    const result = render(
-      <Provider store={mockStore}>
-        <ImportedTokensDialog />
-      </Provider>,
-    );
+    const result = renderDialog(mockStore);
 
     await waitFor(async () => {
       expect(result.queryByText('newTokens')).toBeInTheDocument();
@@ -110,194 +110,61 @@ describe('ImportedTokensDialog', () => {
     });
   });
 
-  it('should create single token', async () => {
+  const { tokens: { global: existing }, importedTokens: { newTokens, updatedTokens } } = getDefaultStore().tokenState;
+  const [small, black, headline] = newTokens;
+  const [light, opacity] = existing;
+  const [changedLight, changedOpacity] = updatedTokens;
+
+  it.each([
+    {
+      action: 'create a single token',
+      button: 'imported-tokens-dialog-update-button',
+      index: 0,
+      expected: [light, opacity, { ...small, $extensions: { 'studio.tokens': { id: 'mock-uuid' } } }],
+    },
+    {
+      action: 'update a single token',
+      button: 'imported-tokens-dialog-update-button',
+      index: 3,
+      expected: [changedLight, opacity],
+    },
+    { action: 'create all', button: 'button-import-create-all', expected: [...existing, ...newTokens] },
+    { action: 'update all', button: 'button-import-update-all', expected: updatedTokens },
+  ])('should $action', async ({ button, index = 0, expected }) => {
     const mockStore = createMockStore(getDefaultStore());
-    const result = render(
-      <Provider store={mockStore}>
-        <ImportedTokensDialog />
-      </Provider>,
-    );
+    const result = renderDialog(mockStore);
     await act(async () => {
-      const updateButton = result.getAllByTestId('imported-tokens-dialog-update-button')[0] as HTMLButtonElement;
-      updateButton.click();
+      result.getAllByTestId(button)[index].click();
     });
-    await waitFor(async () => {
-      expect(mockStore.getState().tokenState.tokens.global).toEqual(
-        [
-          {
-            name: 'light',
-            type: 'typography',
-            value: {
-              fontFamily: 'aria',
-              fontSize: '12',
-              fontWeight: 'bold',
-            },
-          },
-          {
-            name: 'opacity.50',
-            type: 'opacity',
-            value: '50%',
-          },
-          {
-            $extensions: {
-              'studio.tokens': { id: 'mock-uuid' },
-            },
-            name: 'small',
-            type: 'sizing',
-            value: '12',
-            description: 'regular sizing token',
-          },
-        ],
-      );
-    });
+    await waitFor(() => expect(mockStore.getState().tokenState.tokens.global).toEqual(expected));
   });
 
-  it('should create all tokens', async () => {
+  it.each([
+    {
+      index: 0, kind: 'new', action: 'createAll', expected: [light, opacity, black, headline],
+    },
+    {
+      index: 3, kind: 'existing', action: 'updateAll', expected: [light, changedOpacity],
+    },
+  ])('should ignore a $kind token', async ({ index, action, expected }) => {
     const mockStore = createMockStore(getDefaultStore());
-    const result = render(
-      <Provider store={mockStore}>
-        <ImportedTokensDialog />
-      </Provider>,
-    );
+    const result = renderDialog(mockStore);
     await act(async () => {
-      const createButton = result.getByTestId('button-import-create-all') as HTMLButtonElement;
-      createButton.click();
+      result.getAllByTestId('imported-tokens-dialog-remove-button')[index].click();
     });
-    await waitFor(async () => {
-      expect(mockStore.getState().tokenState.tokens.global).toEqual(
-        [
-          {
-            name: 'light',
-            type: 'typography',
-            value: {
-              fontFamily: 'aria',
-              fontSize: '12',
-              fontWeight: 'bold',
-            },
-          },
-          {
-            name: 'opacity.50',
-            type: 'opacity',
-            value: '50%',
-          },
-          {
-            name: 'small',
-            type: 'sizing',
-            value: '12',
-            description: 'regular sizing token',
-          },
-          {
-            name: 'black',
-            type: 'color',
-            value: '#ffffff',
-            description: 'regular color token',
-          },
-          {
-            name: 'headline',
-            type: 'boxShadow',
-            value: {
-              blur: 1,
-              color: '#00000040',
-              spread: 1,
-              type: 'dropShadow',
-              x: 1,
-              y: 1,
-            },
-          },
-        ],
-      );
+    await act(async () => {
+      result.getByText(action).click();
     });
+    await waitFor(() => expect(mockStore.getState().tokenState.tokens.global).toEqual(expected));
   });
 
-  it('should ignore a new token', async () => {
+  it('should import all tokens', async () => {
     const mockStore = createMockStore(getDefaultStore());
-    const result = render(
-      <Provider store={mockStore}>
-        <ImportedTokensDialog />
-      </Provider>,
-    );
+    const result = renderDialog(mockStore);
     await act(async () => {
-      const removeButton = result.getAllByTestId('imported-tokens-dialog-remove-button')[0] as HTMLButtonElement;
-      removeButton.click();
+      (await result.findByText('importAll')).click();
     });
-
-    await act(async () => {
-      const createButton = result.queryByText('createAll') as HTMLButtonElement;
-      createButton.click();
-    });
-    await waitFor(async () => {
-      expect(mockStore.getState().tokenState.tokens.global).toEqual(
-        [
-          {
-            name: 'light',
-            type: 'typography',
-            value: {
-              fontFamily: 'aria',
-              fontSize: '12',
-              fontWeight: 'bold',
-            },
-          },
-          {
-            name: 'opacity.50',
-            type: 'opacity',
-            value: '50%',
-          },
-          {
-            name: 'black',
-            type: 'color',
-            value: '#ffffff',
-            description: 'regular color token',
-          },
-          {
-            name: 'headline',
-            type: 'boxShadow',
-            value: {
-              blur: 1,
-              color: '#00000040',
-              spread: 1,
-              type: 'dropShadow',
-              x: 1,
-              y: 1,
-            },
-          },
-        ],
-      );
-    });
-  });
-
-  it('should update a token', async () => {
-    const mockStore = createMockStore(getDefaultStore());
-    const result = render(
-      <Provider store={mockStore}>
-        <ImportedTokensDialog />
-      </Provider>,
-    );
-
-    await act(async () => {
-      const updateButton = result.getAllByTestId('imported-tokens-dialog-update-button')[3] as HTMLButtonElement;
-      updateButton.click();
-    });
-
-    await waitFor(async () => {
-      expect(mockStore.getState().tokenState.tokens.global).toEqual(
-        [
-          {
-            name: 'light',
-            type: 'typography',
-            value: {
-              fontFamily: 'aria',
-              fontSize: '24',
-              fontWeight: 'light',
-            },
-          },
-          {
-            name: 'opacity.50',
-            type: 'opacity',
-            value: '50%',
-          },
-        ],
-      );
-    });
+    await waitFor(() => expect(mockStore.getState().tokenState.tokens.global).toEqual([...updatedTokens, ...newTokens]));
   });
 
   it('should save the imported Figma metadata when updating a single token', async () => {
@@ -326,11 +193,7 @@ describe('ImportedTokensDialog', () => {
         },
       },
     });
-    const result = render(
-      <Provider store={mockStore}>
-        <ImportedTokensDialog />
-      </Provider>,
-    );
+    const result = renderDialog(mockStore);
 
     await act(async () => {
       result.getAllByTestId('imported-tokens-dialog-update-button')[0].click();
@@ -345,144 +208,9 @@ describe('ImportedTokensDialog', () => {
     });
   });
 
-  it('should update all tokens', async () => {
-    const mockStore = createMockStore(getDefaultStore());
-    const result = render(
-      <Provider store={mockStore}>
-        <ImportedTokensDialog />
-      </Provider>,
-    );
-
-    await act(async () => {
-      const updateButton = result.getByTestId('button-import-update-all') as HTMLButtonElement;
-      updateButton.click();
-    });
-
-    await waitFor(async () => {
-      expect(mockStore.getState().tokenState.tokens.global).toEqual(
-        [
-          {
-            name: 'light',
-            type: 'typography',
-            value: {
-              fontFamily: 'aria',
-              fontSize: '24',
-              fontWeight: 'light',
-            },
-          },
-          {
-            name: 'opacity.50',
-            type: 'opacity',
-            value: '30%',
-          },
-        ],
-      );
-    });
-  });
-
-  it('should ignore an existing token', async () => {
-    const mockStore = createMockStore(getDefaultStore());
-    const result = render(
-      <Provider store={mockStore}>
-        <ImportedTokensDialog />
-      </Provider>,
-    );
-    await act(async () => {
-      const removeButton = result.getAllByTestId('imported-tokens-dialog-remove-button')[3] as HTMLButtonElement;
-      removeButton.click();
-    });
-
-    await act(async () => {
-      const updateButton = result.queryByText('updateAll') as HTMLButtonElement;
-      updateButton.click();
-    });
-
-    await waitFor(() => {
-      expect(mockStore.getState().tokenState.tokens.global).toEqual(
-        [
-          {
-            name: 'light',
-            type: 'typography',
-            value: {
-              fontFamily: 'aria',
-              fontSize: '12',
-              fontWeight: 'bold',
-            },
-          },
-          {
-            name: 'opacity.50',
-            type: 'opacity',
-            value: '30%',
-          },
-        ],
-      );
-    });
-  });
-
-  it('should import all tokens', async () => {
-    const mockStore = createMockStore(getDefaultStore());
-    const result = render(
-      <Provider store={mockStore}>
-        <ImportedTokensDialog />
-      </Provider>,
-    );
-
-    await waitFor(async () => {
-      const updateButton = await result.findByText('importAll') as HTMLButtonElement;
-      updateButton.click();
-
-      expect(mockStore.getState().tokenState.tokens.global).toEqual(
-        [
-          {
-            name: 'light',
-            type: 'typography',
-            value: {
-              fontFamily: 'aria',
-              fontSize: '24',
-              fontWeight: 'light',
-            },
-          },
-          {
-            name: 'opacity.50',
-            type: 'opacity',
-            value: '30%',
-          },
-          {
-            name: 'small',
-            type: 'sizing',
-            value: '12',
-            description: 'regular sizing token',
-          },
-          {
-            name: 'black',
-            type: 'color',
-            value: '#ffffff',
-            description: 'regular color token',
-          },
-          {
-            name: 'headline',
-            type: 'boxShadow',
-            value: {
-              blur: 1,
-              color: '#00000040',
-              spread: 1,
-              type: 'dropShadow',
-              x: 1,
-              y: 1,
-            },
-          },
-        ],
-      );
-    });
-  });
-
   it('should be able to close by clicking the close button', async () => {
     const mockStore = createMockStore(getDefaultStore());
-    const result = render(
-      <Provider store={mockStore}>
-        <ImportedTokensDialog />
-      </Provider>,
-    );
+    const result = renderDialog(mockStore);
 
     await act(async () => {
       const closeButton = result.queryByTestId('button-import-close') as HTMLButtonElement;
@@ -493,77 +221,24 @@ describe('ImportedTokensDialog', () => {
     expect(result.queryByText('imported')).not.toBeInTheDocument();
   });
 
-  it('should switch to first imported token set when current set is not in imported sets', async () => {
-    const storeWithDifferentParent = {
+  it.each(['global', 'collection/mode1'])('selects the imported set %s after import', async (parent) => {
+    const mockStore = createMockStore({
       tokenState: {
         activeTokenSet: 'global',
-        tokens: {
-          global: [],
-          'collection/mode1': [],
-        },
+        tokens: { global: [], [parent]: [] },
         importedTokens: {
-          newTokens: [
-            {
-              name: 'small',
-              type: 'sizing',
-              value: '12',
-              parent: 'collection/mode1',
-            },
-          ],
+          newTokens: [{
+            name: 'small', type: 'sizing', value: '12', parent,
+          }],
           updatedTokens: [],
         },
       },
-    };
-    const mockStore = createMockStore(storeWithDifferentParent);
-    const result = render(
-      <Provider store={mockStore}>
-        <ImportedTokensDialog />
-      </Provider>,
-    );
-
-    await waitFor(async () => {
-      const importButton = await result.findByText('importAll') as HTMLButtonElement;
-      importButton.click();
-
-      // Should switch to 'collection/mode1' since 'global' is not in the imported sets
-      expect(mockStore.getState().tokenState.activeTokenSet).toEqual('collection/mode1');
     });
-  });
-
-  it('should not switch token set when current set is in imported sets', async () => {
-    const storeWithSameParent = {
-      tokenState: {
-        activeTokenSet: 'global',
-        tokens: {
-          global: [],
-        },
-        importedTokens: {
-          newTokens: [
-            {
-              name: 'small',
-              type: 'sizing',
-              value: '12',
-              parent: 'global',
-            },
-          ],
-          updatedTokens: [],
-        },
-      },
-    };
-    const mockStore = createMockStore(storeWithSameParent);
-    const result = render(
-      <Provider store={mockStore}>
-        <ImportedTokensDialog />
-      </Provider>,
-    );
-
-    await waitFor(async () => {
-      const importButton = await result.findByText('importAll') as HTMLButtonElement;
-      importButton.click();
-
-      // Should stay on 'global' since it's in the imported sets
-      expect(mockStore.getState().tokenState.activeTokenSet).toEqual('global');
+    const result = renderDialog(mockStore);
+    await act(async () => {
+      (await result.findByText('importAll')).click();
     });
+    await waitFor(() => expect(mockStore.getState().tokenState.activeTokenSet).toEqual(parent));
   });
 
   describe('tokens that belong to another set than the active one', () => {
@@ -597,11 +272,7 @@ describe('ImportedTokensDialog', () => {
 
     it('should update a single token in its own set and keep the same-named row of the other set', async () => {
       const mockStore = createMockStore(getMultiSetStore());
-      const result = render(
-        <Provider store={mockStore}>
-          <ImportedTokensDialog />
-        </Provider>,
-      );
+      const result = renderDialog(mockStore);
 
       // Rows: 2 new tokens, then Light's color.bg, then Dark's color.bg
       await act(async () => {
@@ -620,11 +291,7 @@ describe('ImportedTokensDialog', () => {
 
     it('should create a single token in its own set and keep the same-named row of the other set', async () => {
       const mockStore = createMockStore(getMultiSetStore());
-      const result = render(
-        <Provider store={mockStore}>
-          <ImportedTokensDialog />
-        </Provider>,
-      );
+      const result = renderDialog(mockStore);
 
       await act(async () => {
         result.getAllByTestId('imported-tokens-dialog-update-button')[1].click();
@@ -663,11 +330,7 @@ describe('ImportedTokensDialog', () => {
           },
         },
       });
-      const result = render(
-        <Provider store={mockStore}>
-          <ImportedTokensDialog />
-        </Provider>,
-      );
+      const result = renderDialog(mockStore);
 
       await act(async () => {
         result.getAllByTestId('imported-tokens-dialog-update-button')[0].click();
@@ -692,11 +355,7 @@ describe('ImportedTokensDialog', () => {
       const mockStore = createMockStore({ tokenState: { activeTokenSet: Object.keys(tokens)[0], tokens } });
       if (renames.length > 0) mockStore.dispatch.tokenState.setRenamedCollections(renames);
       mockStore.dispatch.tokenState.setTokensFromVariables(values);
-      const result = render(
-        <Provider store={mockStore}>
-          <ImportedTokensDialog />
-        </Provider>,
-      );
+      const result = renderDialog(mockStore);
       await act(async () => {
         (await result.findByText('importAll')).click();
       });
@@ -820,11 +479,7 @@ describe('ImportedTokensDialog', () => {
           name: 'spacing.sm', type: 'dimension', value: '12', parent: 'New/Default',
         }],
       });
-      const result = render(
-        <Provider store={mockStore}>
-          <ImportedTokensDialog />
-        </Provider>,
-      );
+      const result = renderDialog(mockStore);
 
       await act(async () => {
         (await result.findAllByTestId('imported-tokens-dialog-update-button'))[0].click();
@@ -856,11 +511,7 @@ describe('ImportedTokensDialog', () => {
         name: 'spacing.sm', type: 'dimension', value: '12', parent: 'Spacing/Default',
       }],
     });
-    const result = render(
-      <Provider store={mockStore}>
-        <ImportedTokensDialog />
-      </Provider>,
-    );
+    const result = renderDialog(mockStore);
 
     await act(async () => {
       (await result.findByText('importAll')).click();
@@ -902,11 +553,7 @@ describe('ImportedTokensDialog', () => {
         studioSimpleView: { projectId: 'p1', active: true, collections: [] },
       } as any,
     });
-    const result = render(
-      <Provider store={mockStore}>
-        <ImportedTokensDialog />
-      </Provider>,
-    );
+    const result = renderDialog(mockStore);
 
     await act(async () => {
       (await result.findByText('importAll')).click();
@@ -937,11 +584,7 @@ describe('ImportedTokensDialog', () => {
         importedThemes: { newThemes: [], updatedThemes: [] },
       } as any,
     });
-    const result = render(
-      <Provider store={mockStore}>
-        <ImportedTokensDialog />
-      </Provider>,
-    );
+    const result = renderDialog(mockStore);
 
     const saved = await result.findByTestId('imported-tokens-saved-to-studio');
     expect(saved).toHaveTextContent('accent');

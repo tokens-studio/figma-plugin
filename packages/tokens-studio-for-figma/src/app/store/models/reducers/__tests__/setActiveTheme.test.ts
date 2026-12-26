@@ -2,6 +2,12 @@ import { TokenState } from '../../tokenState';
 import { setActiveTheme } from '../tokenState';
 
 describe('setActiveTheme', () => {
+  it('disables every set when no theme is selected, including prototype property names', () => {
+    const state = { themes: [], tokens: { constructor: [], normal: [] } } as unknown as TokenState;
+    const result = setActiveTheme(state, { newActiveTheme: {} });
+    expect(result.usedTokenSet).toEqual({ constructor: 'disabled', normal: 'disabled' });
+  });
+
   it('should update the usedTokenSet and activeTheme properties of the TokenState', () => {
     const state = {
       themes: [

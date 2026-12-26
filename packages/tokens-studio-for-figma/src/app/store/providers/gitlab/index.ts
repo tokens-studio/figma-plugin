@@ -1,2 +1,3 @@
 export * from './getGitlabCreatePullRequestUrl';
-export * from './gitlab';
+export { createGitLabClient as clientFactory } from '../gitClient';
+export type { GitlabCredentials } from '../gitClient';

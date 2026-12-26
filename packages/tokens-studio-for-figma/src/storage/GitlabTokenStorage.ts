@@ -1,18 +1,13 @@
 import { Gitlab } from '@gitbeaker/rest';
 import compact from 'just-compact';
 import type { CommitAction } from '@gitbeaker/rest';
+import { directoryFile, parseGitFile, sortedJsonPaths } from './utils/gitFiles';
 import IsJSONString from '@/utils/isJSONString';
-import {
-  GitMultiFileObject, GitSingleFileObject, GitTokenStorage,
-} from './GitTokenStorage';
-import { RemoteTokenstorageErrorMessage, RemoteTokenStorageFile, RemoteTokenStorageMetadata } from './RemoteTokenStorage';
-import { AnyTokenSet } from '@/types/tokens';
-import { ThemeObjectsList } from '@/types';
-import { SystemFilenames } from '@/constants/SystemFilenames';
+import { GitTokenStorage } from './GitTokenStorage';
+import { RemoteTokenstorageErrorMessage, RemoteTokenStorageFile } from './RemoteTokenStorage';
 import { ErrorMessages } from '@/constants/ErrorMessages';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 import { retryWithBackoff } from '@/utils/retryWithBackoff';
-import { isMissingFileError } from './utils/handleMissingFileError';
 
 enum GitLabAccessLevel {
   NoAccess = 0,
@@ -176,15 +171,10 @@ export class GitlabTokenStorage extends GitTokenStorage {
           },
         );
 
-        const jsonFiles = trees.filter((file) => (
-          file.path.endsWith('.json')
-        )).sort((a, b) => (
-          (a.path && b.path) ? a.path.localeCompare(b.path) : 0
-        ));
-
-        const jsonFileContents = await Promise.all(jsonFiles.map((treeItem) => (
+        const paths = sortedJsonPaths(trees);
+        const jsonFileContents = await Promise.all(paths.map((path) => (
           retryWithBackoff(
-            () => this.gitlabClient.RepositoryFiles.showRaw(this.projectId!, treeItem.path, this.branch),
+            () => this.gitlabClient.RepositoryFiles.showRaw(this.projectId!, path, this.branch),
             {
               maxRetries: 3,
               initialDelayMs: 100,
@@ -193,34 +183,11 @@ export class GitlabTokenStorage extends GitTokenStorage {
         )));
 
         return compact(jsonFileContents.map<RemoteTokenStorageFile | null>((fileContent, index) => {
-          const { path } = jsonFiles[index];
+          const path = paths[index];
           if (typeof fileContent === 'string' && IsJSONString(fileContent)) {
             const name = path.replace('.json', '').replace(this.path, '').replace(/^\//, '').replace(/\/$/, '');
 
-            const parsed = JSON.parse(fileContent) as GitMultiFileObject;
-
-            if (name === SystemFilenames.THEMES) {
-              return {
-                path,
-                type: 'themes',
-                data: parsed as ThemeObjectsList,
-              };
-            }
-
-            if (name === SystemFilenames.METADATA) {
-              return {
-                path,
-                type: 'metadata',
-                data: parsed as RemoteTokenStorageMetadata,
-              };
-            }
-
-            return {
-              path,
-              name,
-              type: 'tokenSet',
-              data: parsed as AnyTokenSet<false>,
-            };
+            return directoryFile(path, name, JSON.parse(fileContent));
           }
 
           return null;
@@ -232,45 +199,10 @@ export class GitlabTokenStorage extends GitTokenStorage {
       );
       const stringData = typeof data === 'string' ? data : await data.text();
 
-      if (IsJSONString(stringData)) {
-        try {
-          const parsed = JSON.parse(stringData) as GitSingleFileObject;
-          return [
-            {
-              type: 'themes',
-              path: `${this.path}/${SystemFilenames.THEMES}.json`,
-              data: parsed.$themes ?? [],
-            },
-            ...(parsed.$metadata ? [
-              {
-                type: 'metadata' as const,
-                path: this.path,
-                data: parsed.$metadata,
-              },
-            ] : []),
-            ...(Object.entries(parsed).filter(([key]) => (
-              !Object.values<string>(SystemFilenames).includes(key)
-            )) as [string, AnyTokenSet<false>][]).map<RemoteTokenStorageFile>(([name, tokenSet]) => ({
-              name,
-              type: 'tokenSet',
-              path: `${this.path}/${name}.json`,
-              data: tokenSet,
-            })),
-          ];
-        } catch (parseError) {
-          return this.handleError(parseError, StorageProviderType.GITLAB);
-        }
-      }
-      return {
-        errorMessage: ErrorMessages.VALIDATION_ERROR,
-      };
+      return parseGitFile(stringData, this.path);
     } catch (err) {
       console.error(err);
-      // For specific GitLab 404 errors (file/directory not found), return empty array to allow creation
-      if (isMissingFileError(err)) {
-        return [];
-      }
-      return this.handleError(err, StorageProviderType.GITLAB);
+      return this.handleReadError(err, StorageProviderType.GITLAB);
     }
   }
 

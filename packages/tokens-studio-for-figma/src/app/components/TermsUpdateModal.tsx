@@ -4,7 +4,7 @@ import { Button } from '@tokens-studio/ui';
 import { styled } from '@/stitches.config';
 import { Modal } from './Modal/Modal';
 import { useIsProUser } from '@/app/hooks/useIsProUser';
-import { activeTabSelector } from '@/selectors/activeTabSelector';
+import { activeTabSelector } from '@/selectors/fields';
 import { Tabs } from '@/constants/Tabs';
 import { useAuthStore } from '@/app/store/useAuthStore';
 

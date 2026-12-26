@@ -1,4 +1,5 @@
 import { init, RematchStore } from '@rematch/core';
+import { makeToken } from '@/utils/test/tokens';
 import { RootModel } from '@/types/RootModel';
 import { models } from './index';
 import { TokenTypes } from '@/constants/TokenTypes';
@@ -88,26 +89,10 @@ const initialTokens = {
       description: 'the one with mixed shadows',
       value: shadowArray,
     },
-    {
-      name: 'font.big',
-      type: 'sizing',
-      value: '24px',
-    },
-    {
-      name: 'font.small',
-      type: 'sizing',
-      value: '12px',
-    },
-    {
-      name: 'font.medium',
-      type: 'fontSizes',
-      value: '18px',
-    },
-    {
-      name: 'font.alias',
-      type: 'sizing',
-      value: '$font.small',
-    },
+    makeToken('font.big', 'sizing', '24px'),
+    makeToken('font.small', 'sizing', '12px'),
+    makeToken('font.medium', 'fontSizes', '18px'),
+    makeToken('font.alias', 'sizing', '$font.small'),
     {
       name: 'colors.blue.50',
       type: 'color',
@@ -136,16 +121,8 @@ const initialTokens = {
         },
       },
     },
-    {
-      name: 'colors.modifier-ramp.10',
-      type: 'other',
-      value: '0.1',
-    },
-    {
-      name: 'colors.modifier-ramp.20',
-      type: 'other',
-      value: '0.2',
-    },
+    makeToken('colors.modifier-ramp.10', 'other', '0.1'),
+    makeToken('colors.modifier-ramp.20', 'other', '0.2'),
   ],
   options: [
     {
@@ -293,16 +270,8 @@ describe('editToken', () => {
   it('does a deep equality check on object values', async () => {
     await store.dispatch.tokenState.setTokensFromStyles({
       colors: [
-        {
-          type: TokenTypes.COLOR,
-          name: 'primary',
-          value: '2',
-        },
-        {
-          type: TokenTypes.COLOR,
-          name: 'secondary',
-          value: '3',
-        },
+        makeToken('primary', TokenTypes.COLOR, '2'),
+        makeToken('secondary', TokenTypes.COLOR, '3'),
       ],
       typography: [
         {
@@ -326,11 +295,7 @@ describe('editToken', () => {
 
     const { importedTokens } = store.getState().tokenState;
     expect(importedTokens.newTokens).toEqual([
-      {
-        type: TokenTypes.COLOR,
-        name: 'secondary',
-        value: '3',
-      },
+      makeToken('secondary', TokenTypes.COLOR, '3'),
       {
         name: 'header 2',
         type: TokenTypes.TYPOGRAPHY,
@@ -418,16 +383,8 @@ describe('editToken', () => {
     });
 
     const { tokens } = store.getState().tokenState;
-    expect(tokens.global).not.toContain({
-      name: 'font.big',
-      type: 'sizing',
-      value: '24px',
-    });
-    expect(tokens.global).not.toContain({
-      name: 'font.small',
-      type: 'sizing',
-      value: '12px',
-    });
+    expect(tokens.global).not.toContain(makeToken('font.big', 'sizing', '24px'));
+    expect(tokens.global).not.toContain(makeToken('font.small', 'sizing', '12px'));
   });
 
   it('can delete a token set', () => {
@@ -506,26 +463,10 @@ describe('editToken', () => {
         description: 'the one with mixed shadows',
         value: shadowArray,
       },
-      {
-        name: 'font.big',
-        type: 'sizing',
-        value: '24px',
-      },
-      {
-        name: 'font.small',
-        type: 'sizing',
-        value: '12px',
-      },
-      {
-        name: 'font.medium',
-        type: 'fontSizes',
-        value: '18px',
-      },
-      {
-        name: 'font.alias',
-        type: 'sizing',
-        value: '$font.small',
-      },
+      makeToken('font.big', 'sizing', '24px'),
+      makeToken('font.small', 'sizing', '12px'),
+      makeToken('font.medium', 'fontSizes', '18px'),
+      makeToken('font.alias', 'sizing', '$font.small'),
       {
         name: 'colors.blue.50',
         type: 'color',
@@ -554,16 +495,8 @@ describe('editToken', () => {
           },
         },
       },
-      {
-        name: 'colors.modifier-ramp.10',
-        type: 'other',
-        value: '0.1',
-      },
-      {
-        name: 'colors.modifier-ramp.20',
-        type: 'other',
-        value: '0.2',
-      },
+      makeToken('colors.modifier-ramp.10', 'other', '0.1'),
+      makeToken('colors.modifier-ramp.20', 'other', '0.2'),
     ];
 
     expect(tokens.global_Copy).toEqual(expectedTokens);
@@ -592,11 +525,7 @@ describe('editToken', () => {
   it('can reset imported tokens', () => {
     store.dispatch.tokenState.setTokensFromStyles({
       colors: [
-        {
-          type: TokenTypes.COLOR,
-          name: 'primary',
-          value: '2',
-        },
+        makeToken('primary', TokenTypes.COLOR, '2'),
       ],
     });
     store.dispatch.tokenState.setRenamedCollections([['old/default', 'new/default']]);
@@ -657,26 +586,10 @@ describe('editToken', () => {
         description: 'the one with mixed shadows',
         value: shadowArray,
       },
-      {
-        name: 'font.big',
-        type: 'sizing',
-        value: '24px',
-      },
-      {
-        name: 'font.small',
-        type: 'sizing',
-        value: '12px',
-      },
-      {
-        name: 'font.medium',
-        type: 'fontSizes',
-        value: '18px',
-      },
-      {
-        name: 'font.alias',
-        type: 'sizing',
-        value: '$font.small',
-      },
+      makeToken('font.big', 'sizing', '24px'),
+      makeToken('font.small', 'sizing', '12px'),
+      makeToken('font.medium', 'fontSizes', '18px'),
+      makeToken('font.alias', 'sizing', '$font.small'),
       {
         name: 'colors.blue.50',
         type: 'color',
@@ -705,16 +618,8 @@ describe('editToken', () => {
           },
         },
       },
-      {
-        name: 'colors.modifier-ramp.10',
-        type: 'other',
-        value: '0.1',
-      },
-      {
-        name: 'colors.modifier-ramp.20',
-        type: 'other',
-        value: '0.2',
-      },
+      makeToken('colors.modifier-ramp.10', 'other', '0.1'),
+      makeToken('colors.modifier-ramp.20', 'other', '0.2'),
       {
         name: 'test',
         type: TokenTypes.COLOR,
@@ -795,26 +700,10 @@ describe('editToken', () => {
         description: 'the one with mixed shadows',
         value: shadowArray,
       },
-      {
-        name: 'font.big',
-        type: 'sizing',
-        value: '24px',
-      },
-      {
-        name: 'font.small',
-        type: 'sizing',
-        value: '12px',
-      },
-      {
-        name: 'font.medium',
-        type: 'fontSizes',
-        value: '18px',
-      },
-      {
-        name: 'font.alias',
-        type: 'sizing',
-        value: '$font.small',
-      },
+      makeToken('font.big', 'sizing', '24px'),
+      makeToken('font.small', 'sizing', '12px'),
+      makeToken('font.medium', 'fontSizes', '18px'),
+      makeToken('font.alias', 'sizing', '$font.small'),
       {
         name: 'colors.blue.50',
         type: 'color',
@@ -843,16 +732,8 @@ describe('editToken', () => {
           },
         },
       },
-      {
-        name: 'colors.modifier-ramp.10',
-        type: 'other',
-        value: '0.1',
-      },
-      {
-        name: 'colors.modifier-ramp.20',
-        type: 'other',
-        value: '0.2',
-      },
+      makeToken('colors.modifier-ramp.10', 'other', '0.1'),
+      makeToken('colors.modifier-ramp.20', 'other', '0.2'),
       {
         name: 'test',
         type: TokenTypes.COLOR,
@@ -1025,26 +906,10 @@ describe('editToken', () => {
         description: 'the one with mixed shadows',
         value: shadowArray,
       },
-      {
-        name: 'font.big',
-        type: 'sizing',
-        value: '24px',
-      },
-      {
-        name: 'font.small',
-        type: 'sizing',
-        value: '12px',
-      },
-      {
-        name: 'font.medium',
-        type: 'fontSizes',
-        value: '18px',
-      },
-      {
-        name: 'font.alias',
-        type: 'sizing',
-        value: '$font.small',
-      },
+      makeToken('font.big', 'sizing', '24px'),
+      makeToken('font.small', 'sizing', '12px'),
+      makeToken('font.medium', 'fontSizes', '18px'),
+      makeToken('font.alias', 'sizing', '$font.small'),
       {
         name: 'colors.blue.50',
         type: 'color',
@@ -1073,16 +938,8 @@ describe('editToken', () => {
           },
         },
       },
-      {
-        name: 'colors.modifier-ramp.10',
-        type: 'other',
-        value: '0.1',
-      },
-      {
-        name: 'colors.modifier-ramp.20',
-        type: 'other',
-        value: '0.2',
-      },
+      makeToken('colors.modifier-ramp.10', 'other', '0.1'),
+      makeToken('colors.modifier-ramp.20', 'other', '0.2'),
     ];
     const expectedOptions = [
       {
@@ -1179,26 +1036,10 @@ describe('editToken', () => {
         description: 'the one with mixed shadows',
         value: shadowArray,
       },
-      {
-        name: 'font.big',
-        type: 'sizing',
-        value: '24px',
-      },
-      {
-        name: 'font.small',
-        type: 'sizing',
-        value: '12px',
-      },
-      {
-        name: 'font.medium',
-        type: 'fontSizes',
-        value: '18px',
-      },
-      {
-        name: 'font.alias',
-        type: 'sizing',
-        value: '$font.small',
-      },
+      makeToken('font.big', 'sizing', '24px'),
+      makeToken('font.small', 'sizing', '12px'),
+      makeToken('font.medium', 'fontSizes', '18px'),
+      makeToken('font.alias', 'sizing', '$font.small'),
       {
         name: 'colors.blue.50',
         type: 'color',
@@ -1227,16 +1068,8 @@ describe('editToken', () => {
           },
         },
       },
-      {
-        name: 'colors.modifier-ramp.10',
-        type: 'other',
-        value: '0.1',
-      },
-      {
-        name: 'colors.modifier-ramp.20',
-        type: 'other',
-        value: '0.2',
-      },
+      makeToken('colors.modifier-ramp.10', 'other', '0.1'),
+      makeToken('colors.modifier-ramp.20', 'other', '0.2'),
     ]);
   });
 
@@ -1285,21 +1118,9 @@ describe('editToken', () => {
         description: 'the one with mixed shadows',
         value: shadowArray,
       },
-      {
-        name: 'font.small',
-        type: 'sizing',
-        value: '12px',
-      },
-      {
-        name: 'font.medium',
-        type: 'fontSizes',
-        value: '18px',
-      },
-      {
-        name: 'font.alias',
-        type: 'sizing',
-        value: '$font.small',
-      },
+      makeToken('font.small', 'sizing', '12px'),
+      makeToken('font.medium', 'fontSizes', '18px'),
+      makeToken('font.alias', 'sizing', '$font.small'),
       {
         name: 'colors.blue.50',
         type: 'color',
@@ -1328,16 +1149,8 @@ describe('editToken', () => {
           },
         },
       },
-      {
-        name: 'colors.modifier-ramp.10',
-        type: 'other',
-        value: '0.1',
-      },
-      {
-        name: 'colors.modifier-ramp.20',
-        type: 'other',
-        value: '0.2',
-      },
+      makeToken('colors.modifier-ramp.10', 'other', '0.1'),
+      makeToken('colors.modifier-ramp.20', 'other', '0.2'),
     ];
     expect(tokens.global).toEqual(expectedTokens);
 
@@ -1400,26 +1213,10 @@ describe('editToken', () => {
         description: 'the one with mixed shadows',
         value: shadowArray,
       },
-      {
-        name: 'text.big',
-        type: 'sizing',
-        value: '24px',
-      },
-      {
-        name: 'text.small',
-        type: 'sizing',
-        value: '12px',
-      },
-      {
-        name: 'font.medium',
-        type: 'fontSizes',
-        value: '18px',
-      },
-      {
-        name: 'text.alias',
-        type: 'sizing',
-        value: '$text.small',
-      },
+      makeToken('text.big', 'sizing', '24px'),
+      makeToken('text.small', 'sizing', '12px'),
+      makeToken('font.medium', 'fontSizes', '18px'),
+      makeToken('text.alias', 'sizing', '$text.small'),
       {
         name: 'colors.blue.50',
         type: 'color',
@@ -1448,16 +1245,8 @@ describe('editToken', () => {
           },
         },
       },
-      {
-        name: 'colors.modifier-ramp.10',
-        type: 'other',
-        value: '0.1',
-      },
-      {
-        name: 'colors.modifier-ramp.20',
-        type: 'other',
-        value: '0.2',
-      },
+      makeToken('colors.modifier-ramp.10', 'other', '0.1'),
+      makeToken('colors.modifier-ramp.20', 'other', '0.2'),
     ];
     expect(tokens.global).toEqual(expectedTokens);
   });
@@ -1513,26 +1302,10 @@ describe('editToken', () => {
         description: 'the one with mixed shadows',
         value: shadowArray,
       },
-      {
-        name: 'font.big',
-        type: 'sizing',
-        value: '24px',
-      },
-      {
-        name: 'font.small',
-        type: 'sizing',
-        value: '12px',
-      },
-      {
-        name: 'font.medium',
-        type: 'fontSizes',
-        value: '18px',
-      },
-      {
-        name: 'font.alias',
-        type: 'sizing',
-        value: '$font.small',
-      },
+      makeToken('font.big', 'sizing', '24px'),
+      makeToken('font.small', 'sizing', '12px'),
+      makeToken('font.medium', 'fontSizes', '18px'),
+      makeToken('font.alias', 'sizing', '$font.small'),
       {
         name: 'colors.blue.50',
         type: 'color',
@@ -1561,16 +1334,8 @@ describe('editToken', () => {
           },
         },
       },
-      {
-        name: 'colors.modifier-ramp.10',
-        type: 'other',
-        value: '0.1',
-      },
-      {
-        name: 'colors.modifier-ramp.20',
-        type: 'other',
-        value: '0.2',
-      },
+      makeToken('colors.modifier-ramp.10', 'other', '0.1'),
+      makeToken('colors.modifier-ramp.20', 'other', '0.2'),
     ]);
 
     // Target set (options) should have the duplicated token
@@ -1641,26 +1406,10 @@ describe('editToken', () => {
         description: 'the one with mixed shadows',
         value: shadowArray,
       },
-      {
-        name: 'font.big',
-        type: 'sizing',
-        value: '24px',
-      },
-      {
-        name: 'font.small',
-        type: 'sizing',
-        value: '12px',
-      },
-      {
-        name: 'font.medium',
-        type: 'fontSizes',
-        value: '18px',
-      },
-      {
-        name: 'font.alias',
-        type: 'sizing',
-        value: '$font.small',
-      },
+      makeToken('font.big', 'sizing', '24px'),
+      makeToken('font.small', 'sizing', '12px'),
+      makeToken('font.medium', 'fontSizes', '18px'),
+      makeToken('font.alias', 'sizing', '$font.small'),
       {
         name: 'colors.blue.50',
         type: 'color',
@@ -1689,31 +1438,11 @@ describe('editToken', () => {
           },
         },
       },
-      {
-        name: 'colors.modifier-ramp.10',
-        type: 'other',
-        value: '0.1',
-      },
-      {
-        name: 'colors.modifier-ramp.20',
-        type: 'other',
-        value: '0.2',
-      },
-      {
-        name: 'font-copy.big',
-        type: 'sizing',
-        value: '24px',
-      },
-      {
-        name: 'font-copy.small',
-        type: 'sizing',
-        value: '12px',
-      },
-      {
-        name: 'font-copy.alias',
-        type: 'sizing',
-        value: '$font.small',
-      },
+      makeToken('colors.modifier-ramp.10', 'other', '0.1'),
+      makeToken('colors.modifier-ramp.20', 'other', '0.2'),
+      makeToken('font-copy.big', 'sizing', '24px'),
+      makeToken('font-copy.small', 'sizing', '12px'),
+      makeToken('font-copy.alias', 'sizing', '$font.small'),
     ];
     expect(tokens.global).toEqual(expectedTokens);
 
@@ -1840,21 +1569,9 @@ describe('editToken', () => {
   it('can set tokens', () => {
     store.dispatch.tokenState.setTokens({
       global: [
-        {
-          type: TokenTypes.COLOR,
-          value: '#ff0000',
-          name: 'red',
-        },
-        {
-          type: TokenTypes.COLOR,
-          value: '#000000',
-          name: 'black',
-        },
-        {
-          type: TokenTypes.BORDER_RADIUS,
-          value: '12px',
-          name: 'rounded.md',
-        },
+        makeToken('red', TokenTypes.COLOR, '#ff0000'),
+        makeToken('black', TokenTypes.COLOR, '#000000'),
+        makeToken('rounded.md', TokenTypes.BORDER_RADIUS, '12px'),
       ],
     });
     const { tokens } = store.getState().tokenState;
@@ -1971,21 +1688,9 @@ describe('editToken', () => {
             description: 'the one with mixed shadows',
             value: shadowArray,
           },
-          {
-            name: 'font.big',
-            type: 'sizing',
-            value: '24px',
-          },
-          {
-            name: 'font.small',
-            type: 'sizing',
-            value: '14px',
-          },
-          {
-            name: 'font.medium-update',
-            type: 'fontSizes',
-            value: '18px',
-          },
+          makeToken('font.big', 'sizing', '24px'),
+          makeToken('font.small', 'sizing', '14px'),
+          makeToken('font.medium-update', 'fontSizes', '18px'),
         ],
       },
       themes: [],

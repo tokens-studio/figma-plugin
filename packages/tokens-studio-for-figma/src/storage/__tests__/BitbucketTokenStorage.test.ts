@@ -1,10 +1,9 @@
+import { globalFile, themesFile } from '../fixtures/tokenFiles';
 /* eslint-disable arrow-body-style */
 /* eslint-disable operator-linebreak */
 /* eslint-disable function-paren-newline */
 /* eslint-disable implicit-arrow-linebreak */
 import { mockFetch } from '../../../tests/__mocks__/fetchMock';
-import { TokenTypes } from '@/constants/TokenTypes';
-import { TokenSetStatus } from '@/constants/TokenSetStatus';
 import { BitbucketTokenStorage } from '../BitbucketTokenStorage';
 import { RemoteTokenStorageFile } from '../RemoteTokenStorage';
 import { ErrorMessages } from '@/constants/ErrorMessages';
@@ -404,31 +403,8 @@ describe('BitbucketTokenStorage', () => {
         path: '$metadata.json',
         data: {},
       },
-      {
-        type: 'themes',
-        path: '$themes.json',
-        data: [
-          {
-            id: 'light',
-            name: 'Light',
-            selectedTokenSets: {
-              global: TokenSetStatus.ENABLED,
-            },
-          },
-        ],
-      },
-      {
-        type: 'tokenSet',
-        name: 'global',
-        path: 'global.json',
-        data: {
-          red: {
-            type: TokenTypes.COLOR,
-            name: 'red',
-            value: '#ff0000',
-          },
-        },
-      },
+      themesFile(),
+      globalFile(),
     ];
 
     // Mock the createSrcFileCommit method which is what actually gets called
@@ -495,18 +471,7 @@ describe('BitbucketTokenStorage', () => {
     await expect(
       storageProvider.write(
         [
-          {
-            type: 'tokenSet',
-            name: 'global',
-            path: 'global.json',
-            data: {
-              red: {
-                type: TokenTypes.COLOR,
-                name: 'red',
-                value: '#ff0000',
-              },
-            },
-          },
+          globalFile(),
         ],
         {
           commitMessage: '',

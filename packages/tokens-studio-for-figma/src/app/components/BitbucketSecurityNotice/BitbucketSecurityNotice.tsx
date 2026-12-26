@@ -16,8 +16,7 @@ import {
   BITBUCKET_SECURITY_NOTICE_URL,
   BITBUCKET_SETUP_GUIDE_URL,
 } from '@/constants/BitbucketSecurityNotice';
-import { activeTabSelector } from '@/selectors/activeTabSelector';
-import { apiProvidersSelector } from '@/selectors/apiProvidersSelector';
+import { activeTabSelector, apiProvidersSelector } from '@/selectors/fields';
 import { showBitbucketMigrationDialogSelector } from '@/selectors/showBitbucketMigrationDialogSelector';
 import { legacyOnlyLicenseSelector } from '@/selectors/legacyOnlyLicenseSelector';
 import { useAuthStore } from '@/app/store/useAuthStore';

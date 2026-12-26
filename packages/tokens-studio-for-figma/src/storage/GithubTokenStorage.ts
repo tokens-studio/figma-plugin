@@ -1,20 +1,15 @@
 import compact from 'just-compact';
 import { Octokit } from '@octokit/rest';
+import { directoryFile, parseGitFile, sortedJsonPaths } from './utils/gitFiles';
 import {
-  RemoteTokenstorageErrorMessage, RemoteTokenStorageFile, RemoteTokenStorageMetadata, RemoteTokenStorageData,
+  RemoteTokenstorageErrorMessage, RemoteTokenStorageFile, RemoteTokenStorageData,
 } from './RemoteTokenStorage';
-import IsJSONString from '@/utils/isJSONString';
-import { AnyTokenSet } from '@/types/tokens';
-import { ThemeObjectsList } from '@/types';
 import {
-  GitMultiFileObject, GitSingleFileObject, GitTokenStorage, GitStorageSaveOption, GitStorageSaveOptions,
+  GitTokenStorage, GitStorageSaveOption, GitStorageSaveOptions,
 } from './GitTokenStorage';
-import { SystemFilenames } from '@/constants/SystemFilenames';
-import { ErrorMessages } from '@/constants/ErrorMessages';
 import { GitSyncOptimizer, ChangedState } from './GitSyncOptimizer';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 import { retryWithBackoff } from '@/utils/retryWithBackoff';
-import { isMissingFileError } from './utils/handleMissingFileError';
 
 type ExtendedOctokitClient = Omit<Octokit, 'repos'> & {
   repos: Octokit['repos'] & {
@@ -216,118 +211,41 @@ export class GithubTokenStorage extends GitTokenStorage {
           },
         );
         if (treeResponse && treeResponse.data.tree.length > 0) {
-          const jsonFiles = treeResponse.data.tree.filter((file) => (
-            file.path?.endsWith('.json')
-          )).sort((a, b) => (
-            (a.path && b.path) ? a.path.localeCompare(b.path) : 0
+          const paths = sortedJsonPaths(treeResponse.data.tree).map((path) => (
+            path.startsWith(normalizedPath) ? path : `${normalizedPath}/${path}`
           ));
-          const jsonFileContents = await Promise.all(jsonFiles.map((treeItem) => {
-            if (!treeItem.path) return Promise.resolve(null);
-
-            const itemPath = treeItem.path;
-            return retryWithBackoff(
-              () => this.octokitClient.rest.repos.getContent({
-                owner: this.owner,
-                repo: this.repository,
-                path: itemPath.startsWith(normalizedPath) ? itemPath : `${normalizedPath}/${itemPath}`,
-                ref: this.branch,
-                headers: {
-                  ...octokitClientDefaultHeaders,
-                  // Setting this makes github return the raw file instead of a json object.
-                  Accept: 'application/vnd.github.raw',
-                },
-              }),
-              {
-                maxRetries: 3,
-                initialDelayMs: 500,
+          const jsonFileContents = await Promise.all(paths.map((path) => retryWithBackoff(
+            () => this.octokitClient.rest.repos.getContent({
+              owner: this.owner,
+              repo: this.repository,
+              path,
+              ref: this.branch,
+              headers: {
+                ...octokitClientDefaultHeaders,
+                // Setting this makes github return the raw file instead of a json object.
+                Accept: 'application/vnd.github.raw',
               },
-            );
-          }));
+            }),
+            {
+              maxRetries: 3,
+              initialDelayMs: 500,
+            },
+          )));
           return compact(jsonFileContents.map<RemoteTokenStorageFile | null>((fileContent, index) => {
-            const { path } = jsonFiles[index];
-            if (
-              path
-              && fileContent?.data
-              && !Array.isArray(fileContent?.data)
-            ) {
-              const filePath = path.startsWith(normalizedPath) ? path : `${normalizedPath}/${path}`;
-              let name = filePath.substring(this.path.length).replace(/^\/+/, '');
-              name = name.replace('.json', '');
-
-              const parsed = JSON.parse(fileContent.data as unknown as string) as GitMultiFileObject;
-              // @README we will need to ensure these reserved names
-
-              if (name === SystemFilenames.THEMES) {
-                return {
-                  path: filePath,
-                  type: 'themes',
-                  data: parsed as ThemeObjectsList,
-                };
-              }
-
-              if (name === SystemFilenames.METADATA) {
-                return {
-                  path: filePath,
-                  type: 'metadata',
-                  data: parsed as RemoteTokenStorageMetadata,
-                };
-              }
-
-              const tokenSet = parsed as AnyTokenSet<false>;
-              return {
-                path: filePath,
-                name,
-                type: 'tokenSet',
-                data: tokenSet,
-              };
-            }
-            return null;
+            if (!fileContent?.data || Array.isArray(fileContent.data)) return null;
+            const path = paths[index];
+            const name = path.substring(this.path.length).replace(/^\/+/, '').replace('.json', '');
+            return directoryFile(path, name, JSON.parse(fileContent.data as unknown as string));
           }));
         }
       } else if (response.data) {
-        const data = response.data as unknown as string;
-        if (IsJSONString(data)) {
-          try {
-            const parsed = JSON.parse(data) as GitSingleFileObject;
-            return [
-              {
-                type: 'themes',
-                path: `${this.path}/${SystemFilenames.THEMES}.json`,
-                data: parsed.$themes ?? [],
-              },
-              ...(parsed.$metadata ? [
-                {
-                  type: 'metadata' as const,
-                  path: this.path,
-                  data: parsed.$metadata,
-                },
-              ] : []),
-              ...(Object.entries(parsed).filter(([key]) => (
-                !Object.values<string>(SystemFilenames).includes(key)
-              )) as [string, AnyTokenSet<false>][]).map<RemoteTokenStorageFile>(([name, tokenSet]) => ({
-                name,
-                type: 'tokenSet',
-                path: `${this.path}/${name}.json`,
-                data: tokenSet,
-              })),
-            ];
-          } catch (parseError) {
-            return this.handleError(parseError, StorageProviderType.GITHUB);
-          }
-        }
-        return {
-          errorMessage: ErrorMessages.VALIDATION_ERROR,
-        };
+        return parseGitFile(response.data as unknown as string, this.path);
       }
 
       return [];
     } catch (e) {
       console.error('Error', e);
-      // For specific GitHub 404 errors (file/directory not found), return empty array to allow creation
-      if (isMissingFileError(e)) {
-        return [];
-      }
-      return this.handleError(e, StorageProviderType.GITHUB);
+      return this.handleReadError(e, StorageProviderType.GITHUB);
     }
   }
 

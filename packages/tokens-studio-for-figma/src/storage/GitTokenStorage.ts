@@ -3,6 +3,8 @@ import { AnyTokenSet, SingleToken } from '@/types/tokens';
 import { SystemFilenames } from '@/constants/SystemFilenames';
 import { joinPath } from '@/utils/string';
 import { RemoteTokenStorage, RemoteTokenStorageFile, RemoteTokenStorageMetadata } from './RemoteTokenStorage';
+import { StorageProviderType } from '@/constants/StorageProviderType';
+import { isMissingFileError } from './utils/handleMissingFileError';
 import { ErrorMessages } from '@/constants/ErrorMessages';
 
 type StorageFlags = {
@@ -79,6 +81,11 @@ export abstract class GitTokenStorage extends RemoteTokenStorage<GitStorageSaveO
   public disableMultiFile() {
     this.flags.multiFileEnabled = false;
     return this;
+  }
+
+  protected handleReadError(error: unknown, provider: StorageProviderType) {
+    // Missing files can be created on the first write.
+    return isMissingFileError(error) ? [] : this.handleError(error, provider);
   }
 
   public abstract fetchBranches(): Promise<string[]>;

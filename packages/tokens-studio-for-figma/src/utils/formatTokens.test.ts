@@ -1,3 +1,4 @@
+import { dropShadow, makeToken } from '@/utils/test/tokens';
 import { TokenTypes } from '@/constants/TokenTypes';
 import { AnyTokenList } from '@/types/tokens';
 import formatTokens from './formatTokens';
@@ -29,14 +30,7 @@ describe('formatTokens', () => {
       type: TokenTypes.BOX_SHADOW,
       name: 'shadows.alias',
       value: [
-        {
-          type: 'dropShadow',
-          color: 'rgba({colors.red.500}, 0.5)',
-          x: 0,
-          y: 0,
-          blur: 2,
-          spread: 4,
-        },
+        dropShadow('rgba({colors.red.500}, 0.5)', 0, 2, 4),
       ],
     },
   ];
@@ -76,30 +70,15 @@ describe('formatTokens', () => {
         type: TokenTypes.TYPOGRAPHY,
         description: 'Use for headings',
       },
-      {
-        name: 'typography.heading.no_matching',
-        type: TokenTypes.TYPOGRAPHY,
-        value: '{typography.heading.no_matching}',
-      },
+      makeToken('typography.heading.no_matching', TokenTypes.TYPOGRAPHY, '{typography.heading.no_matching}'),
       {
         type: TokenTypes.BOX_SHADOW,
         name: 'shadows.md',
         value: [
-          {
-            type: 'dropShadow',
-            color: 'rgba({colors.red.500}, 0.5)',
-            x: 0,
-            y: 0,
-            blur: 2,
-            spread: 4,
-          },
+          dropShadow('rgba({colors.red.500}, 0.5)', 0, 2, 4),
         ],
       },
-      {
-        type: TokenTypes.BOX_SHADOW,
-        name: 'shadows.alias',
-        value: '{shadows.md}',
-      },
+      makeToken('shadows.alias', TokenTypes.BOX_SHADOW, '{shadows.md}'),
     ],
   } as unknown as Record<string, AnyTokenList>;
 
@@ -171,14 +150,7 @@ describe('formatTokens', () => {
             shadows: {
               md: {
                 $value: [
-                  {
-                    type: 'dropShadow',
-                    color: 'rgba({colors.red.500}, 0.5)',
-                    x: 0,
-                    y: 0,
-                    blur: 2,
-                    spread: 4,
-                  },
+                  dropShadow('rgba({colors.red.500}, 0.5)', 0, 2, 4),
                 ],
                 $type: TokenTypes.BOX_SHADOW,
               },
@@ -349,14 +321,7 @@ describe('formatTokens', () => {
             shadows: {
               md: {
                 value: [
-                  {
-                    type: 'dropShadow',
-                    color: 'rgba({colors.red.500}, 0.5)',
-                    x: 0,
-                    y: 0,
-                    blur: 2,
-                    spread: 4,
-                  },
+                  dropShadow('rgba({colors.red.500}, 0.5)', 0, 2, 4),
                 ],
                 type: TokenTypes.BOX_SHADOW,
               },

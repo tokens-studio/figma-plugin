@@ -1,7 +1,7 @@
 import { createSelector } from 'reselect';
 import type { RootState } from '@/app/store';
 import { BackgroundJobs } from '@/constants/BackgroundJobs';
-import { backgroundJobsSelector } from './backgroundJobsSelector';
+import { backgroundJobsSelector } from './fields';
 
 const backgroundJobArgSelector = (state: RootState, job: BackgroundJobs) => job;
 
