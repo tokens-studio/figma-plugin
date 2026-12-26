@@ -5,20 +5,13 @@ import parseTokenValues from '@/utils/parseTokenValues';
 import type { TokenState } from '../../tokenState';
 import removeIdPropertyFromTokens from '@/utils/removeIdPropertyFromTokens';
 import { TokenFormat } from '@/plugin/TokenFormatStoreClass';
-import { TokenStore } from '@/types/tokens';
 import { checkStorageSize } from '@/utils/checkStorageSize';
 
 export function setTokenData(state: TokenState, payload: SetTokenDataPayload): TokenState {
   if (payload.values.length === 0) {
     return state;
   }
-  let values;
-  if (!Array.isArray) {
-    values = payload.values as TokenStore['values'];
-  } else {
-    values = parseTokenValues(payload.values);
-  }
-
+  const values = parseTokenValues(payload.values);
   const tokensSize = payload.values ? checkStorageSize(payload.values) : state.tokensSize;
   const themesSize = payload.themes ? checkStorageSize(payload.themes) : state.themesSize;
 

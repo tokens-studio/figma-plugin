@@ -153,52 +153,16 @@ describe('Can set values on node', () => {
     expect(solidNodeMock.opacity).toEqual(0.5);
   });
 
-  it('should be able to resize both width and height at the same time', async () => {
-    const mockResize = jest.fn();
-    const mockNode = ({
-      resize: mockResize,
-    } as unknown) as RectangleNode;
-
-    await setValuesOnNode({ node: mockNode, values: { sizing: '100px' }, data: { sizing: 'size.10' } });
-    expect(mockResize).toBeCalledWith(100, 100);
-  });
-
-  it('should be able to resize width only', async () => {
-    const mockResize = jest.fn();
-    const mockNode = ({
-      resize: mockResize,
-      height: 50,
-    } as unknown) as RectangleNode;
-
-    await setValuesOnNode(
-      {
-        node: mockNode,
-        values: {
-          width: '100px',
-        },
-        data: { width: 'size.100' },
-      },
-    );
-    expect(mockResize).toBeCalledWith(100, 50);
-  });
-
-  it('should be able to resize height only', async () => {
-    const mockResize = jest.fn();
-    const mockNode = ({
-      resize: mockResize,
-      width: 50,
-    } as unknown) as RectangleNode;
-
-    await setValuesOnNode(
-      {
-        node: mockNode,
-        values: {
-          height: '100px',
-        },
-        data: { height: 'size.100' },
-      },
-    );
-    expect(mockResize).toBeCalledWith(50, 100);
+  it.each([
+    { key: 'sizing', width: 100, height: 100 },
+    { key: 'width', width: 100, height: 50 },
+    { key: 'height', width: 50, height: 100 },
+  ])('resizes $key', async ({ key, width, height }) => {
+    const node = {
+      id: '123:520', resize: jest.fn(), width: 50, height: 50,
+    } as unknown as RectangleNode;
+    await setValuesOnNode({ node, values: { [key]: '100px' }, data: { [key]: 'size.100' } });
+    expect(node.resize).toHaveBeenCalledWith(width, height);
   });
 
   it('calls tryApplyTypographyCompositeVariable if text node and atomic typography tokens are given', async () => {
@@ -550,129 +514,18 @@ describe('Can set values on node', () => {
     expect(setBorderColorValuesOnTargetSpy).toHaveBeenCalledWith({ node: solidNodeMock, data: 'colors.red', value: '#ff0000' });
   });
 
-  it('can set padding and spacing if spacing is defined', async () => {
-    await setValuesOnNode(
-      {
-        node: frameNodeMock,
-        values: {
-          spacing: 20,
-        },
-        data: {
-          spacing: 'spacing.lg',
-        },
-      },
-    );
-    expect(frameNodeMock.paddingLeft).toBe(20);
-    expect(frameNodeMock.paddingRight).toBe(20);
-    expect(frameNodeMock.paddingTop).toBe(20);
-    expect(frameNodeMock.paddingBottom).toBe(20);
-  });
-
-  it('can set horizontalPadding', async () => {
-    await setValuesOnNode(
-      {
-        node: frameNodeMock,
-        values: {
-          horizontalPadding: 20,
-        },
-        data: {
-          horizontalPadding: 'spacing.lg',
-        },
-      },
-    );
-    expect(frameNodeMock.paddingLeft).toBe(20);
-    expect(frameNodeMock.paddingRight).toBe(20);
-  });
-
-  it('can set verticalPadding', async () => {
-    await setValuesOnNode(
-      {
-        node: frameNodeMock,
-        values: {
-          verticalPadding: 20,
-        },
-        data: {
-          verticalPadding: 'spacing.lg',
-        },
-      },
-    );
-    expect(frameNodeMock.paddingTop).toBe(20);
-    expect(frameNodeMock.paddingBottom).toBe(20);
-  });
-
-  it('can set itemSpacing', async () => {
-    await setValuesOnNode(
-      {
-        node: frameNodeMock,
-        values: {
-          itemSpacing: 20,
-        },
-        data: {
-          itemSpacing: 'spacing.lg',
-        },
-      },
-    );
-    expect(frameNodeMock.itemSpacing).toBe(20);
-  });
-
-  it('can set paddingTop', async () => {
-    await setValuesOnNode(
-      {
-        node: frameNodeMock,
-        values: {
-          paddingTop: 20,
-        },
-        data: {
-          paddingTop: 'spacing.lg',
-        },
-      },
-    );
-    expect(frameNodeMock.paddingTop).toBe(20);
-  });
-
-  it('can set paddingRight', async () => {
-    await setValuesOnNode(
-      {
-        node: frameNodeMock,
-        values: {
-          paddingRight: 20,
-        },
-        data: {
-          paddingRight: 'spacing.lg',
-        },
-      },
-    );
-    expect(frameNodeMock.paddingRight).toBe(20);
-  });
-
-  it('can set paddingBottom', async () => {
-    await setValuesOnNode(
-      {
-        node: frameNodeMock,
-        values: {
-          paddingBottom: 20,
-        },
-        data: {
-          paddingBottom: 'spacing.lg',
-        },
-      },
-    );
-    expect(frameNodeMock.paddingBottom).toBe(20);
-  });
-
-  it('can set paddingLeft', async () => {
-    await setValuesOnNode(
-      {
-        node: frameNodeMock,
-        values: {
-          paddingLeft: 20,
-        },
-        data: {
-          paddingLeft: 'spacing.lg',
-        },
-      },
-    );
-    expect(frameNodeMock.paddingLeft).toBe(20);
+  it.each([
+    { key: 'spacing', fields: ['paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom'] },
+    { key: 'horizontalPadding', fields: ['paddingLeft', 'paddingRight'] },
+    { key: 'verticalPadding', fields: ['paddingTop', 'paddingBottom'] },
+    { key: 'itemSpacing', fields: ['itemSpacing'] },
+    { key: 'paddingTop', fields: ['paddingTop'] },
+    { key: 'paddingRight', fields: ['paddingRight'] },
+    { key: 'paddingBottom', fields: ['paddingBottom'] },
+    { key: 'paddingLeft', fields: ['paddingLeft'] },
+  ])('sets $key', async ({ key, fields }) => {
+    await setValuesOnNode({ node: frameNodeMock, values: { [key]: 20 }, data: { [key]: 'spacing.lg' } });
+    expect(frameNodeMock).toMatchObject(Object.fromEntries(fields.map((field) => [field, 20])));
   });
 
   it('changes fill if needed', async () => {
@@ -784,36 +637,27 @@ describe('Can set values on node', () => {
     ]);
   });
 
-  it('should resize when dimension token applied to the node which has no itemSpacing property', async () => {
-    const mockResize = jest.fn();
-    const mockNode = {
-      id: '123:521',
-      resize: mockResize,
-    } as unknown as RectangleNode;
-    const values = {
-      dimension: '12px',
-    };
-    const data = { dimension: 'dimension.regular' };
-    await setValuesOnNode({ node: mockNode, values, data });
-    expect(mockResize).toBeCalledWith(12, 12);
+  describe.each(['dimension', 'number'])('applying a %s token', (key) => {
+    const values = { [key]: '12px' };
+    const data = { [key]: `${key}.regular` };
+
+    it('resizes nodes without itemSpacing', async () => {
+      const node = { id: '123:521', resize: jest.fn() } as unknown as RectangleNode;
+      await setValuesOnNode({ node, values, data });
+      expect(node.resize).toHaveBeenCalledWith(12, 12);
+    });
+
+    it('prefers itemSpacing and resets AUTO alignment', async () => {
+      const node = {
+        id: '123:521', resize: jest.fn(), itemSpacing: 0, primaryAxisAlignItems: 'SPACE_BETWEEN',
+      } as unknown as FrameNode;
+      await setValuesOnNode({ node, values, data });
+      expect(node.resize).not.toHaveBeenCalled();
+      expect(node.itemSpacing).toEqual(12);
+      expect(node.primaryAxisAlignItems).toBe('MIN');
+    });
   });
 
-  it('should set itemSpacing when dimension token applied to the node which has itemSpacing property', async () => {
-    const mockResize = jest.fn();
-    const mockNode = {
-      id: '123:521',
-      resize: mockResize,
-      itemSpacing: 0,
-      primaryAxisAlignItems: 'SPACE_BETWEEN',
-    } as unknown as FrameNode;
-    const values = {
-      dimension: '12px',
-    };
-    const data = { dimension: 'dimension.regular' };
-    await setValuesOnNode({ node: mockNode, values, data });
-    expect(mockResize).toBeCalledTimes(0);
-    expect(mockNode.itemSpacing).toEqual(12);
-  });
   it('can set border token', async () => {
     const values = {
       border: {
@@ -845,76 +689,17 @@ describe('Can set values on node', () => {
     expect(solidNodeMock).toEqual({ ...solidNodeMock, strokes: [], cornerRadius: 0 });
   });
 
-  it('should apply border width to ELLIPSE node correctly', async () => {
-    // Mock an ELLIPSE node that only has strokeWeight, not individual stroke weight properties
-    const ellipseNodeMock = ({
+  it.each(['ELLIPSE', 'RECTANGLE'])('applies raw border width on a %s', async (type) => {
+    const node = {
       id: '123:459',
-      type: 'ELLIPSE',
+      type,
       strokeWeight: 0,
-      opacity: 1,
-      effects: [],
-      fills: [],
-      strokes: [],
-      effectStyleId: '',
-      fillStyleId: '',
-      strokeStyleId: '',
-      dashPattern: [],
-      visible: true,
-      getSharedPluginData: () => '',
-      setSharedPluginData: () => undefined,
-      // Note: ELLIPSE nodes don't have strokeTopWeight, strokeRightWeight, etc.
-    } as unknown) as EllipseNode;
-
-    const values = {
-      borderWidth: '3',
-    };
-
-    const data = {
-      borderWidth: 'border-width-3',
-    };
-
-    await setValuesOnNode({ node: ellipseNodeMock, values, data });
-
-    // The border width should be applied to strokeWeight
-    expect(ellipseNodeMock.strokeWeight).toEqual(3);
-  });
-
-  it('should apply border width to RECTANGLE node with individual stroke weights', async () => {
-    // Mock a RECTANGLE node that has individual stroke weight properties
-    const rectangleNodeMock = ({
-      id: '123:460',
-      type: 'RECTANGLE',
-      strokeWeight: 0,
-      strokeTopWeight: 0,
-      strokeRightWeight: 0,
-      strokeBottomWeight: 0,
-      strokeLeftWeight: 0,
-      opacity: 1,
-      effects: [],
-      fills: [],
-      strokes: [],
-      effectStyleId: '',
-      fillStyleId: '',
-      strokeStyleId: '',
-      dashPattern: [],
-      visible: true,
-      getSharedPluginData: () => '',
-      setSharedPluginData: () => undefined,
-    } as unknown) as RectangleNode;
-
-    const values = {
-      borderWidth: '3',
-    };
-
-    const data = {
-      borderWidth: 'border-width-3',
-    };
-
-    await setValuesOnNode({ node: rectangleNodeMock, values, data });
-
-    // For RECTANGLE nodes, the border width should be applied to strokeWeight
-    // (since we're not applying variables in this test, it falls back to raw value)
-    expect(rectangleNodeMock.strokeWeight).toEqual(3);
+      ...(type === 'RECTANGLE' && {
+        strokeTopWeight: 0, strokeRightWeight: 0, strokeBottomWeight: 0, strokeLeftWeight: 0,
+      }),
+    } as RectangleNode | EllipseNode;
+    await setValuesOnNode({ node, values: { borderWidth: '3' }, data: { borderWidth: 'border-width-3' } });
+    expect(node.strokeWeight).toEqual(3);
   });
 
   it('can set boolean token for visibility', async () => {
@@ -924,36 +709,5 @@ describe('Can set values on node', () => {
     const data = { visibility: 'boolean-false' };
     await setValuesOnNode({ node: solidNodeMock, values, data });
     expect(solidNodeMock.visible).toEqual(false);
-  });
-
-  it('should resize when number token applied to the node which has no itemSpacing property', async () => {
-    const mockResize = jest.fn();
-    const mockNode = {
-      id: '123:522',
-      resize: mockResize,
-    } as unknown as RectangleNode;
-    const values = {
-      number: '12px',
-    };
-    const data = { number: 'number.regular' };
-    await setValuesOnNode({ node: mockNode, values, data });
-    expect(mockResize).toBeCalledWith(12, 12);
-  });
-
-  it('should set itemSpacing when number token applied to the node which has itemSpacing property', async () => {
-    const mockResize = jest.fn();
-    const mockNode = {
-      id: '123:521',
-      resize: mockResize,
-      itemSpacing: 0,
-      primaryAxisAlignItems: 'SPACE_BETWEEN',
-    } as unknown as FrameNode;
-    const values = {
-      number: '12px',
-    };
-    const data = { number: 'number.regular' };
-    await setValuesOnNode({ node: mockNode, values, data });
-    expect(mockResize).toBeCalledTimes(0);
-    expect(mockNode.itemSpacing).toEqual(12);
   });
 });

@@ -1,5 +1,6 @@
 import * as GitInterfaces from 'azure-devops-node-api/interfaces/GitInterfaces';
 import compact from 'just-compact';
+import { sortedJsonPaths } from './utils/gitFiles';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 import { StorageTypeCredentials } from '@/types/StorageType';
 import { GitTokenStorage } from './GitTokenStorage';
@@ -12,7 +13,6 @@ import { SystemFilenames } from '@/constants/SystemFilenames';
 import { ErrorMessages } from '@/constants/ErrorMessages';
 import { AnyTokenSet } from '@/types/tokens';
 import { retryHttpRequest } from '@/utils/retryWithBackoff';
-import { isMissingFileError } from './utils/handleMissingFileError';
 
 const apiVersion = 'api-version=7.0';
 
@@ -287,16 +287,9 @@ export class ADOTokenStorage extends GitTokenStorage {
     try {
       if (!this.path.endsWith('.json')) {
         const { value } = await this.getItems();
-        const jsonFiles = value
-          ?.filter((file) => (file.path?.endsWith('.json')))
-          .sort((a, b) => (
-            (a.path && b.path) ? a.path.localeCompare(b.path) : 0
-          )) ?? [];
-
-        if (!jsonFiles.length) return [];
-
+        const paths = sortedJsonPaths(value ?? []);
         const jsonFileContents = await Promise.all(
-          jsonFiles.map(async ({ path }) => {
+          paths.map(async (path) => {
             const res = await this.getItem(path);
             const validationResult = await multiFileSchema.safeParseAsync(res);
             if (validationResult.success) {
@@ -306,9 +299,9 @@ export class ADOTokenStorage extends GitTokenStorage {
           }),
         );
         return compact(jsonFileContents.map<RemoteTokenStorageFile | null>((fileContent, index) => {
-          const { path } = jsonFiles[index];
+          const path = paths[index];
           if (fileContent) {
-            const name = path?.replace(this.path, '')?.replace(/^\/+/, '')?.replace('.json', '');
+            const name = path.replace(this.path, '').replace(/^\/+/, '').replace('.json', '');
             if (name === SystemFilenames.THEMES && Array.isArray(fileContent)) {
               return {
                 path,
@@ -376,11 +369,7 @@ export class ADOTokenStorage extends GitTokenStorage {
       };
     } catch (e) {
       console.log(e);
-      // For specific ADO 404 errors (file/directory not found), return empty array to allow creation
-      if (isMissingFileError(e)) {
-        return [];
-      }
-      return this.handleError(e, StorageProviderType.ADO);
+      return this.handleReadError(e, StorageProviderType.ADO);
     }
   }
 

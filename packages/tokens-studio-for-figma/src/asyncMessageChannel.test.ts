@@ -1,112 +1,93 @@
 import { AsyncMessageChannel } from './AsyncMessageChannel';
 import { AsyncMessageChannelPreview } from './AsyncMessageChannelPreview';
 import { INTERNAL_THEMES_NO_GROUP } from './constants/InternalTokenGroup';
-import {
-  AsyncMessageTypes, GetThemeInfoMessageResult,
-} from './types/AsyncMessages';
+import { AsyncMessageTypes } from './types/AsyncMessages';
 
-describe('Testing the mock functionality of the AsyncMessageChannel', () => {
-  it('should be able to communicate between UI and plugin', async () => {
-    const runAfter: ((() => void) | null)[] = [];
+const request = { type: AsyncMessageTypes.GET_THEME_INFO } as const;
+const theme = {
+  activeTheme: { [INTERNAL_THEMES_NO_GROUP]: 'light' },
+  themes: [{ id: 'light', name: 'Light', selectedTokenSets: {} }],
+};
 
-    const getThemeInfoHandler = async (): Promise<GetThemeInfoMessageResult> => ({
-      type: AsyncMessageTypes.GET_THEME_INFO,
-      activeTheme: {
-        [INTERNAL_THEMES_NO_GROUP]: 'light',
-      },
-      themes: [{ id: 'light', name: 'Light', selectedTokenSets: {} }],
-    });
+describe.each([AsyncMessageChannel, AsyncMessageChannelPreview])('message channel %#', (channel) => {
+  const { PluginInstance: plugin, ReactInstance: ui } = channel;
+  const cleanup: (() => void)[] = [];
 
-    runAfter.push(AsyncMessageChannel.PluginInstance.connect());
-    AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.GET_THEME_INFO, getThemeInfoHandler);
-
-    runAfter.push(AsyncMessageChannel.ReactInstance.connect());
-    const result = await AsyncMessageChannel.ReactInstance.message({
-      type: AsyncMessageTypes.GET_THEME_INFO,
-    });
-    expect(result).toEqual({
-      type: AsyncMessageTypes.GET_THEME_INFO,
-      activeTheme: {
-        [INTERNAL_THEMES_NO_GROUP]: 'light',
-      },
-      themes: [{ id: 'light', name: 'Light', selectedTokenSets: {} }],
-    });
-
-    runAfter.forEach((fn) => fn?.());
+  beforeEach(() => {
+    cleanup.push(plugin.connect(), ui.connect());
   });
 
-  it('should be able to communicate between plugin and UI', async () => {
-    const runAfter: ((() => void) | null)[] = [];
-
-    const getThemeInfoHandler = async (): Promise<GetThemeInfoMessageResult> => ({
-      type: AsyncMessageTypes.GET_THEME_INFO,
-      activeTheme: {
-        [INTERNAL_THEMES_NO_GROUP]: 'light',
-      },
-      themes: [{ id: 'light', name: 'Light', selectedTokenSets: {} }],
-    });
-
-    runAfter.push(AsyncMessageChannel.ReactInstance.connect());
-    AsyncMessageChannel.ReactInstance.handle(AsyncMessageTypes.GET_THEME_INFO, getThemeInfoHandler);
-
-    runAfter.push(AsyncMessageChannel.PluginInstance.connect());
-    const result = await AsyncMessageChannel.PluginInstance.message({
-      type: AsyncMessageTypes.GET_THEME_INFO,
-    });
-    expect(result).toEqual({
-      type: AsyncMessageTypes.GET_THEME_INFO,
-      activeTheme: {
-        [INTERNAL_THEMES_NO_GROUP]: 'light',
-      },
-      themes: [{ id: 'light', name: 'Light', selectedTokenSets: {} }],
-    });
-
-    runAfter.forEach((fn) => fn?.());
+  afterEach(() => {
+    cleanup.splice(0).forEach((fn) => fn());
+    jest.restoreAllMocks();
   });
 
-  it('should handle errors', async () => {
-    const runAfter: ((() => void) | null)[] = [];
-
-    const getThemeInfoHandler = async (): Promise<GetThemeInfoMessageResult> => {
-      throw new Error('error');
-    };
-
-    runAfter.push(AsyncMessageChannel.PluginInstance.connect());
-    AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.GET_THEME_INFO, getThemeInfoHandler);
-
-    runAfter.push(AsyncMessageChannel.ReactInstance.connect());
-    expect(AsyncMessageChannel.ReactInstance.message({
-      type: AsyncMessageTypes.GET_THEME_INFO,
-    })).rejects.toEqual(new Error('error'));
-
-    runAfter.forEach((fn) => fn?.());
+  it.each([[ui, plugin], [plugin, ui]])('delivers replies in direction %#', async (sender, receiver) => {
+    const removeOld = receiver.handle(request.type, async () => ({ activeTheme: {}, themes: [] }));
+    cleanup.push(receiver.handle(request.type, async () => theme));
+    removeOld();
+    await expect(sender.message(request)).resolves.toEqual({ ...request, ...theme });
   });
-  it('should handle browser preview communication between UI and plugin', async () => {
-    const runAfter: ((() => void) | null)[] = [];
 
-    const getThemeInfoHandler = async (): Promise<GetThemeInfoMessageResult> => ({
-      type: AsyncMessageTypes.GET_THEME_INFO,
-      activeTheme: {
-        [INTERNAL_THEMES_NO_GROUP]: 'light',
-      },
-      themes: [{ id: 'light', name: 'Light', selectedTokenSets: {} }],
-    });
-
-    runAfter.push(AsyncMessageChannelPreview.PluginInstance.connect());
-    AsyncMessageChannelPreview.PluginInstance.handle(AsyncMessageTypes.GET_THEME_INFO, getThemeInfoHandler);
-
-    runAfter.push(AsyncMessageChannelPreview.ReactInstance.connect());
-    const result = await AsyncMessageChannelPreview.ReactInstance.message({
-      type: AsyncMessageTypes.GET_THEME_INFO,
-    });
-    expect(result).toEqual({
-      type: AsyncMessageTypes.GET_THEME_INFO,
-      activeTheme: {
-        [INTERNAL_THEMES_NO_GROUP]: 'light',
-      },
-      themes: [{ id: 'light', name: 'Light', selectedTokenSets: {} }],
-    });
-
-    runAfter.forEach((fn) => fn?.());
+  it('rejects on handler errors', async () => {
+    cleanup.push(plugin.handle(request.type, async () => { throw new Error('error'); }));
+    await expect(ui.message(request)).rejects.toEqual(new Error('error'));
   });
+
+  it('distinguishes identical calls in the same millisecond', async () => {
+    jest.spyOn(Date, 'now').mockReturnValue(123);
+    const handler = jest.fn().mockResolvedValueOnce(theme).mockResolvedValueOnce({ themes: [] });
+    cleanup.push(plugin.handle(request.type, handler));
+    const replies = await Promise.all([ui.message(request), ui.message(request)]);
+    expect(replies.map((reply) => reply.themes)).toEqual([theme.themes, []]);
+  });
+});
+
+it('keeps subscriptions and queues browser requests across preview reconnects', async () => {
+  const previous = process.env.PREVIEW_ENV;
+  const sockets: Socket[] = [];
+  class Socket extends EventTarget {
+    static OPEN = 1;
+
+    readyState = 1;
+
+    send = jest.fn();
+
+    constructor() {
+      super();
+      sockets.push(this);
+    }
+  }
+
+  jest.useFakeTimers();
+  const original = window.WebSocket;
+  Object.assign(window, { WebSocket: Socket });
+  process.env.PREVIEW_ENV = 'browser';
+  const channel = new AsyncMessageChannelPreview(false);
+  const disconnect = channel.connect();
+  const listener = jest.fn();
+  const unsubscribe = channel.listen(listener);
+  try {
+    sockets[0].readyState = 3;
+    sockets[0].dispatchEvent(new Event('close'));
+    const reply = channel.message(request);
+    jest.advanceTimersByTime(5000);
+    const socket = sockets[1];
+    socket.dispatchEvent(new Event('open'));
+    expect(socket.send).toHaveBeenCalledTimes(1);
+    const { id, src } = JSON.parse(socket.send.mock.calls[0][0]);
+    expect(src).toBe('browser');
+    const message = { id, message: { ...request, ...theme } };
+    const data = JSON.stringify({ src: 'server', message: JSON.stringify(message) });
+    socket.dispatchEvent(new MessageEvent('message', { data }));
+    await expect(reply).resolves.toEqual(message.message);
+    expect(listener).toHaveBeenCalledWith(message);
+  } finally {
+    disconnect();
+    unsubscribe();
+    window.WebSocket = original;
+    if (previous === undefined) delete process.env.PREVIEW_ENV;
+    else process.env.PREVIEW_ENV = previous;
+    jest.useRealTimers();
+  }
 });

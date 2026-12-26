@@ -1,73 +1,25 @@
+import { dropShadow, makeToken, resolvedToken } from '@/utils/test/tokens';
 import { TokenTypes } from '../constants/TokenTypes';
 import { defaultTokenResolver } from './TokenResolver';
 
 const singleShadowToken = {
   type: TokenTypes.BOX_SHADOW,
   description: 'the one with one shadow',
-  value: {
-    type: 'dropShadow',
-    color: '{colors.red.500}',
-    x: 0,
-    y: 0,
-    blur: 10,
-    spread: 0,
-  },
+  value: dropShadow('{colors.red.500}', 0, 10, 0),
 };
 
 const multipleShadowToken = {
   type: TokenTypes.BOX_SHADOW,
   description: 'the one with multiple shadow',
   resolvedValueWithReferences: [
-    {
-      type: 'dropShadow',
-      color: 'rgba({colors.red.500}, 0.5)',
-      x: 0,
-      y: 0,
-      blur: 2,
-      spread: 4,
-    },
-    {
-      type: 'dropShadow',
-      color: '{theme.accent.subtle}',
-      x: 0,
-      y: 4,
-      blur: 4,
-      spread: 4,
-    },
-    {
-      type: 'dropShadow',
-      color: '#000000',
-      x: 0,
-      y: 8,
-      blur: 16,
-      spread: 4,
-    },
+    dropShadow('rgba({colors.red.500}, 0.5)', 0, 2, 4),
+    dropShadow('{theme.accent.subtle}', 4, 4, 4),
+    dropShadow('#000000', 8, 16, 4),
   ],
   value: [
-    {
-      type: 'dropShadow',
-      color: 'rgba({colors.red.500}, 0.5)',
-      x: 0,
-      y: 0,
-      blur: 2,
-      spread: 4,
-    },
-    {
-      type: 'dropShadow',
-      color: '{theme.accent.subtle}',
-      x: 0,
-      y: 4,
-      blur: 4,
-      spread: 4,
-    },
-    {
-      type: 'dropShadow',
-      color: '#000000',
-      x: 0,
-      y: 8,
-      blur: 16,
-      spread: 4,
-    },
+    dropShadow('rgba({colors.red.500}, 0.5)', 0, 2, 4),
+    dropShadow('{theme.accent.subtle}', 4, 4, 4),
+    dropShadow('#000000', 8, 16, 4),
   ],
 };
 
@@ -109,44 +61,16 @@ const unResolvedTypographyToken = {
 const unResolvedSingleShadowToken = {
   type: TokenTypes.BOX_SHADOW,
   description: 'the one with one shadow',
-  value: {
-    type: 'dropShadow',
-    color: '{colors.blue.500}',
-    x: 0,
-    y: 0,
-    blur: 10,
-    spread: 0,
-  },
+  value: dropShadow('{colors.blue.500}', 0, 10, 0),
 };
 
 const unResolvedMultipleShadowToken = {
   type: TokenTypes.BOX_SHADOW,
   description: 'the one with multiple shadow',
   value: [
-    {
-      type: 'dropShadow',
-      color: 'rgba({colors.blue.500}, 0.5)',
-      x: 0,
-      y: 0,
-      blur: 2,
-      spread: 4,
-    },
-    {
-      type: 'dropShadow',
-      color: '{theme.accent.subtle}',
-      x: 0,
-      y: 4,
-      blur: 4,
-      spread: 4,
-    },
-    {
-      type: 'dropShadow',
-      color: '#000000',
-      x: 0,
-      y: 8,
-      blur: 16,
-      spread: 4,
-    },
+    dropShadow('rgba({colors.blue.500}, 0.5)', 0, 2, 4),
+    dropShadow('{theme.accent.subtle}', 4, 4, 4),
+    dropShadow('#000000', 8, 16, 4),
   ],
 };
 
@@ -256,76 +180,20 @@ const tokens = [
     },
     type: TokenTypes.TYPOGRAPHY,
   },
-  {
-    name: 'deepreference',
-    value: '{typography.all.fontFamily}',
-    type: TokenTypes.FONT_FAMILIES,
-  },
-  {
-    name: 'colors.lilac.500',
-    value: '#ff0000',
-    type: TokenTypes.COLOR,
-  },
-  {
-    name: 'primary',
-    value: 'lilac',
-    type: TokenTypes.OTHER,
-  },
-  {
-    name: 'nestedprimary',
-    value: '{primary}',
-    type: TokenTypes.OTHER,
-  },
-  {
-    name: 'thatprimarycolor',
-    value: '{colors.{primary}.500}',
-    type: TokenTypes.COLOR,
-  },
-  {
-    name: 'thatnestedprimarycolor',
-    value: '{colors.{nestedprimary}.500}',
-    type: TokenTypes.COLOR,
-  },
-  {
-    name: 'numerictext-1',
-    value: '003e78',
-    type: TokenTypes.TEXT,
-  },
-  {
-    name: 'numerictext-2',
-    value: '000000',
-    type: TokenTypes.TEXT,
-  },
-  {
-    name: 'numerictext-3',
-    value: '001000',
-    type: TokenTypes.TEXT,
-  },
-  {
-    name: 'numerictext-4',
-    value: '06e455',
-    type: TokenTypes.TEXT,
-  },
-  {
-    name: 'numerictext-5',
-    value: '013456',
-    type: TokenTypes.TEXT,
-  },
-  {
-    name: 'numerictext-6',
-    value: '000001',
-    type: TokenTypes.TEXT,
-  },
-  {
-    name: 'pure-numeric',
-    value: '0',
-    type: TokenTypes.DIMENSION,
-  },
-  {
-    name: 'typography.font-family.resolved',
-    value: { ...resolvedTypographyFontFamilyToken },
-    type: TokenTypes.TYPOGRAPHY,
-  },
+  makeToken('deepreference', TokenTypes.FONT_FAMILIES, '{typography.all.fontFamily}'),
+  makeToken('colors.lilac.500', TokenTypes.COLOR, '#ff0000'),
+  makeToken('primary', TokenTypes.OTHER, 'lilac'),
+  makeToken('nestedprimary', TokenTypes.OTHER, '{primary}'),
+  makeToken('thatprimarycolor', TokenTypes.COLOR, '{colors.{primary}.500}'),
+  makeToken('thatnestedprimarycolor', TokenTypes.COLOR, '{colors.{nestedprimary}.500}'),
+  makeToken('numerictext-1', TokenTypes.TEXT, '003e78'),
+  makeToken('numerictext-2', TokenTypes.TEXT, '000000'),
+  makeToken('numerictext-3', TokenTypes.TEXT, '001000'),
+  makeToken('numerictext-4', TokenTypes.TEXT, '06e455'),
+  makeToken('numerictext-5', TokenTypes.TEXT, '013456'),
+  makeToken('numerictext-6', TokenTypes.TEXT, '000001'),
+  makeToken('pure-numeric', TokenTypes.DIMENSION, '0'),
+  makeToken('typography.font-family.resolved', TokenTypes.TYPOGRAPHY, { ...resolvedTypographyFontFamilyToken }),
   {
     name: 'typography.font-family.resolved.reference',
     value: '{typography.font-family.resolved}',
@@ -653,84 +521,19 @@ const output = [
     },
     type: TokenTypes.TYPOGRAPHY,
   },
-  {
-    name: 'deepreference',
-    value: 'IBM Plex Sans',
-    rawValue: '{typography.all.fontFamily}',
-    type: TokenTypes.FONT_FAMILIES,
-  },
-  {
-    name: 'colors.lilac.500',
-    value: '#ff0000',
-    rawValue: '#ff0000',
-    type: TokenTypes.COLOR,
-  },
-  {
-    name: 'primary',
-    value: 'lilac',
-    rawValue: 'lilac',
-    type: TokenTypes.OTHER,
-  },
-  {
-    name: 'nestedprimary',
-    value: 'lilac',
-    rawValue: '{primary}',
-    type: TokenTypes.OTHER,
-  },
-  {
-    name: 'thatprimarycolor',
-    value: '#ff0000',
-    rawValue: '{colors.{primary}.500}',
-    type: TokenTypes.COLOR,
-  },
-  {
-    name: 'thatnestedprimarycolor',
-    value: '#ff0000',
-    rawValue: '{colors.{nestedprimary}.500}',
-    type: TokenTypes.COLOR,
-  },
-  {
-    name: 'numerictext-1',
-    value: '003e78',
-    rawValue: '003e78',
-    type: TokenTypes.TEXT,
-  },
-  {
-    name: 'numerictext-2',
-    value: '000000',
-    rawValue: '000000',
-    type: TokenTypes.TEXT,
-  },
-  {
-    name: 'numerictext-3',
-    value: '001000',
-    rawValue: '001000',
-    type: TokenTypes.TEXT,
-  },
-  {
-    name: 'numerictext-4',
-    value: '06e455',
-    rawValue: '06e455',
-    type: TokenTypes.TEXT,
-  },
-  {
-    name: 'numerictext-5',
-    value: '013456',
-    rawValue: '013456',
-    type: TokenTypes.TEXT,
-  },
-  {
-    name: 'numerictext-6',
-    value: '000001',
-    rawValue: '000001',
-    type: TokenTypes.TEXT,
-  },
-  {
-    name: 'pure-numeric',
-    value: 0,
-    rawValue: '0',
-    type: TokenTypes.DIMENSION,
-  },
+  resolvedToken('deepreference', TokenTypes.FONT_FAMILIES, 'IBM Plex Sans', '{typography.all.fontFamily}'),
+  resolvedToken('colors.lilac.500', TokenTypes.COLOR, '#ff0000', '#ff0000'),
+  resolvedToken('primary', TokenTypes.OTHER, 'lilac', 'lilac'),
+  resolvedToken('nestedprimary', TokenTypes.OTHER, 'lilac', '{primary}'),
+  resolvedToken('thatprimarycolor', TokenTypes.COLOR, '#ff0000', '{colors.{primary}.500}'),
+  resolvedToken('thatnestedprimarycolor', TokenTypes.COLOR, '#ff0000', '{colors.{nestedprimary}.500}'),
+  resolvedToken('numerictext-1', TokenTypes.TEXT, '003e78', '003e78'),
+  resolvedToken('numerictext-2', TokenTypes.TEXT, '000000', '000000'),
+  resolvedToken('numerictext-3', TokenTypes.TEXT, '001000', '001000'),
+  resolvedToken('numerictext-4', TokenTypes.TEXT, '06e455', '06e455'),
+  resolvedToken('numerictext-5', TokenTypes.TEXT, '013456', '013456'),
+  resolvedToken('numerictext-6', TokenTypes.TEXT, '000001', '000001'),
+  resolvedToken('pure-numeric', TokenTypes.DIMENSION, 0, '0'),
   // Note: This is technically incorrect, but we're doing this because this needs to be shown as failed to resolve. See https://github.com/tokens-studio/figma-plugin/issues/2450
   {
     name: 'typography.font-family.resolved',
@@ -777,17 +580,9 @@ describe('resolveTokenValues deep nested', () => {
     expect(resolvedTokens).toEqual(output);
   });
 
-  const deepTokens = [{
-    name: '1',
-    value: '#ff0000',
-    type: 'color',
-  }];
+  const deepTokens = [makeToken('1', 'color', '#ff0000')];
   for (let i = 2; i < 1000; i += 1) {
-    deepTokens.push({
-      name: `${i}`,
-      value: `{${i - 1}}`,
-      type: 'color',
-    });
+    deepTokens.push(makeToken(`${i}`, 'color', `{${i - 1}}`));
   }
 
   const deepTokenOutput = deepTokens.map((token) => ({
@@ -805,18 +600,9 @@ describe('resolveTokenValues deep nested', () => {
   });
 
   it('resolves zeros correctly', () => {
-    const resolvedTokens = defaultTokenResolver.setTokens([{
-      name: 'pure-zero',
-      value: '0',
-      type: TokenTypes.DIMENSION,
-    }]);
+    const resolvedTokens = defaultTokenResolver.setTokens([makeToken('pure-zero', TokenTypes.DIMENSION, '0')]);
     expect(resolvedTokens).toEqual([
-      {
-        name: 'pure-zero',
-        rawValue: '0',
-        value: 0,
-        type: TokenTypes.DIMENSION,
-      },
+      resolvedToken('pure-zero', TokenTypes.DIMENSION, 0, '0'),
     ]);
   });
 });

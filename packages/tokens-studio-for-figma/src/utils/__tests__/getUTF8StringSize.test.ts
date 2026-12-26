@@ -1,4 +1,5 @@
 import { compressToUTF16 } from 'lz-string';
+import { colorTokens } from '../test/colorTokens';
 import { getUTF8StringSize } from '../getUTF8StringSize';
 
 describe('getUTF8StringSize', () => {
@@ -25,13 +26,7 @@ describe('getUTF8StringSize', () => {
   });
 
   it('matches Buffer.byteLength on lz-string compressToUTF16 output', () => {
-    const payload = JSON.stringify(
-      Array.from({ length: 300 }, (_, i) => ({
-        name: `token.${i}`,
-        value: `#${((i * 2654435761) % 0x1000000).toString(16).padStart(6, '0')}`,
-        description: `High entropy ${i} ${(i * 9973).toString(36)}`,
-      })),
-    );
+    const payload = JSON.stringify(colorTokens(300));
     const compressed = compressToUTF16(payload);
 
     expect(getUTF8StringSize(compressed)).toBe(Buffer.byteLength(compressed, 'utf8'));

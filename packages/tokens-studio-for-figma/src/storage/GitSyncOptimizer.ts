@@ -1,7 +1,6 @@
-import { RemoteTokenStorageFile, RemoteTokenStorageData } from './RemoteTokenStorage';
+import { buildRemoteFiles, RemoteTokenStorageFile, RemoteTokenStorageData } from './RemoteTokenStorage';
 import { GitStorageSaveOptions, GitStorageSaveOption } from './GitTokenStorage';
 import { SystemFilenames } from '@/constants/SystemFilenames';
-import convertTokensToObject from '@/utils/convertTokensToObject';
 
 export type OptimizedSyncResult = {
   filteredFiles: RemoteTokenStorageFile<GitStorageSaveOptions>[];
@@ -35,77 +34,28 @@ export class GitSyncOptimizer {
     saveOptions: GitStorageSaveOption,
     changedState: ChangedState,
   ): OptimizedSyncResult {
-    // Convert data to files and filter based on changedState in a single pass
-    const filteredFiles: RemoteTokenStorageFile<GitStorageSaveOptions>[] = [];
-    const filesToDelete: string[] = [];
-
-    // Convert tokens to files and filter based on changes
-    const tokenSetObjects = convertTokensToObject({ ...data.tokens }, saveOptions.storeTokenIdInJsonEditor);
-    Object.entries(tokenSetObjects).forEach(([name, tokenSet]) => {
-      const hasChanges = changedState.tokens[name];
-      const isNewTokenSet = changedState.tokenSetChanges?.[name] === 'NEW';
-      if ((hasChanges && hasChanges.length > 0) || isNewTokenSet) {
-        filteredFiles.push({
-          type: 'tokenSet',
-          name,
-          path: `${name}.json`,
-          data: tokenSet,
-        });
-      }
+    const filteredFiles = buildRemoteFiles(data, saveOptions).filter((file) => {
+      if (file.type === 'themes') return changedState.themes.length > 0;
+      if (file.type === 'metadata') return Boolean(changedState.metadata);
+      return changedState.tokens[file.name]?.length > 0 || changedState.tokenSetChanges?.[file.name] === 'NEW';
     });
 
-    // Add themes file if there are theme changes
-    if (changedState.themes.length > 0) {
-      filteredFiles.push({
-        type: 'themes',
-        path: `${SystemFilenames.THEMES}.json`,
-        data: data.themes,
-      });
-    }
-
-    // Add metadata file if present and has changes
-    if ('metadata' in data && data.metadata && changedState.metadata) {
-      filteredFiles.push({
-        type: 'metadata',
-        path: `${SystemFilenames.METADATA}.json`,
-        data: data.metadata,
-      });
-    }
-
-    // Check for deleted token sets by looking for REMOVE importType in changedState
-    Object.entries(changedState.tokens).forEach(([tokenSetName, changes]) => {
-      const hasRemovedTokens = changes.some((change: any) => change.importType === 'REMOVE');
-      if (hasRemovedTokens) {
-        const existsInCurrentData = tokenSetName in data.tokens;
-        if (!existsInCurrentData) {
-          const filePath = `${tokenSetName}.json`;
-          filesToDelete.push(filePath);
-        }
-      }
+    // Empty sets have no token changes. Non-empty removals can appear in both lists.
+    const removed = new Set<string>();
+    Object.entries(changedState.tokens).forEach(([name, changes]) => {
+      if (changes.some((change) => change.importType === 'REMOVE')) removed.add(name);
     });
-
-    // Removed empty sets have no REMOVE token entries, so they only appear in tokenSetChanges
-    Object.entries(changedState.tokenSetChanges ?? {}).forEach(([tokenSetName, changeType]) => {
-      if (changeType === 'REMOVE' && !(tokenSetName in data.tokens)) {
-        const filePath = `${tokenSetName}.json`;
-        if (!filesToDelete.includes(filePath)) {
-          filesToDelete.push(filePath);
-        }
-      }
+    Object.entries(changedState.tokenSetChanges ?? {}).forEach(([name, change]) => {
+      if (change === 'REMOVE') removed.add(name);
     });
-
-    // Check for removed themes
-    const hasRemovedThemes = changedState.themes.some((theme: any) => theme.importType === 'REMOVE');
-    if (hasRemovedThemes) {
-      // Themes file should already be included above if there are changes
-    }
-
-    const hasChanges = filteredFiles.length > 0 || filesToDelete.length > 0;
+    const filesToDelete = Array.from(removed)
+      .filter((name) => !(name in data.tokens))
+      .map((name) => `${name}.json`);
 
     return {
       filteredFiles,
       filesToDelete,
-      hasChanges,
+      hasChanges: filteredFiles.length > 0 || filesToDelete.length > 0,
     };
   }
 

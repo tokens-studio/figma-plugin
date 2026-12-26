@@ -3,6 +3,10 @@ import { NodeTokenRefMap } from '@/types/NodeTokenRefMap';
 import { isPrimitiveValue } from '@/utils/is';
 import { tryApplyVariableId } from '@/utils/tryApplyVariableId';
 import { transformValue } from './helpers';
+import { bindAll, expandShorthand, hasNumericField } from './applyNumericFields';
+import { corners } from './borderFields';
+
+const radiusFields = corners.map(([field]) => field);
 
 export async function applyBorderRadiusValuesOnNode(
   node: BaseNode,
@@ -10,98 +14,26 @@ export async function applyBorderRadiusValuesOnNode(
   values: MapValuesToTokensResult,
   baseFontSize: string,
 ) {
-  if (
-    node.type !== 'CONNECTOR' // need to exclude these layers as their cornerRadius in not editable
-    && node.type !== 'SHAPE_WITH_TEXT' // need to exclude these layers as their cornerRadius in not editable
-  ) {
-    if (
-      typeof values.borderRadius !== 'undefined'
-      && typeof data.borderRadius !== 'undefined'
-      && isPrimitiveValue(values.borderRadius)
-    ) {
-      const individualBorderRadius = String(values.borderRadius).split(' ');
-      switch (individualBorderRadius.length) {
-        case 1:
-          if ('cornerRadius' in node) {
-            if (
-              !(
-                (await tryApplyVariableId(node, 'topLeftRadius', data.borderRadius))
-                && (await tryApplyVariableId(node, 'topRightRadius', data.borderRadius))
-                && (await tryApplyVariableId(node, 'bottomRightRadius', data.borderRadius))
-                && (await tryApplyVariableId(node, 'bottomLeftRadius', data.borderRadius))
-              )
-            ) {
-              node.cornerRadius = transformValue(String(values.borderRadius), 'borderRadius', baseFontSize);
-            }
-          }
-          break;
-        case 2:
-          if ('topLeftRadius' in node) {
-            node.topLeftRadius = transformValue(String(individualBorderRadius[0]), 'borderRadius', baseFontSize);
-            node.topRightRadius = transformValue(String(individualBorderRadius[1]), 'borderRadius', baseFontSize);
-            node.bottomRightRadius = transformValue(String(individualBorderRadius[0]), 'borderRadius', baseFontSize);
-            node.bottomLeftRadius = transformValue(String(individualBorderRadius[1]), 'borderRadius', baseFontSize);
-          }
-          break;
-        case 3:
-          if ('topLeftRadius' in node) {
-            node.topLeftRadius = transformValue(String(individualBorderRadius[0]), 'borderRadius', baseFontSize);
-            node.topRightRadius = transformValue(String(individualBorderRadius[1]), 'borderRadius', baseFontSize);
-            node.bottomRightRadius = transformValue(String(individualBorderRadius[2]), 'borderRadius', baseFontSize);
-            node.bottomLeftRadius = transformValue(String(individualBorderRadius[1]), 'borderRadius', baseFontSize);
-          }
-          break;
-        case 4:
-          if ('topLeftRadius' in node) {
-            node.topLeftRadius = transformValue(String(individualBorderRadius[0]), 'borderRadius', baseFontSize);
-            node.topRightRadius = transformValue(String(individualBorderRadius[1]), 'borderRadius', baseFontSize);
-            node.bottomRightRadius = transformValue(String(individualBorderRadius[2]), 'borderRadius', baseFontSize);
-            node.bottomLeftRadius = transformValue(String(individualBorderRadius[3]), 'borderRadius', baseFontSize);
-          }
-          break;
-        default:
-          break;
+  // These FigJam nodes expose read-only corner radii.
+  if (node.type === 'CONNECTOR' || node.type === 'SHAPE_WITH_TEXT') return;
+
+  if (data.borderRadius !== undefined && isPrimitiveValue(values.borderRadius)) {
+    const parts = String(values.borderRadius).split(' ');
+    if (parts.length === 1 && 'cornerRadius' in node) {
+      if (!(await bindAll(node, radiusFields, data.borderRadius))) {
+        node.cornerRadius = transformValue(parts[0], 'borderRadius', baseFontSize);
       }
+    } else if (parts.length >= 2 && parts.length <= 4 && 'topLeftRadius' in node) {
+      [node.topLeftRadius, node.topRightRadius, node.bottomRightRadius, node.bottomLeftRadius] = expandShorthand(parts, 'borderRadius', baseFontSize);
     }
-    if (
-      'topLeftRadius' in node
-      && typeof values.borderRadiusTopLeft !== 'undefined'
-      && typeof data.borderRadiusTopLeft !== 'undefined'
-      && isPrimitiveValue(values.borderRadiusTopLeft)
-    ) {
-      if (!(await tryApplyVariableId(node, 'topLeftRadius', data.borderRadiusTopLeft))) {
-        node.topLeftRadius = transformValue(String(values.borderRadiusTopLeft), 'borderRadius', baseFontSize);
-      }
-    }
-    if (
-      'topRightRadius' in node
-      && typeof values.borderRadiusTopRight !== 'undefined'
-      && typeof data.borderRadiusTopRight !== 'undefined'
-      && isPrimitiveValue(values.borderRadiusTopRight)
-    ) {
-      if (!(await tryApplyVariableId(node, 'topRightRadius', data.borderRadiusTopRight))) {
-        node.topRightRadius = transformValue(String(values.borderRadiusTopRight), 'borderRadius', baseFontSize);
-      }
-    }
-    if (
-      'bottomRightRadius' in node
-      && typeof values.borderRadiusBottomRight !== 'undefined'
-      && typeof data.borderRadiusBottomRight !== 'undefined'
-      && isPrimitiveValue(values.borderRadiusBottomRight)
-    ) {
-      if (!(await tryApplyVariableId(node, 'bottomRightRadius', data.borderRadiusBottomRight))) {
-        node.bottomRightRadius = transformValue(String(values.borderRadiusBottomRight), 'borderRadius', baseFontSize);
-      }
-    }
-    if (
-      'bottomLeftRadius' in node
-      && typeof values.borderRadiusBottomLeft !== 'undefined'
-      && typeof data.borderRadiusBottomLeft !== 'undefined'
-      && isPrimitiveValue(values.borderRadiusBottomLeft)
-    ) {
-      if (!(await tryApplyVariableId(node, 'bottomLeftRadius', data.borderRadiusBottomLeft))) {
-        node.bottomLeftRadius = transformValue(String(values.borderRadiusBottomLeft), 'borderRadius', baseFontSize);
-      }
+  }
+
+  for (const [field, key] of corners) {
+    const token = data[key];
+    const value = values[key];
+    if (hasNumericField(node, field) && token !== undefined && isPrimitiveValue(value)
+      && !(await tryApplyVariableId(node, field, token))) {
+      node[field] = transformValue(String(value), 'borderRadius', baseFontSize);
     }
   }
 }

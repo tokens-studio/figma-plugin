@@ -1,3 +1,6 @@
+import {
+  globalFile, lightThemes, redTokenSet, themesFile,
+} from '../fixtures/tokenFiles';
 import { TokenSetStatus } from '@/constants/TokenSetStatus';
 import { TokenTypes } from '@/constants/TokenTypes';
 import { getTreeMode, GithubTokenStorage } from '../GithubTokenStorage';
@@ -232,15 +235,7 @@ describe('GithubTokenStorage', () => {
               value: '#000000',
             },
           },
-          $themes: [
-            {
-              id: 'light',
-              name: 'Light',
-              selectedTokenSets: {
-                global: 'enabled',
-              },
-            },
-          ],
+          $themes: lightThemes(),
           $metadata: {},
         }),
       })
@@ -249,15 +244,7 @@ describe('GithubTokenStorage', () => {
     storageProvider.changePath('data/tokens.json');
     expect(await storageProvider.retrieve()).toEqual({
       status: 'success',
-      themes: [
-        {
-          id: 'light',
-          name: 'Light',
-          selectedTokenSets: {
-            global: 'enabled',
-          },
-        },
-      ],
+      themes: lightThemes(),
       tokens: {
         global: [
           {
@@ -409,27 +396,13 @@ describe('GithubTokenStorage', () => {
 
       if (opts.path === 'data/$themes.json') {
         return Promise.resolve({
-          data: JSON.stringify([
-            {
-              id: 'light',
-              name: 'Light',
-              selectedTokenSets: {
-                global: 'enabled',
-              },
-            },
-          ]),
+          data: JSON.stringify(lightThemes()),
         });
       }
 
       if (opts.path === 'data/global.json') {
         return Promise.resolve({
-          data: JSON.stringify({
-            red: {
-              type: 'color',
-              name: 'red',
-              value: '#ff0000',
-            },
-          }),
+          data: JSON.stringify(redTokenSet()),
         });
       }
 
@@ -474,13 +447,7 @@ describe('GithubTokenStorage', () => {
         path: 'data/global.json',
         name: 'global',
         type: 'tokenSet',
-        data: {
-          red: {
-            type: TokenTypes.COLOR,
-            name: 'red',
-            value: '#ff0000',
-          },
-        },
+        data: redTokenSet(),
       },
     ]);
 
@@ -515,27 +482,13 @@ describe('GithubTokenStorage', () => {
 
       if (opts.path === 'data/$themes.json') {
         return Promise.resolve({
-          data: JSON.stringify([
-            {
-              id: 'light',
-              name: 'Light',
-              selectedTokenSets: {
-                global: 'enabled',
-              },
-            },
-          ]),
+          data: JSON.stringify(lightThemes()),
         });
       }
 
       if (opts.path === 'data/global.json') {
         return Promise.resolve({
-          data: JSON.stringify({
-            red: {
-              type: 'color',
-              name: 'red',
-              value: '#ff0000',
-            },
-          }),
+          data: JSON.stringify(redTokenSet()),
         });
       }
 
@@ -584,13 +537,7 @@ describe('GithubTokenStorage', () => {
         path: 'data/global.json',
         name: 'global',
         type: 'tokenSet',
-        data: {
-          red: {
-            type: TokenTypes.COLOR,
-            name: 'red',
-            value: '#ff0000',
-          },
-        },
+        data: redTokenSet(),
       },
     ]);
 
@@ -656,15 +603,7 @@ describe('GithubTokenStorage', () => {
               value: '#000000',
             },
           },
-          $themes: [
-            {
-              id: 'light',
-              name: 'Light',
-              selectedTokenSets: {
-                global: 'enabled',
-              },
-            },
-          ],
+          $themes: lightThemes(),
         }),
       })
     ));
@@ -718,15 +657,7 @@ describe('GithubTokenStorage', () => {
                   value: '#ff0000',
                 },
               },
-              $themes: [
-                {
-                  id: 'light',
-                  name: 'Light',
-                  selectedTokenSets: {
-                    global: TokenSetStatus.ENABLED,
-                  },
-                },
-              ],
+              $themes: lightThemes(),
               $metadata: {
                 tokenSetOrder: ['global'],
               },
@@ -754,18 +685,7 @@ describe('GithubTokenStorage', () => {
 
     await expect(async () => {
       await storageProvider.write([
-        {
-          type: 'tokenSet',
-          name: 'global',
-          path: 'global.json',
-          data: {
-            red: {
-              type: TokenTypes.COLOR,
-              name: 'red',
-              value: '#ff0000',
-            },
-          },
-        },
+        globalFile(),
       ], {
         commitMessage: '',
         storeTokenIdInJsonEditor: false,
@@ -786,31 +706,8 @@ describe('GithubTokenStorage', () => {
     storageProvider.enableMultiFile();
     storageProvider.changePath('data');
     await storageProvider.write([
-      {
-        type: 'themes',
-        path: '$themes.json',
-        data: [
-          {
-            id: 'light',
-            name: 'Light',
-            selectedTokenSets: {
-              global: TokenSetStatus.ENABLED,
-            },
-          },
-        ],
-      },
-      {
-        type: 'tokenSet',
-        name: 'global',
-        path: 'global.json',
-        data: {
-          red: {
-            type: TokenTypes.COLOR,
-            name: 'red',
-            value: '#ff0000',
-          },
-        },
-      },
+      themesFile(),
+      globalFile(),
     ], {
       commitMessage: 'Test commit',
       storeTokenIdInJsonEditor: false,
@@ -827,22 +724,8 @@ describe('GithubTokenStorage', () => {
           filesToDelete: [],
           ignoreDeletionFailures: true,
           files: {
-            'data/$themes.json': JSON.stringify([
-              {
-                id: 'light',
-                name: 'Light',
-                selectedTokenSets: {
-                  global: TokenSetStatus.ENABLED,
-                },
-              },
-            ], null, 2),
-            'data/global.json': JSON.stringify({
-              red: {
-                type: TokenTypes.COLOR,
-                name: 'red',
-                value: '#ff0000',
-              },
-            }, null, 2),
+            'data/$themes.json': JSON.stringify(lightThemes(), null, 2),
+            'data/global.json': JSON.stringify(redTokenSet(), null, 2),
           },
         },
       ],
@@ -865,15 +748,7 @@ describe('GithubTokenStorage', () => {
               value: '#000000',
             },
           },
-          $themes: [
-            {
-              id: 'light',
-              name: 'Light',
-              selectedTokenSets: {
-                global: 'enabled',
-              },
-            },
-          ],
+          $themes: lightThemes(),
         }),
       })
     ));
@@ -892,42 +767,13 @@ describe('GithubTokenStorage', () => {
         path: '$metadata.json',
         data: {},
       },
-      {
-        type: 'themes',
-        path: '$themes.json',
-        data: [
-          {
-            id: 'light',
-            name: 'Light',
-            selectedTokenSets: {
-              global: TokenSetStatus.ENABLED,
-            },
-          },
-        ],
-      },
-      {
-        type: 'tokenSet',
-        name: 'global',
-        path: 'global.json',
-        data: {
-          red: {
-            type: TokenTypes.COLOR,
-            name: 'red',
-            value: '#ff0000',
-          },
-        },
-      },
+      themesFile(),
+      globalFile(),
       {
         type: 'tokenSet',
         name: 'core-rename',
         path: 'global.json',
-        data: {
-          red: {
-            type: TokenTypes.COLOR,
-            name: 'red',
-            value: '#ff0000',
-          },
-        },
+        data: redTokenSet(),
       },
     ], {
       commitMessage: 'Initial commit',
@@ -945,29 +791,9 @@ describe('GithubTokenStorage', () => {
           files: {
             'data/tokens.json': JSON.stringify({
               $metadata: {},
-              $themes: [
-                {
-                  id: 'light',
-                  name: 'Light',
-                  selectedTokenSets: {
-                    global: TokenSetStatus.ENABLED,
-                  },
-                },
-              ],
-              global: {
-                red: {
-                  type: TokenTypes.COLOR,
-                  name: 'red',
-                  value: '#ff0000',
-                },
-              },
-              'core-rename': {
-                red: {
-                  type: TokenTypes.COLOR,
-                  name: 'red',
-                  value: '#ff0000',
-                },
-              },
+              $themes: lightThemes(),
+              global: redTokenSet(),
+              'core-rename': redTokenSet(),
             }, null, 2),
           },
           filesToDelete: [],
@@ -998,54 +824,24 @@ describe('GithubTokenStorage', () => {
     storageProvider.enableMultiFile();
     storageProvider.changePath('data');
     await storageProvider.write([
-      {
-        type: 'themes',
-        path: '$themes.json',
-        data: [
-          {
-            id: 'light',
-            name: 'Light',
-            selectedTokenSets: {
-              global: TokenSetStatus.ENABLED,
-            },
-          },
-        ],
-      },
+      themesFile(),
       {
         type: 'tokenSet',
         name: 'base/achieve',
         path: 'base/achieve.json',
-        data: {
-          red: {
-            type: TokenTypes.COLOR,
-            name: 'red',
-            value: '#ff0000',
-          },
-        },
+        data: redTokenSet(),
       },
       {
         type: 'tokenSet',
         name: 'achieve',
         path: 'achieve.json',
-        data: {
-          red: {
-            type: TokenTypes.COLOR,
-            name: 'red',
-            value: '#ff0000',
-          },
-        },
+        data: redTokenSet(),
       },
       {
         type: 'tokenSet',
         name: 'achieve-rename',
         path: 'achieve-rename.json',
-        data: {
-          red: {
-            type: TokenTypes.COLOR,
-            name: 'red',
-            value: '#ff0000',
-          },
-        },
+        data: redTokenSet(),
       },
     ], {
       commitMessage: 'Initial commit',
@@ -1061,36 +857,10 @@ describe('GithubTokenStorage', () => {
         {
           message: 'Initial commit',
           files: {
-            'data/$themes.json': JSON.stringify([
-              {
-                id: 'light',
-                name: 'Light',
-                selectedTokenSets: {
-                  global: TokenSetStatus.ENABLED,
-                },
-              },
-            ], null, 2),
-            'data/base/achieve.json': JSON.stringify({
-              red: {
-                type: TokenTypes.COLOR,
-                name: 'red',
-                value: '#ff0000',
-              },
-            }, null, 2),
-            'data/achieve.json': JSON.stringify({
-              red: {
-                type: TokenTypes.COLOR,
-                name: 'red',
-                value: '#ff0000',
-              },
-            }, null, 2),
-            'data/achieve-rename.json': JSON.stringify({
-              red: {
-                type: TokenTypes.COLOR,
-                name: 'red',
-                value: '#ff0000',
-              },
-            }, null, 2),
+            'data/$themes.json': JSON.stringify(lightThemes(), null, 2),
+            'data/base/achieve.json': JSON.stringify(redTokenSet(), null, 2),
+            'data/achieve.json': JSON.stringify(redTokenSet(), null, 2),
+            'data/achieve-rename.json': JSON.stringify(redTokenSet(), null, 2),
           },
           filesToDelete: [],
           ignoreDeletionFailures: true,
@@ -1126,52 +896,26 @@ describe('GithubTokenStorage', () => {
 
       if (opts.path === 'data/$themes.json') {
         return Promise.resolve({
-          data: JSON.stringify([
-            {
-              id: 'light',
-              name: 'Light',
-              selectedTokenSets: {
-                global: 'enabled',
-              },
-            },
-          ]),
+          data: JSON.stringify(lightThemes()),
         });
       }
 
       if (opts.path === 'data/global.json') {
         return Promise.resolve({
-          data: JSON.stringify({
-            red: {
-              type: 'color',
-              name: 'red',
-              value: '#ff0000',
-            },
-          }),
+          data: JSON.stringify(redTokenSet()),
         });
       }
 
       if (opts.path === 'data/core.json') {
         return Promise.resolve({
-          data: JSON.stringify({
-            red: {
-              type: 'color',
-              name: 'red',
-              value: '#ff0000',
-            },
-          }),
+          data: JSON.stringify(redTokenSet()),
         });
       }
 
       if (opts.path === 'data/internal.json') {
         return Promise.resolve({
           data: JSON.stringify(
-            {
-              red: {
-                type: 'color',
-                name: 'red',
-                value: '#ff0000',
-              },
-            },
+            redTokenSet(),
           ),
         });
       }
@@ -1221,42 +965,13 @@ describe('GithubTokenStorage', () => {
           tokenSetOrder: ['global'],
         },
       },
-      {
-        type: 'themes',
-        path: '$themes.json',
-        data: [
-          {
-            id: 'light',
-            name: 'Light',
-            selectedTokenSets: {
-              global: TokenSetStatus.ENABLED,
-            },
-          },
-        ],
-      },
-      {
-        type: 'tokenSet',
-        name: 'global',
-        path: 'global.json',
-        data: {
-          red: {
-            type: TokenTypes.COLOR,
-            name: 'red',
-            value: '#ff0000',
-          },
-        },
-      },
+      themesFile(),
+      globalFile(),
       {
         type: 'tokenSet',
         name: 'core-rename',
         path: 'core-rename.json',
-        data: {
-          red: {
-            type: TokenTypes.COLOR,
-            name: 'red',
-            value: '#ff0000',
-          },
-        },
+        data: redTokenSet(),
       },
     ], {
       commitMessage: 'Initial commit',
@@ -1276,29 +991,9 @@ describe('GithubTokenStorage', () => {
             'data/$metadata.json': JSON.stringify({
               tokenSetOrder: ['global'],
             }, null, 2),
-            'data/$themes.json': JSON.stringify([
-              {
-                id: 'light',
-                name: 'Light',
-                selectedTokenSets: {
-                  global: TokenSetStatus.ENABLED,
-                },
-              },
-            ], null, 2),
-            'data/global.json': JSON.stringify({
-              red: {
-                type: TokenTypes.COLOR,
-                name: 'red',
-                value: '#ff0000',
-              },
-            }, null, 2),
-            'data/core-rename.json': JSON.stringify({
-              red: {
-                type: TokenTypes.COLOR,
-                name: 'red',
-                value: '#ff0000',
-              },
-            }, null, 2),
+            'data/$themes.json': JSON.stringify(lightThemes(), null, 2),
+            'data/global.json': JSON.stringify(redTokenSet(), null, 2),
+            'data/core-rename.json': JSON.stringify(redTokenSet(), null, 2),
           },
           filesToDelete: [],
           ignoreDeletionFailures: true,
@@ -1323,31 +1018,8 @@ describe('GithubTokenStorage', () => {
 
     storageProvider.changePath('data/tokens.json');
     await storageProvider.write([
-      {
-        type: 'themes',
-        path: '$themes.json',
-        data: [
-          {
-            id: 'light',
-            name: 'Light',
-            selectedTokenSets: {
-              global: TokenSetStatus.ENABLED,
-            },
-          },
-        ],
-      },
-      {
-        type: 'tokenSet',
-        name: 'global',
-        path: 'global.json',
-        data: {
-          red: {
-            type: TokenTypes.COLOR,
-            name: 'red',
-            value: '#ff0000',
-          },
-        },
-      },
+      themesFile(),
+      globalFile(),
     ], {
       commitMessage: 'Initial commit',
       storeTokenIdInJsonEditor: false,
@@ -1363,22 +1035,8 @@ describe('GithubTokenStorage', () => {
           message: 'Initial commit',
           files: {
             'data/tokens.json': JSON.stringify({
-              $themes: [
-                {
-                  id: 'light',
-                  name: 'Light',
-                  selectedTokenSets: {
-                    global: TokenSetStatus.ENABLED,
-                  },
-                },
-              ],
-              global: {
-                red: {
-                  type: TokenTypes.COLOR,
-                  name: 'red',
-                  value: '#ff0000',
-                },
-              },
+              $themes: lightThemes(),
+              global: redTokenSet(),
             }, null, 2),
           },
           filesToDelete: [],
@@ -1485,15 +1143,7 @@ describe('GithubTokenStorage', () => {
             },
           ],
         },
-        themes: [
-          {
-            id: 'light',
-            name: 'Light',
-            selectedTokenSets: {
-              global: TokenSetStatus.ENABLED,
-            },
-          },
-        ],
+        themes: lightThemes(),
         metadata: {
           tokenSetOrder: ['global'],
         },
@@ -1523,15 +1173,7 @@ describe('GithubTokenStorage', () => {
         {
           message: 'Test commit with deletions',
           files: {
-            'data/$themes.json': JSON.stringify([
-              {
-                id: 'light',
-                name: 'Light',
-                selectedTokenSets: {
-                  global: 'enabled',
-                },
-              },
-            ], null, 2),
+            'data/$themes.json': JSON.stringify(lightThemes(), null, 2),
             'data/$metadata.json': JSON.stringify({
               tokenSetOrder: ['global'],
             }, null, 2),

@@ -32,7 +32,7 @@ import SidebarIcon from '@/icons/sidebar.svg';
 import { defaultTokenResolver } from '@/utils/TokenResolver';
 import { tokenFormatSelector } from '@/selectors/tokenFormatSelector';
 import { IconJson } from '@/icons';
-import { storageTypeSelector } from '@/selectors/storageTypeSelector';
+import { storageTypeSelector } from '@/selectors/fields';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 import { TokenTypes } from '@/constants/TokenTypes';
 

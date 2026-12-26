@@ -23,7 +23,7 @@ import { convertModifiedColorToHex } from '@/utils/convertModifiedColorToHex';
 import { ColorPickerTrigger } from './ColorPickerTrigger';
 import ProBadge from './ProBadge';
 import { useIsProUser } from '../hooks/useIsProUser';
-import { storageTypeSelector } from '@/selectors/storageTypeSelector';
+import { storageTypeSelector } from '@/selectors/fields';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 
 const defaultValue = '0';

@@ -27,15 +27,9 @@ const StartupApp = () => {
     i18next.changeLanguage(params?.settings?.language || fallbackLanguage || 'en');
   }, [params?.settings?.language, fallbackLanguage]);
 
-  useEffect(() => {
-    AsyncMessageChannel.ReactInstance.handle(AsyncMessageTypes.STARTUP, async (startupParams) => {
-      setParams(startupParams);
-    });
-
-    return () => {
-      AsyncMessageChannel.ReactInstance.handle(AsyncMessageTypes.STARTUP, (() => {}) as any);
-    };
-  }, []);
+  useEffect(() => AsyncMessageChannel.ReactInstance.handle(AsyncMessageTypes.STARTUP, async (startupParams) => {
+    setParams(startupParams);
+  }), []);
 
   const appContainer = (
     params ? <AppContainer {...params} /> : (
@@ -56,8 +50,6 @@ const StartupApp = () => {
 
 export const startup = async () => {
   const container = document.getElementById('app');
-
-  // Side effect from first load
 
   const root = createRoot(container!);
   root.render(

@@ -1,3 +1,4 @@
+import { themesFile } from '../fixtures/tokenFiles';
 import { TokenTypes } from '@/constants/TokenTypes';
 import { TokenSetStatus } from '@/constants/TokenSetStatus';
 import { GitlabTokenStorage } from '../GitlabTokenStorage';
@@ -445,19 +446,7 @@ describe('GitlabTokenStorage', () => {
         path: '$metadata.json',
         data: {},
       },
-      {
-        type: 'themes',
-        path: '$themes.json',
-        data: [
-          {
-            id: 'light',
-            name: 'Light',
-            selectedTokenSets: {
-              global: TokenSetStatus.ENABLED,
-            },
-          },
-        ],
-      },
+      themesFile(),
       {
         type: 'tokenSet',
         name: 'global',

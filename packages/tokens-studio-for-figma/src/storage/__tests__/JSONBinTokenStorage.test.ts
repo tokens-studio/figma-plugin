@@ -1,5 +1,7 @@
+import {
+  emptyThemes, globalFile, nestedTokenSet, themesFile,
+} from '../fixtures/tokenFiles';
 import { ErrorMessages } from '@/constants/ErrorMessages';
-import { TokenTypes } from '@/constants/TokenTypes';
 import pjs from '../../../package.json';
 import { mockFetch } from '../../../tests/__mocks__/fetchMock';
 import { JSONBinTokenStorage } from '../JSONBinTokenStorage';
@@ -49,22 +51,9 @@ describe('JSONBinTokenStorage', () => {
             version: '1',
             updatedAt: '2022-06-15T10:00:00.000Z',
             values: {
-              global: {
-                colors: {
-                  red: {
-                    type: TokenTypes.COLOR,
-                    value: '#ff0000',
-                  },
-                },
-              },
+              global: nestedTokenSet(),
             },
-            $themes: [
-              {
-                id: 'light',
-                name: 'Light',
-                selectedTokenSets: {},
-              },
-            ],
+            $themes: emptyThemes('light'),
           },
         }),
       })
@@ -72,17 +61,7 @@ describe('JSONBinTokenStorage', () => {
 
     const storage = new JSONBinTokenStorage('jsonbinid', 'secret');
     const result = await storage.read();
-    expect(result[0]).toEqual({
-      type: 'themes',
-      path: '$themes.json',
-      data: [
-        {
-          id: 'light',
-          name: 'Light',
-          selectedTokenSets: {},
-        },
-      ],
-    });
+    expect(result[0]).toEqual(themesFile(emptyThemes('light')));
     expect(result[1]).toEqual({
       type: 'metadata',
       path: '$metadata.json',
@@ -91,19 +70,7 @@ describe('JSONBinTokenStorage', () => {
         updatedAt: '2022-06-15T10:00:00.000Z',
       },
     });
-    expect(result[2]).toEqual({
-      type: 'tokenSet',
-      path: 'global.json',
-      name: 'global',
-      data: {
-        colors: {
-          red: {
-            type: TokenTypes.COLOR,
-            value: '#ff0000',
-          },
-        },
-      },
-    });
+    expect(result[2]).toEqual(globalFile(nestedTokenSet()));
   });
 
   it('can read JSONBin data (metadata version and updatedAt)', async () => {
@@ -117,22 +84,9 @@ describe('JSONBinTokenStorage', () => {
               updatedAt: '2022-06-15T10:00:00.000Z',
             },
             values: {
-              global: {
-                colors: {
-                  red: {
-                    type: TokenTypes.COLOR,
-                    value: '#ff0000',
-                  },
-                },
-              },
+              global: nestedTokenSet(),
             },
-            $themes: [
-              {
-                id: 'light',
-                name: 'Light',
-                selectedTokenSets: {},
-              },
-            ],
+            $themes: emptyThemes('light'),
           },
         }),
       })
@@ -140,17 +94,7 @@ describe('JSONBinTokenStorage', () => {
 
     const storage = new JSONBinTokenStorage('jsonbinid', 'secret');
     const result = await storage.read();
-    expect(result[0]).toEqual({
-      type: 'themes',
-      path: '$themes.json',
-      data: [
-        {
-          id: 'light',
-          name: 'Light',
-          selectedTokenSets: {},
-        },
-      ],
-    });
+    expect(result[0]).toEqual(themesFile(emptyThemes('light')));
     expect(result[1]).toEqual({
       type: 'metadata',
       path: '$metadata.json',
@@ -159,19 +103,7 @@ describe('JSONBinTokenStorage', () => {
         updatedAt: '2022-06-15T10:00:00.000Z',
       },
     });
-    expect(result[2]).toEqual({
-      type: 'tokenSet',
-      path: 'global.json',
-      name: 'global',
-      data: {
-        colors: {
-          red: {
-            type: TokenTypes.COLOR,
-            value: '#ff0000',
-          },
-        },
-      },
-    });
+    expect(result[2]).toEqual(globalFile(nestedTokenSet()));
   });
 
   it('can read JSONBin data (no version or updatedat)', async () => {
@@ -184,22 +116,9 @@ describe('JSONBinTokenStorage', () => {
         json: () => Promise.resolve({
           record: {
             values: {
-              global: {
-                colors: {
-                  red: {
-                    type: TokenTypes.COLOR,
-                    value: '#ff0000',
-                  },
-                },
-              },
+              global: nestedTokenSet(),
             },
-            $themes: [
-              {
-                id: 'light',
-                name: 'Light',
-                selectedTokenSets: {},
-              },
-            ],
+            $themes: emptyThemes('light'),
           },
         }),
       })
@@ -207,17 +126,7 @@ describe('JSONBinTokenStorage', () => {
 
     const storage = new JSONBinTokenStorage('jsonbinid', 'secret');
     const result = await storage.read();
-    expect(result[0]).toEqual({
-      type: 'themes',
-      path: '$themes.json',
-      data: [
-        {
-          id: 'light',
-          name: 'Light',
-          selectedTokenSets: {},
-        },
-      ],
-    });
+    expect(result[0]).toEqual(themesFile(emptyThemes('light')));
     expect(result[1]).toEqual({
       type: 'metadata',
       path: '$metadata.json',
@@ -226,19 +135,7 @@ describe('JSONBinTokenStorage', () => {
         updatedAt: '2022-06-15T10:00:00.000Z',
       },
     });
-    expect(result[2]).toEqual({
-      type: 'tokenSet',
-      path: 'global.json',
-      name: 'global',
-      data: {
-        colors: {
-          red: {
-            type: TokenTypes.COLOR,
-            value: '#ff0000',
-          },
-        },
-      },
-    });
+    expect(result[2]).toEqual(globalFile(nestedTokenSet()));
   });
 
   it('can write to JSONBin (with metadata)', async () => {
@@ -247,30 +144,8 @@ describe('JSONBinTokenStorage', () => {
 
     const storage = new JSONBinTokenStorage('jsonbinid', 'secret');
     await storage.write([
-      {
-        type: 'themes',
-        path: '$themes.json',
-        data: [
-          {
-            id: 'dark',
-            name: 'Dark',
-            selectedTokenSets: {},
-          },
-        ],
-      },
-      {
-        type: 'tokenSet',
-        name: 'global',
-        path: 'global.json',
-        data: {
-          colors: {
-            red: {
-              type: TokenTypes.COLOR,
-              value: '#ff0000',
-            },
-          },
-        },
-      },
+      themesFile(emptyThemes('dark')),
+      globalFile(nestedTokenSet()),
       {
         type: 'metadata',
         path: 'metadata.json',
@@ -289,27 +164,14 @@ describe('JSONBinTokenStorage', () => {
       credentials: 'same-origin',
       body: JSON.stringify({
         values: {
-          global: {
-            colors: {
-              red: {
-                type: TokenTypes.COLOR,
-                value: '#ff0000',
-              },
-            },
-          },
+          global: nestedTokenSet(),
         },
         $metadata: {
           version: pjs.version,
           updatedAt: '2022-06-15T10:00:00.000Z',
           tokenSetOrder: [],
         },
-        $themes: [
-          {
-            id: 'dark',
-            name: 'Dark',
-            selectedTokenSets: {},
-          },
-        ],
+        $themes: emptyThemes('dark'),
       }),
       headers: new Headers([
         ['Content-Type', 'application/json'],
@@ -324,30 +186,8 @@ describe('JSONBinTokenStorage', () => {
 
     const storage = new JSONBinTokenStorage('jsonbinid', 'secret');
     await storage.write([
-      {
-        type: 'themes',
-        path: '$themes.json',
-        data: [
-          {
-            id: 'dark',
-            name: 'Dark',
-            selectedTokenSets: {},
-          },
-        ],
-      },
-      {
-        type: 'tokenSet',
-        name: 'global',
-        path: 'global.json',
-        data: {
-          colors: {
-            red: {
-              type: TokenTypes.COLOR,
-              value: '#ff0000',
-            },
-          },
-        },
-      },
+      themesFile(emptyThemes('dark')),
+      globalFile(nestedTokenSet()),
     ]);
 
     expect(mockFetch).toBeCalledWith('https://api.jsonbin.io/v3/b/jsonbinid', {
@@ -357,26 +197,13 @@ describe('JSONBinTokenStorage', () => {
       credentials: 'same-origin',
       body: JSON.stringify({
         values: {
-          global: {
-            colors: {
-              red: {
-                type: TokenTypes.COLOR,
-                value: '#ff0000',
-              },
-            },
-          },
+          global: nestedTokenSet(),
         },
         $metadata: {
           version: pjs.version,
           updatedAt: '2022-06-15T10:00:00.000Z',
         },
-        $themes: [
-          {
-            id: 'dark',
-            name: 'Dark',
-            selectedTokenSets: {},
-          },
-        ],
+        $themes: emptyThemes('dark'),
       }),
       headers: new Headers([
         ['Content-Type', 'application/json'],
@@ -391,19 +218,7 @@ describe('JSONBinTokenStorage', () => {
 
     const storage = new JSONBinTokenStorage('jsonbinid', 'secret');
     await storage.write([
-      {
-        type: 'tokenSet',
-        name: 'global',
-        path: 'global.json',
-        data: {
-          colors: {
-            red: {
-              type: TokenTypes.COLOR,
-              value: '#ff0000',
-            },
-          },
-        },
-      },
+      globalFile(nestedTokenSet()),
     ]);
 
     expect(mockFetch).toBeCalledWith('https://api.jsonbin.io/v3/b/jsonbinid', {
@@ -413,14 +228,7 @@ describe('JSONBinTokenStorage', () => {
       credentials: 'same-origin',
       body: JSON.stringify({
         values: {
-          global: {
-            colors: {
-              red: {
-                type: TokenTypes.COLOR,
-                value: '#ff0000',
-              },
-            },
-          },
+          global: nestedTokenSet(),
         },
         $metadata: {
           version: pjs.version,

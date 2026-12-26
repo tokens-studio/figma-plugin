@@ -1,6 +1,6 @@
 import type { ThemeObject } from '@/types';
 import type { RootState } from '@/app/store';
-import { themeObjectsSelector } from '../themeObjectsSelector';
+import { themeObjectsSelector } from '../fields';
 
 describe('themeObjectsSelector', () => {
   it('should work', () => {

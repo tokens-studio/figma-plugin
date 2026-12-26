@@ -12,27 +12,13 @@ import { getVariablesWithoutZombies } from './getVariablesWithoutZombies';
 export async function mergeVariableReferencesWithLocalVariables(themes: ThemeObject[] = [], allThemes: ThemeObject[] = []): Promise<Map<string, string>> {
   const localVariables = await getVariablesWithoutZombies();
 
-  const variables = new Map();
-  themes.forEach((theme) => {
-    if (!theme.$figmaVariableReferences) return;
-    Object.entries(theme.$figmaVariableReferences).forEach(([tokenName, variableId]) => {
-      // For each variable reference we add one to the global Map - ONLY if it is not already set.
-      // Meaning, users will run into problems if they have a token defined in multiple theme groups
-      if (variables.has(tokenName)) return;
-
-      variables.set(tokenName, variableId);
-    });
-  });
-  allThemes.forEach((theme) => {
-    if (!theme.$figmaVariableReferences) return;
-    Object.entries(theme.$figmaVariableReferences).forEach(([tokenName, variableId]) => {
-      // For each variable reference we add one to the global Map - ONLY if it is not already set.
-      // Meaning, users will run into problems if they have a token defined in multiple theme groups
-      if (variables.has(tokenName)) return;
-
-      variables.set(tokenName, variableId);
-    });
-  });
+  const variables = new Map<string, string>();
+  // Selected themes take precedence, then remaining themes, then local variables.
+  for (const theme of [...themes, ...allThemes]) {
+    for (const [name, id] of Object.entries(theme.$figmaVariableReferences ?? {})) {
+      if (!variables.has(name)) variables.set(name, id);
+    }
+  }
   localVariables.forEach((variable) => {
     const normalizedName = variable.name.split('/').join('.');
     if (variables.has(normalizedName)) return;

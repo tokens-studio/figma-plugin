@@ -5,13 +5,7 @@ import { setBorderColorValuesOnTarget } from './setBorderColorValuesOnTarget';
 import { NodeTokenRefMap } from '@/types/NodeTokenRefMap';
 import { defaultTokenValueRetriever } from './TokenValueRetriever';
 import { getReferencedTokenName } from '@/utils/getReferencedTokenName';
-
-const borderSides = [
-  ['borderTop', 'top'],
-  ['borderRight', 'right'],
-  ['borderBottom', 'bottom'],
-  ['borderLeft', 'left'],
-] as const;
+import { borderSides } from './borderFields';
 
 // Returns the name of the token a border token's width references (e.g. `{border.width.sm}`),
 // so the width can be bound to that token's variable rather than set as a raw value.
@@ -34,11 +28,10 @@ export async function applyBorderValuesOnNode(
   if (values.border && isCompositeBorderValue(values.border)) {
     await setBorderValuesOnTarget(node, { value: values.border }, baseFontSize);
   }
-  for (const [property, side] of borderSides) {
+  for (const { border: property, field } of borderSides) {
     const value = values[property];
     if (value && isCompositeBorderValue(value)) {
-      // eslint-disable-next-line no-await-in-loop
-      await setBorderValuesOnTarget(node, { value }, baseFontSize, side, getBorderWidthTokenName(data[property]));
+      await setBorderValuesOnTarget(node, { value }, baseFontSize, field, getBorderWidthTokenName(data[property]));
     }
   }
 

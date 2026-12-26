@@ -97,8 +97,7 @@ jest.mock('@/AsyncMessageChannel', () => ({
   },
 }));
 
-// Update the figma global mocks to include the new async function
-global.figma = {
+const figmaMock = {
   ui: {
     postMessage: jest.fn(),
   },
@@ -129,7 +128,9 @@ global.figma = {
   },
 };
 
-describe('pullStyles', () => {
+Object.assign(globalThis, { figma: figmaMock });
+
+describe('pullVariables', () => {
   const notifyStyleValuesSpy = jest.spyOn(notifiers, 'notifyVariableValues');
   const notifyRenamedCollectionsSpy = jest.spyOn(notifiers, 'notifyRenamedCollections');
 
@@ -142,639 +143,39 @@ describe('pullStyles', () => {
     });
   });
 
-  it('pulls variables without no dimension options', async () => {
-    await pullVariables({ useDimensions: false, useRem: false }, [], false);
+  it.each([
+    {
+      useDimensions: false, useRem: false, type: 'number', values: [24, 16, 24.8],
+    },
+    {
+      useDimensions: true, useRem: false, type: 'dimension', values: ['24px', '16px', '24.8px'],
+    },
+    {
+      useDimensions: false, useRem: true, type: 'dimension', values: ['1.5rem', '1rem', '1.55rem'],
+    },
+    {
+      useDimensions: true, useRem: true, type: 'dimension', values: ['1.5rem', '1rem', '1.55rem'],
+    },
+  ])('pulls all modes with useDimensions=$useDimensions and useRem=$useRem', async ({
+    useDimensions, useRem, type, values,
+  }) => {
+    await pullVariables({ useDimensions, useRem }, [], false);
 
+    const parents = ['Default', 'Dark', 'Light', 'Custom'].map((mode) => `Collection 1/${mode}`);
+    const colors = ['#ffffff', '#000000', '#ff0000', '#bada55'];
     expect(notifyStyleValuesSpy).toHaveBeenCalledWith({
-      colors: [
-        {
-          name: 'Color',
-          parent: 'Collection 1/Default',
-          type: 'color',
-          value: '#ffffff',
-        },
-        {
-          name: 'Color',
-          parent: 'Collection 1/Dark',
-          type: 'color',
-          value: '#000000',
-        },
-        {
-          name: 'Color',
-          parent: 'Collection 1/Light',
-          type: 'color',
-          value: '#ff0000',
-        },
-        {
-          name: 'Color',
-          parent: 'Collection 1/Custom',
-          type: 'color',
-          value: '#bada55',
-        },
-      ],
-      numbers: [
-        {
-          name: 'Number1',
-          parent: 'Collection 1/Default',
-          type: 'number',
-          value: 24,
-        },
-        {
-          name: 'Number1',
-          parent: 'Collection 1/Dark',
-          type: 'number',
-          value: 24,
-        },
-        {
-          name: 'Number1',
-          parent: 'Collection 1/Light',
-          type: 'number',
-          value: 24,
-        },
-        {
-          name: 'Number1',
-          parent: 'Collection 1/Custom',
-          type: 'number',
-          value: 24,
-        },
-        {
-          name: 'Number2',
-          parent: 'Collection 1/Default',
-          type: 'number',
-          value: 16,
-        },
-        {
-          name: 'Number2',
-          parent: 'Collection 1/Dark',
-          type: 'number',
-          value: 16,
-        },
-        {
-          name: 'Number2',
-          parent: 'Collection 1/Light',
-          type: 'number',
-          value: 16,
-        },
-        {
-          name: 'Number2',
-          parent: 'Collection 1/Custom',
-          type: 'number',
-          value: 16,
-        },
-        {
-          name: 'Number3',
-          parent: 'Collection 1/Default',
-          type: 'number',
-          value: 24.8,
-        },
-        {
-          name: 'Number3',
-          parent: 'Collection 1/Dark',
-          type: 'number',
-          value: 24.8,
-        },
-        {
-          name: 'Number3',
-          parent: 'Collection 1/Light',
-          type: 'number',
-          value: 24.8,
-        },
-        {
-          name: 'Number3',
-          parent: 'Collection 1/Custom',
-          type: 'number',
-          value: 24.8,
-        },
-      ],
-      booleans: [
-        {
-          name: 'Boolean',
-          parent: 'Collection 1/Default',
-          type: 'boolean',
-          value: 'true',
-        },
-        {
-          name: 'Boolean',
-          parent: 'Collection 1/Dark',
-          type: 'boolean',
-          value: 'true',
-        },
-        {
-          name: 'Boolean',
-          parent: 'Collection 1/Light',
-          type: 'boolean',
-          value: 'true',
-        },
-        {
-          name: 'Boolean',
-          parent: 'Collection 1/Custom',
-          type: 'boolean',
-          value: 'true',
-        },
-      ],
-      strings: [
-        {
-          name: 'String',
-          parent: 'Collection 1/Default',
-          type: 'text',
-          value: 'Hello',
-        },
-        {
-          name: 'String',
-          parent: 'Collection 1/Dark',
-          type: 'text',
-          value: 'Hello',
-        },
-        {
-          name: 'String',
-          parent: 'Collection 1/Light',
-          type: 'text',
-          value: 'Hello',
-        },
-        {
-          name: 'String',
-          parent: 'Collection 1/Custom',
-          type: 'text',
-          value: 'Hello',
-        },
-      ],
-    }, []);
-  });
-
-  it('pulls variables with Convert numbers to dimensions option', async () => {
-    await pullVariables({ useDimensions: 'true', useRem: false }, [], false);
-
-    expect(notifyStyleValuesSpy).toHaveBeenCalledWith({
-      colors: [
-        {
-          name: 'Color',
-          parent: 'Collection 1/Default',
-          type: 'color',
-          value: '#ffffff',
-        },
-        {
-          name: 'Color',
-          parent: 'Collection 1/Dark',
-          type: 'color',
-          value: '#000000',
-        },
-        {
-          name: 'Color',
-          parent: 'Collection 1/Light',
-          type: 'color',
-          value: '#ff0000',
-        },
-        {
-          name: 'Color',
-          parent: 'Collection 1/Custom',
-          type: 'color',
-          value: '#bada55',
-        },
-      ],
-      dimensions: [
-        {
-          name: 'Number1',
-          parent: 'Collection 1/Default',
-          type: 'dimension',
-          value: '24px',
-        },
-        {
-          name: 'Number1',
-          parent: 'Collection 1/Dark',
-          type: 'dimension',
-          value: '24px',
-        },
-        {
-          name: 'Number1',
-          parent: 'Collection 1/Light',
-          type: 'dimension',
-          value: '24px',
-        },
-        {
-          name: 'Number1',
-          parent: 'Collection 1/Custom',
-          type: 'dimension',
-          value: '24px',
-        },
-        {
-          name: 'Number2',
-          parent: 'Collection 1/Default',
-          type: 'dimension',
-          value: '16px',
-        },
-        {
-          name: 'Number2',
-          parent: 'Collection 1/Dark',
-          type: 'dimension',
-          value: '16px',
-        },
-        {
-          name: 'Number2',
-          parent: 'Collection 1/Light',
-          type: 'dimension',
-          value: '16px',
-        },
-        {
-          name: 'Number2',
-          parent: 'Collection 1/Custom',
-          type: 'dimension',
-          value: '16px',
-        },
-        {
-          name: 'Number3',
-          parent: 'Collection 1/Default',
-          type: 'dimension',
-          value: '24.8px',
-        },
-        {
-          name: 'Number3',
-          parent: 'Collection 1/Dark',
-          type: 'dimension',
-          value: '24.8px',
-        },
-        {
-          name: 'Number3',
-          parent: 'Collection 1/Light',
-          type: 'dimension',
-          value: '24.8px',
-        },
-        {
-          name: 'Number3',
-          parent: 'Collection 1/Custom',
-          type: 'dimension',
-          value: '24.8px',
-        },
-      ],
-      booleans: [
-        {
-          name: 'Boolean',
-          parent: 'Collection 1/Default',
-          type: 'boolean',
-          value: 'true',
-        },
-        {
-          name: 'Boolean',
-          parent: 'Collection 1/Dark',
-          type: 'boolean',
-          value: 'true',
-        },
-        {
-          name: 'Boolean',
-          parent: 'Collection 1/Light',
-          type: 'boolean',
-          value: 'true',
-        },
-        {
-          name: 'Boolean',
-          parent: 'Collection 1/Custom',
-          type: 'boolean',
-          value: 'true',
-        },
-      ],
-      strings: [
-        {
-          name: 'String',
-          parent: 'Collection 1/Default',
-          type: 'text',
-          value: 'Hello',
-        },
-        {
-          name: 'String',
-          parent: 'Collection 1/Dark',
-          type: 'text',
-          value: 'Hello',
-        },
-        {
-          name: 'String',
-          parent: 'Collection 1/Light',
-          type: 'text',
-          value: 'Hello',
-        },
-        {
-          name: 'String',
-          parent: 'Collection 1/Custom',
-          type: 'text',
-          value: 'Hello',
-        },
-      ],
-    }, []);
-  });
-
-  it('pulls variables with Use rem for dimension values option', async () => {
-    await pullVariables({ useDimensions: false, useRem: true }, [], false);
-
-    expect(notifyStyleValuesSpy).toHaveBeenCalledWith({
-      colors: [
-        {
-          name: 'Color',
-          parent: 'Collection 1/Default',
-          type: 'color',
-          value: '#ffffff',
-        },
-        {
-          name: 'Color',
-          parent: 'Collection 1/Dark',
-          type: 'color',
-          value: '#000000',
-        },
-        {
-          name: 'Color',
-          parent: 'Collection 1/Light',
-          type: 'color',
-          value: '#ff0000',
-        },
-        {
-          name: 'Color',
-          parent: 'Collection 1/Custom',
-          type: 'color',
-          value: '#bada55',
-        },
-      ],
-      dimensions: [
-        {
-          name: 'Number1',
-          parent: 'Collection 1/Default',
-          type: 'dimension',
-          value: '1.5rem',
-        },
-        {
-          name: 'Number1',
-          parent: 'Collection 1/Dark',
-          type: 'dimension',
-          value: '1.5rem',
-        },
-        {
-          name: 'Number1',
-          parent: 'Collection 1/Light',
-          type: 'dimension',
-          value: '1.5rem',
-        },
-        {
-          name: 'Number1',
-          parent: 'Collection 1/Custom',
-          type: 'dimension',
-          value: '1.5rem',
-        },
-        {
-          name: 'Number2',
-          parent: 'Collection 1/Default',
-          type: 'dimension',
-          value: '1rem',
-        },
-        {
-          name: 'Number2',
-          parent: 'Collection 1/Dark',
-          type: 'dimension',
-          value: '1rem',
-        },
-        {
-          name: 'Number2',
-          parent: 'Collection 1/Light',
-          type: 'dimension',
-          value: '1rem',
-        },
-        {
-          name: 'Number2',
-          parent: 'Collection 1/Custom',
-          type: 'dimension',
-          value: '1rem',
-        },
-        {
-          name: 'Number3',
-          parent: 'Collection 1/Default',
-          type: 'dimension',
-          value: '1.55rem',
-        },
-        {
-          name: 'Number3',
-          parent: 'Collection 1/Dark',
-          type: 'dimension',
-          value: '1.55rem',
-        },
-        {
-          name: 'Number3',
-          parent: 'Collection 1/Light',
-          type: 'dimension',
-          value: '1.55rem',
-        },
-        {
-          name: 'Number3',
-          parent: 'Collection 1/Custom',
-          type: 'dimension',
-          value: '1.55rem',
-        },
-      ],
-      booleans: [
-        {
-          name: 'Boolean',
-          parent: 'Collection 1/Default',
-          type: 'boolean',
-          value: 'true',
-        },
-        {
-          name: 'Boolean',
-          parent: 'Collection 1/Dark',
-          type: 'boolean',
-          value: 'true',
-        },
-        {
-          name: 'Boolean',
-          parent: 'Collection 1/Light',
-          type: 'boolean',
-          value: 'true',
-        },
-        {
-          name: 'Boolean',
-          parent: 'Collection 1/Custom',
-          type: 'boolean',
-          value: 'true',
-        },
-      ],
-      strings: [
-        {
-          name: 'String',
-          parent: 'Collection 1/Default',
-          type: 'text',
-          value: 'Hello',
-        },
-        {
-          name: 'String',
-          parent: 'Collection 1/Dark',
-          type: 'text',
-          value: 'Hello',
-        },
-        {
-          name: 'String',
-          parent: 'Collection 1/Light',
-          type: 'text',
-          value: 'Hello',
-        },
-        {
-          name: 'String',
-          parent: 'Collection 1/Custom',
-          type: 'text',
-          value: 'Hello',
-        },
-      ],
-    }, []);
-  });
-
-  it('pulls variables with dimensions in rem if both options are selected', async () => {
-    await pullVariables({ useDimensions: true, useRem: true }, [], false);
-
-    expect(notifyStyleValuesSpy).toHaveBeenCalledWith({
-      colors: [
-        {
-          name: 'Color',
-          parent: 'Collection 1/Default',
-          type: 'color',
-          value: '#ffffff',
-        },
-        {
-          name: 'Color',
-          parent: 'Collection 1/Dark',
-          type: 'color',
-          value: '#000000',
-        },
-        {
-          name: 'Color',
-          parent: 'Collection 1/Light',
-          type: 'color',
-          value: '#ff0000',
-        },
-        {
-          name: 'Color',
-          parent: 'Collection 1/Custom',
-          type: 'color',
-          value: '#bada55',
-        },
-      ],
-      dimensions: [
-        {
-          name: 'Number1',
-          parent: 'Collection 1/Default',
-          type: 'dimension',
-          value: '1.5rem',
-        },
-        {
-          name: 'Number1',
-          parent: 'Collection 1/Dark',
-          type: 'dimension',
-          value: '1.5rem',
-        },
-        {
-          name: 'Number1',
-          parent: 'Collection 1/Light',
-          type: 'dimension',
-          value: '1.5rem',
-        },
-        {
-          name: 'Number1',
-          parent: 'Collection 1/Custom',
-          type: 'dimension',
-          value: '1.5rem',
-        },
-        {
-          name: 'Number2',
-          parent: 'Collection 1/Default',
-          type: 'dimension',
-          value: '1rem',
-        },
-        {
-          name: 'Number2',
-          parent: 'Collection 1/Dark',
-          type: 'dimension',
-          value: '1rem',
-        },
-        {
-          name: 'Number2',
-          parent: 'Collection 1/Light',
-          type: 'dimension',
-          value: '1rem',
-        },
-        {
-          name: 'Number2',
-          parent: 'Collection 1/Custom',
-          type: 'dimension',
-          value: '1rem',
-        },
-        {
-          name: 'Number3',
-          parent: 'Collection 1/Default',
-          type: 'dimension',
-          value: '1.55rem',
-        },
-        {
-          name: 'Number3',
-          parent: 'Collection 1/Dark',
-          type: 'dimension',
-          value: '1.55rem',
-        },
-        {
-          name: 'Number3',
-          parent: 'Collection 1/Light',
-          type: 'dimension',
-          value: '1.55rem',
-        },
-        {
-          name: 'Number3',
-          parent: 'Collection 1/Custom',
-          type: 'dimension',
-          value: '1.55rem',
-        },
-      ],
-      booleans: [
-        {
-          name: 'Boolean',
-          parent: 'Collection 1/Default',
-          type: 'boolean',
-          value: 'true',
-        },
-        {
-          name: 'Boolean',
-          parent: 'Collection 1/Dark',
-          type: 'boolean',
-          value: 'true',
-        },
-        {
-          name: 'Boolean',
-          parent: 'Collection 1/Light',
-          type: 'boolean',
-          value: 'true',
-        },
-        {
-          name: 'Boolean',
-          parent: 'Collection 1/Custom',
-          type: 'boolean',
-          value: 'true',
-        },
-      ],
-      strings: [
-        {
-          name: 'String',
-          parent: 'Collection 1/Default',
-          type: 'text',
-          value: 'Hello',
-        },
-        {
-          name: 'String',
-          parent: 'Collection 1/Dark',
-          type: 'text',
-          value: 'Hello',
-        },
-        {
-          name: 'String',
-          parent: 'Collection 1/Light',
-          type: 'text',
-          value: 'Hello',
-        },
-        {
-          name: 'String',
-          parent: 'Collection 1/Custom',
-          type: 'text',
-          value: 'Hello',
-        },
-      ],
+      colors: parents.map((parent, i) => ({
+        name: 'Color', parent, type: 'color', value: colors[i],
+      })),
+      [`${type}s`]: values.flatMap((value, i) => parents.map((parent) => ({
+        name: `Number${i + 1}`, parent, type, value,
+      }))),
+      booleans: parents.map((parent) => ({
+        name: 'Boolean', parent, type: 'boolean', value: 'true',
+      })),
+      strings: parents.map((parent) => ({
+        name: 'String', parent, type: 'text', value: 'Hello',
+      })),
     }, []);
   });
 
@@ -869,139 +270,41 @@ describe('pullStyles', () => {
     expect(notifyStyleValuesSpy).toHaveBeenCalledWith({}, []);
   });
 
-  it('updates existing themes when collection names change', async () => {
-    // Mock AsyncMessageChannel to return existing themes with old collection name
-    (AsyncMessageChannel.PluginInstance.message as jest.Mock).mockResolvedValueOnce({
-      themes: [
-        {
-          id: 'old-collection-default',
-          name: 'Default',
-          group: 'Old Collection',
-          selectedTokenSets: {
-            'Old Collection/Default': 'enabled',
-          },
-          $figmaStyleReferences: {},
-          $figmaModeId: '1:0',
-          $figmaCollectionId: 'VariableID:1:0',
-        },
-      ],
-    });
-
-    // Mock the collection with a new name but same ID
-    global.figma.variables.getVariableCollectionByIdAsync = jest.fn().mockResolvedValueOnce({
-      id: 'VariableID:1:0',
-      name: 'Collection 1', // New name
-      modes: [
-        { name: 'Default', modeId: '1:0' },
-      ],
-    });
-
-    await pullVariables({ useDimensions: false, useRem: false }, [], true);
-
-    // Check if notifyRenamedCollections was called with the old and new collection names
-    expect(notifyRenamedCollectionsSpy).toHaveBeenCalledWith(
-      expect.arrayContaining([
-        ['Old Collection/Default', 'Collection 1/Default'],
-      ]),
-    );
-  });
-
-  it('sends renamed collections before the variables, so the import can compare them with the old sets', async () => {
+  async function pullRenamedMode(group: string, name: string) {
     (AsyncMessageChannel.PluginInstance.message as jest.Mock).mockResolvedValueOnce({
       themes: [{
-        id: 'old-collection-default',
-        name: 'Default',
-        group: 'Old Collection',
-        selectedTokenSets: { 'Old Collection/Default': 'enabled' },
+        id: 'existing-theme',
+        name,
+        group,
+        selectedTokenSets: { [`${group}/${name}`]: 'enabled' },
         $figmaStyleReferences: {},
         $figmaModeId: '1:0',
         $figmaCollectionId: 'VariableID:1:0',
       }],
     });
-    global.figma.variables.getVariableCollectionByIdAsync = jest.fn().mockResolvedValueOnce({
+    figmaMock.variables.getVariableCollectionByIdAsync = jest.fn().mockResolvedValueOnce({
       id: 'VariableID:1:0',
       name: 'Collection 1',
       modes: [{ name: 'Default', modeId: '1:0' }],
     });
-
     await pullVariables({ useDimensions: false, useRem: false }, [], true);
+  }
 
+  it.each([
+    ['Old Collection', 'Default'],
+    ['Collection 1', 'Old Mode'],
+    ['Old Collection', 'Old Mode'],
+  ])('updates existing themes when %s/%s is renamed', async (group, name) => {
+    await pullRenamedMode(group, name);
+    expect(notifyRenamedCollectionsSpy).toHaveBeenCalledWith(
+      expect.arrayContaining([[`${group}/${name}`, 'Collection 1/Default']]),
+    );
+  });
+
+  it('sends renamed collections before the variables, so the import can compare them with the old sets', async () => {
+    await pullRenamedMode('Old Collection', 'Default');
     expect(notifyRenamedCollectionsSpy).toHaveBeenCalled();
     expect(notifyRenamedCollectionsSpy.mock.invocationCallOrder[0]).toBeLessThan(notifyStyleValuesSpy.mock.invocationCallOrder[0]);
-  });
-
-  it('updates existing themes when mode names change', async () => {
-    // Mock AsyncMessageChannel to return existing themes with old mode name
-    (AsyncMessageChannel.PluginInstance.message as jest.Mock).mockResolvedValueOnce({
-      themes: [
-        {
-          id: 'collection-1-old-mode',
-          name: 'Old Mode',
-          group: 'Collection 1',
-          selectedTokenSets: {
-            'Collection 1/Old Mode': 'enabled',
-          },
-          $figmaStyleReferences: {},
-          $figmaModeId: '1:0',
-          $figmaCollectionId: 'VariableID:1:0',
-        },
-      ],
-    });
-
-    // Mock the collection with a mode that has a new name but same ID
-    global.figma.variables.getVariableCollectionByIdAsync = jest.fn().mockResolvedValueOnce({
-      id: 'VariableID:1:0',
-      name: 'Collection 1',
-      modes: [
-        { name: 'Default', modeId: '1:0' }, // New mode name, same ID
-      ],
-    });
-
-    await pullVariables({ useDimensions: false, useRem: false }, [], true);
-
-    // Check if notifyRenamedCollections was called with the old and new mode names
-    expect(notifyRenamedCollectionsSpy).toHaveBeenCalledWith(
-      expect.arrayContaining([
-        ['Collection 1/Old Mode', 'Collection 1/Default'],
-      ]),
-    );
-  });
-
-  it('updates existing themes when both collection and mode names change', async () => {
-    // Mock AsyncMessageChannel to return existing themes with old collection and mode names
-    (AsyncMessageChannel.PluginInstance.message as jest.Mock).mockResolvedValueOnce({
-      themes: [
-        {
-          id: 'old-collection-old-mode',
-          name: 'Old Mode',
-          group: 'Old Collection',
-          selectedTokenSets: {
-            'Old Collection/Old Mode': 'enabled',
-          },
-          $figmaStyleReferences: {},
-          $figmaModeId: '1:0',
-          $figmaCollectionId: 'VariableID:1:0',
-        },
-      ],
-    });
-
-    // Mock the collection with new name and mode with new name but same IDs
-    global.figma.variables.getVariableCollectionByIdAsync = jest.fn().mockResolvedValueOnce({
-      id: 'VariableID:1:0',
-      name: 'Collection 1', // New collection name
-      modes: [
-        { name: 'Default', modeId: '1:0' }, // New mode name, same ID
-      ],
-    });
-
-    await pullVariables({ useDimensions: false, useRem: false }, [], true);
-
-    // Check if notifyRenamedCollections was called with the old and new names
-    expect(notifyRenamedCollectionsSpy).toHaveBeenCalledWith(
-      expect.arrayContaining([
-        ['Old Collection/Old Mode', 'Collection 1/Default'],
-      ]),
-    );
   });
 
   describe('a theme that also selects the set of another mode', () => {
@@ -1028,7 +331,7 @@ describe('pullStyles', () => {
 
     beforeEach(() => {
       (AsyncMessageChannel.PluginInstance.message as jest.Mock).mockResolvedValueOnce({ themes: themesSelectingDefault });
-      global.figma.variables.getVariableCollectionByIdAsync = jest.fn().mockResolvedValue({
+      figmaMock.variables.getVariableCollectionByIdAsync = jest.fn().mockResolvedValue({
         id: 'VariableID:1:0',
         name: 'Collection 1',
         modes: [

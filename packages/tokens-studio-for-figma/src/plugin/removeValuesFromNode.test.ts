@@ -2,7 +2,7 @@ import { Properties } from '@/constants/Properties';
 import removeValuesFromNode from './removeValuesFromNode';
 
 describe('removeTokensByValue', () => {
-  let mockNode: BaseNode;
+  let mockNode: FrameNode;
   beforeEach(() => {
     mockNode = ({
       cornerRadius: 10,
@@ -57,32 +57,57 @@ describe('removeTokensByValue', () => {
       itemSpacing: 10,
       textDecoration: 'underline',
       visible: false,
-    } as unknown) as BaseNode;
+    } as unknown) as FrameNode;
   });
 
-  it('should set cornerRadius as 0', () => {
-    removeValuesFromNode(mockNode, Properties.borderRadius);
-    expect(mockNode.cornerRadius).toBe(0);
+  it.each([
+    [Properties.borderRadius, { cornerRadius: 0 }],
+    [Properties.borderRadiusTopLeft, { topLeftRadius: 0 }],
+    [Properties.borderRadiusTopRight, { topRightRadius: 0 }],
+    [Properties.borderRadiusBottomRight, { bottomRightRadius: 0 }],
+    [Properties.borderRadiusBottomLeft, { bottomLeftRadius: 0 }],
+    [Properties.opacity, { opacity: 1 }],
+    [Properties.borderWidthTop, { strokeWeight: 0 }],
+    [Properties.borderWidthRight, { strokeWeight: 0 }],
+    [Properties.borderWidthBottom, { strokeWeight: 0 }],
+    [Properties.borderWidthLeft, { strokeWeight: 0 }],
+    [Properties.borderWidth, { strokeWeight: 0 }],
+    [Properties.fill, { fills: [] }],
+    [Properties.border, { strokes: [], strokeWeight: 0 }],
+    [Properties.spacing, {
+      paddingLeft: 0, paddingRight: 0, paddingTop: 0, paddingBottom: 0, itemSpacing: 10,
+    }],
+    [Properties.paddingTop, { paddingTop: 0 }],
+    [Properties.paddingRight, { paddingRight: 0 }],
+    [Properties.paddingBottom, { paddingBottom: 0 }],
+    [Properties.paddingLeft, { paddingLeft: 0 }],
+    [Properties.horizontalPadding, { paddingLeft: 0, paddingRight: 0 }],
+    [Properties.verticalPadding, { paddingTop: 0, paddingBottom: 0 }],
+    [Properties.itemSpacing, { itemSpacing: 0 }],
+    [Properties.asset, { fills: [] }],
+    [Properties.borderColor, { strokes: [] }],
+    [Properties.textDecoration, { textDecoration: 'NONE' }],
+    [Properties.visibility, { visible: true }],
+  ] as const)('resets %s', (property, expected) => {
+    removeValuesFromNode(mockNode, property);
+    expect(mockNode).toMatchObject(expected);
   });
 
-  it('should set topLeftRadius as 0', () => {
-    removeValuesFromNode(mockNode, Properties.borderRadiusTopLeft);
-    expect(mockNode.topLeftRadius).toBe(0);
+  it.each([
+    [Properties.borderTop, 'strokeTopWeight'],
+    [Properties.borderRight, 'strokeRightWeight'],
+    [Properties.borderBottom, 'strokeBottomWeight'],
+    [Properties.borderLeft, 'strokeLeftWeight'],
+  ] as const)('removing %s keeps strokes on the remaining sides', (property, field) => {
+    removeValuesFromNode(mockNode, property);
+    expect(mockNode.strokes).toEqual([{ color: { r: 1, g: 0, b: 0 }, opacity: 1, type: 'SOLID' }]);
+    expect(mockNode[field]).toEqual(0);
   });
 
-  it('should set topRightRadius as 0', () => {
-    removeValuesFromNode(mockNode, Properties.borderRadiusTopRight);
-    expect(mockNode.topRightRadius).toBe(0);
-  });
-
-  it('should set bottomRightRadius as 0', () => {
-    removeValuesFromNode(mockNode, Properties.borderRadiusBottomRight);
-    expect(mockNode.bottomRightRadius).toBe(0);
-  });
-
-  it('should set bottomLeftRadius as 0', () => {
-    removeValuesFromNode(mockNode, Properties.borderRadiusBottomLeft);
-    expect(mockNode.bottomLeftRadius).toBe(0);
+  it('clears strokes when the last side is removed', () => {
+    [Properties.borderTop, Properties.borderRight, Properties.borderBottom, Properties.borderLeft]
+      .forEach((property) => removeValuesFromNode(mockNode, property));
+    expect(mockNode.strokes).toEqual([]);
   });
 
   it('should only remove drop shadow', () => {
@@ -98,176 +123,5 @@ describe('removeTokensByValue', () => {
         },
       },
     ]);
-  });
-
-  it('should set opacity as 1', () => {
-    removeValuesFromNode(mockNode, Properties.opacity);
-    expect(mockNode.opacity).toBe(1);
-  });
-
-  it('should set strokeWeight as 0', () => {
-    removeValuesFromNode(mockNode, Properties.borderWidthTop);
-    expect(mockNode.strokeWeight).toBe(0);
-  });
-
-  it('should set strokeWeight as 0', () => {
-    removeValuesFromNode(mockNode, Properties.borderWidthRight);
-    expect(mockNode.strokeWeight).toBe(0);
-  });
-
-  it('should set strokeWeight as 0', () => {
-    removeValuesFromNode(mockNode, Properties.borderWidthBottom);
-    expect(mockNode.strokeWeight).toBe(0);
-  });
-
-  it('should set strokeWeight as 0', () => {
-    removeValuesFromNode(mockNode, Properties.borderWidthLeft);
-    expect(mockNode.strokeWeight).toBe(0);
-  });
-
-  it('should set strokeWeight as 0', () => {
-    removeValuesFromNode(mockNode, Properties.borderWidth);
-    expect(mockNode.strokeWeight).toBe(0);
-  });
-
-  it('should set fills as empty array', () => {
-    removeValuesFromNode(mockNode, Properties.fill);
-    expect(mockNode.fills).toEqual([]);
-  });
-
-  it('should set strokes as empty array', () => {
-    removeValuesFromNode(mockNode, Properties.border);
-    expect(mockNode.strokes).toEqual([]);
-  });
-
-  it('should set strokeTopWeight as zero', () => {
-    removeValuesFromNode(mockNode, Properties.borderTop);
-    expect(mockNode.strokes).toEqual([
-      {
-        color: {
-          b: 0,
-          g: 0,
-          r: 1,
-        },
-        opacity: 1,
-        type: 'SOLID',
-      },
-    ]);
-    expect(mockNode.strokeTopWeight).toEqual(0);
-  });
-
-  it('should set strokeRightWeight as zero', () => {
-    removeValuesFromNode(mockNode, Properties.borderRight);
-    expect(mockNode.strokes).toEqual([
-      {
-        color: {
-          b: 0,
-          g: 0,
-          r: 1,
-        },
-        opacity: 1,
-        type: 'SOLID',
-      },
-    ]);
-    expect(mockNode.strokeRightWeight).toEqual(0);
-  });
-
-  it('should set strokeBottomWeight as zero', () => {
-    removeValuesFromNode(mockNode, Properties.borderBottom);
-    expect(mockNode.strokes).toEqual([
-      {
-        color: {
-          b: 0,
-          g: 0,
-          r: 1,
-        },
-        opacity: 1,
-        type: 'SOLID',
-      },
-    ]);
-    expect(mockNode.strokeBottomWeight).toEqual(0);
-  });
-
-  it('should set strokeLeftWeight as zero', () => {
-    removeValuesFromNode(mockNode, Properties.borderLeft);
-    expect(mockNode.strokes).toEqual([
-      {
-        color: {
-          b: 0,
-          g: 0,
-          r: 1,
-        },
-        opacity: 1,
-        type: 'SOLID',
-      },
-    ]);
-    console.log({ mockNode }, mockNode.strokeLeftWeight);
-    expect(mockNode.strokeLeftWeight).toEqual(0);
-  });
-
-  it('should set all padding values as 0 but not itemSpacing', () => {
-    removeValuesFromNode(mockNode, Properties.spacing);
-    expect(mockNode.paddingLeft).toBe(0);
-    expect(mockNode.paddingRight).toBe(0);
-    expect(mockNode.paddingTop).toBe(0);
-    expect(mockNode.paddingBottom).toBe(0);
-    expect(mockNode.itemSpacing).toBe(10); // itemSpacing should NOT be affected
-  });
-
-  it('should set paddingTop as 0', () => {
-    removeValuesFromNode(mockNode, Properties.paddingTop);
-    expect(mockNode.paddingTop).toBe(0);
-  });
-
-  it('should set paddingRight as 0', () => {
-    removeValuesFromNode(mockNode, Properties.paddingRight);
-    expect(mockNode.paddingRight).toBe(0);
-  });
-
-  it('should set paddingBottom as 0', () => {
-    removeValuesFromNode(mockNode, Properties.paddingBottom);
-    expect(mockNode.paddingBottom).toBe(0);
-  });
-
-  it('should set paddingLeft as 0', () => {
-    removeValuesFromNode(mockNode, Properties.paddingLeft);
-    expect(mockNode.paddingLeft).toBe(0);
-  });
-
-  it('should set paddingLeft and paddingRight as 0', () => {
-    removeValuesFromNode(mockNode, Properties.horizontalPadding);
-    expect(mockNode.paddingLeft).toBe(0);
-    expect(mockNode.paddingRight).toBe(0);
-  });
-
-  it('should set paddingTop and paddingBottom as 0', () => {
-    removeValuesFromNode(mockNode, Properties.verticalPadding);
-    expect(mockNode.paddingTop).toBe(0);
-    expect(mockNode.paddingBottom).toBe(0);
-  });
-
-  it('should set itemSpacing as 0', () => {
-    removeValuesFromNode(mockNode, Properties.itemSpacing);
-    expect(mockNode.itemSpacing).toBe(0);
-  });
-
-  it('should set fills as an empty array', () => {
-    removeValuesFromNode(mockNode, Properties.asset);
-    expect(mockNode.fills).toEqual([]);
-  });
-
-  it('should set cornerRadius as 0', () => {
-    removeValuesFromNode(mockNode, Properties.borderColor);
-    expect(mockNode.strokes).toEqual([]);
-  });
-
-  it('should set textDecoration as none', () => {
-    removeValuesFromNode(mockNode, Properties.textDecoration);
-    expect(mockNode.textDecoration).toEqual('NONE');
-  });
-
-  it('should set visible as true when removing values from node', () => {
-    removeValuesFromNode(mockNode, Properties.visibility);
-    expect(mockNode.visible).toEqual(true);
   });
 });

@@ -1,5 +1,5 @@
 import { createSelector } from 'reselect';
-import { themesListSelector } from './themesListSelector';
+import { themesListSelector } from './fields';
 import type { RootState } from '@/app/store';
 
 const idSelector = (state: RootState, id: string) => id;

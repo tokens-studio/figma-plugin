@@ -1,5 +1,5 @@
 import type { TokenState } from '../../tokenState';
-import { disconnectStyleFromTheme } from '../tokenState/disconnectStyleFromTheme';
+import { disconnectStyleFromTheme } from '../tokenState/disconnectReference';
 
 describe('disconnectStyleFromTheme', () => {
   it('should work', () => {

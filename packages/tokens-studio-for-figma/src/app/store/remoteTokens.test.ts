@@ -1,7 +1,7 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { Selector } from 'reselect';
 import useRemoteTokens from './remoteTokens';
-import { StorageTypeCredentials } from '@/types/StorageType';
+import { StorageTypeCredentials, StorageTypeFormValues } from '@/types/StorageType';
 import {
   themesListSelector,
   tokensSelector,
@@ -12,7 +12,7 @@ import { ErrorMessages } from '@/constants/ErrorMessages';
 import { JSONBinTokenStorage } from '@/storage';
 import { tokenFormatSelector } from '@/selectors/tokenFormatSelector';
 import { BITBUCKET_SECURITY_NOTICE_MAX_VIEWS } from '@/constants/BitbucketSecurityNotice';
-import { apiProvidersSelector } from '@/selectors/apiProvidersSelector';
+import { apiProvidersSelector } from '@/selectors/fields';
 
 const mockStartJob = jest.fn();
 const mockSetBitbucketSecurityNoticeViews = jest.fn();
@@ -27,7 +27,6 @@ const mockSetTokenData = jest.fn();
 const mockSetTokenFormat = jest.fn();
 const mockSetEditProhibited = jest.fn();
 const mockCompleteJob = jest.fn();
-const mockAssignProjectId = jest.fn();
 const mockSetProjectURL = jest.fn();
 const mockSetApiData = jest.fn();
 const mockSetLocalApiState = jest.fn();
@@ -130,78 +129,39 @@ jest.mock('react-redux', () => ({
   })),
   useSelector: (selector: Selector) => mockSelector(selector),
 }));
+
+function mockGitClient() {
+  return {
+    retrieve: mockRetrieve,
+    canWrite: mockCanWrite,
+    changePath: mockChangePath,
+    selectBranch: mockSelectBrach,
+    enableMultiFile: mockEnableMultiFile,
+    fetchBranches: mockFetchBranches,
+    save: mockSave,
+    createBranch: mockCreateBranch,
+  };
+}
+
 jest.mock('../../storage/GithubTokenStorage', () => ({
-  GithubTokenStorage: jest.fn().mockImplementation(() => (
-    {
-      retrieve: mockRetrieve,
-      canWrite: mockCanWrite,
-      changePath: mockChangePath,
-      selectBranch: mockSelectBrach,
-      enableMultiFile: mockEnableMultiFile,
-      getCommitSha: mockGetCommitSha,
-      fetchBranches: mockFetchBranches,
-      save: mockSave,
-      createBranch: mockCreateBranch,
-    }
-  )),
+  GithubTokenStorage: jest.fn(() => ({ ...mockGitClient(), getCommitSha: mockGetCommitSha })),
 }));
 jest.mock('../../storage/GitlabTokenStorage', () => ({
-  GitlabTokenStorage: jest.fn().mockImplementation(() => (
-    {
-      retrieve: mockRetrieve,
-      canWrite: mockCanWrite,
-      changePath: mockChangePath,
-      selectBranch: mockSelectBrach,
-      enableMultiFile: mockEnableMultiFile,
-      save: mockSave,
-      createBranch: mockCreateBranch,
-      assignProjectId: jest.fn().mockImplementation(() => ({
-        retrieve: mockRetrieve,
-        canWrite: mockCanWrite,
-        changePath: mockChangePath,
-        selectBranch: mockSelectBrach,
-        enableMultiFile: mockEnableMultiFile,
-        assignProjectId: mockAssignProjectId,
-        fetchBranches: mockFetchBranches,
-        save: mockSave,
-        createBranch: mockCreateBranch,
-        getLatestCommitDate: mockGetLatestCommitDate,
-      })),
-    }
-  )),
+  GitlabTokenStorage: jest.fn(() => ({
+    ...mockGitClient(),
+    assignProjectId: jest.fn(() => ({ ...mockGitClient(), getLatestCommitDate: mockGetLatestCommitDate })),
+  })),
 }));
 jest.mock('../../storage/BitbucketTokenStorage', () => ({
-  BitbucketTokenStorage: jest.fn().mockImplementation(() => (
-    {
-      retrieve: mockRetrieve,
-      canWrite: mockCanWrite,
-      changePath: mockChangePath,
-      selectBranch: mockSelectBrach,
-      enableMultiFile: mockEnableMultiFile,
-      fetchBranches: mockFetchBranches,
-      save: mockSave,
-      createBranch: mockCreateBranch,
-    }
-  )),
+  BitbucketTokenStorage: jest.fn(() => mockGitClient()),
+}));
+jest.mock('../../storage/ADOTokenStorage', () => ({
+  ADOTokenStorage: jest.fn(() => mockGitClient()),
 }));
 jest.mock('../../storage/JSONBinTokenStorage', () => ({
   JSONBinTokenStorage: jest.fn().mockImplementation(() => (
     {
       retrieve: mockRetrieve,
-    }
-  )),
-}));
-jest.mock('../../storage/ADOTokenStorage', () => ({
-  ADOTokenStorage: jest.fn().mockImplementation(() => (
-    {
-      retrieve: mockRetrieve,
-      canWrite: mockCanWrite,
-      changePath: mockChangePath,
-      selectBranch: mockSelectBrach,
-      enableMultiFile: mockEnableMultiFile,
-      fetchBranches: mockFetchBranches,
-      save: mockSave,
-      createBranch: mockCreateBranch,
     }
   )),
 }));
@@ -315,39 +275,23 @@ const credentialErrorMap = {
   url: ErrorMessages.URL_CREDENTIAL_ERROR,
 };
 
+function remoteContent() {
+  return {
+    themes: [{ id: 'light', name: 'Light', selectedTokenSets: { global: 'enabled' } }],
+    tokens: { global: [{ name: 'white', type: 'color', value: '#ffffff' }] },
+  };
+}
+
 describe('remoteTokens', () => {
   let { result } = renderHook(() => useRemoteTokens());
 
   beforeEach(() => {
     result = renderHook(() => useRemoteTokens()).result;
-    mockRetrieve.mockImplementation(() => (
-      Promise.resolve(
-        {
-          metadata: {
-            commitMessage: 'Initial commit',
-          },
-          themes: [
-            {
-              id: 'light',
-              name: 'Light',
-              selectedTokenSets: {
-                global: 'enabled',
-              },
-            },
-          ],
-          tokens: {
-            global: [
-              {
-                value: '#ffffff',
-                type: 'color',
-                name: 'white',
-              },
-            ],
-          },
-          status: 'success',
-        },
-      )
-    ));
+    mockRetrieve.mockResolvedValue({
+      ...remoteContent(),
+      metadata: { commitMessage: 'Initial commit' },
+      status: 'success',
+    });
   });
 
   afterEach(() => {
@@ -356,68 +300,11 @@ describe('remoteTokens', () => {
 
   Object.values(contextMap).forEach((context) => {
     it(`Pull tokens from ${context.provider}`, async () => {
-      if (context === jsonbinContext) {
-        expect(await result.current.pullTokens({ context: context as StorageTypeCredentials })).toEqual({
-          metadata: {
-            tokenSetOrder: ['global'],
-          },
-          status: 'success',
-          themes: [
-            {
-              id: 'light',
-              name: 'Light',
-              selectedTokenSets: {
-                global: 'enabled',
-              },
-            },
-          ],
-          tokens: {
-            global: [
-              {
-                value: '#ffffff',
-                type: 'color',
-                name: 'white',
-              },
-            ],
-          },
-        });
-      } else {
-        expect(await result.current.pullTokens({ context: context as StorageTypeCredentials })).toEqual({
-          metadata: {
-            commitMessage: 'Initial commit',
-          },
-          status: 'success',
-          themes: [
-            {
-              id: 'light',
-              name: 'Light',
-              selectedTokenSets: {
-                global: 'enabled',
-              },
-            },
-          ],
-          tokens: {
-            global: [
-              {
-                value: '#ffffff',
-                type: 'color',
-                name: 'white',
-              },
-            ],
-          },
-        });
-        expect(mockSetRemoteData).toBeCalledWith({
-          tokens: { global: [{ name: 'white', type: 'color', value: '#ffffff' }] },
-          themes: [{
-            id: 'light',
-            name: 'Light',
-            selectedTokenSets: {
-              global: 'enabled',
-            },
-          }],
-          metadata: { commitMessage: 'Initial commit' },
-        });
-      }
+      const metadata = context === jsonbinContext ? { tokenSetOrder: ['global'] } : { commitMessage: 'Initial commit' };
+      expect(await result.current.pullTokens({ context: context as StorageTypeCredentials })).toEqual({
+        ...remoteContent(), metadata, status: 'success',
+      });
+      if (context !== jsonbinContext) expect(mockSetRemoteData).toBeCalledWith({ ...remoteContent(), metadata });
     });
   });
 
@@ -745,10 +632,10 @@ describe('remoteTokens', () => {
             commitMessage: 'Initial commit',
           })
         ));
-        await waitFor(() => { result.current.addNewProviderItem(context as StorageTypeCredentials); });
+        await waitFor(() => { result.current.addNewProviderItem(context as StorageTypeFormValues); });
         expect(mockPushDialog).toBeCalledTimes(2);
         expect(mockPushDialog.mock.calls[1][0].state).toBe('success');
-        expect(await result.current.addNewProviderItem(context as StorageTypeCredentials)).toEqual({
+        expect(await result.current.addNewProviderItem(context as StorageTypeFormValues)).toEqual({
           status: 'success',
         });
         // None of these save a Bitbucket API token, so the Bitbucket security notice is left alone.
@@ -759,18 +646,29 @@ describe('remoteTokens', () => {
         mockRetrieve.mockImplementation(() => (
           Promise.resolve(null)
         ));
-        if (context === urlContext) {
-          expect(await result.current.addNewProviderItem(context as StorageTypeCredentials)).toEqual({
-            errorMessage: ErrorMessages.GENERAL_CONNECTION_ERROR,
-            status: 'failure',
-          });
-        } else {
-          expect(await result.current.addNewProviderItem(context as StorageTypeCredentials)).toEqual({
-            errorMessage: ErrorMessages.GENERAL_CONNECTION_ERROR,
-            status: 'failure',
-          });
-        }
+        expect(await result.current.addNewProviderItem(context as StorageTypeFormValues)).toEqual({
+          errorMessage: ErrorMessages.GENERAL_CONNECTION_ERROR,
+          status: 'failure',
+        });
       });
+    }
+  });
+
+  it.each([
+    [gitHubContext, 'success'],
+    [bitbucketContext, 'success'],
+    [gitLabContext, 'failure'],
+    [adoContext, 'failure'],
+  ] as const)('handles a cancelled initial push for %p', async (context, status) => {
+    mockFetchBranches.mockResolvedValueOnce(['main']);
+    mockRetrieve.mockResolvedValueOnce(null);
+    mockPushDialog.mockResolvedValueOnce(null);
+    const response = await result.current.addNewProviderItem(context as StorageTypeFormValues);
+    expect(response.status).toEqual(status);
+    expect(mockSave).not.toHaveBeenCalled();
+    if (status === 'failure') {
+      expect(response.errorMessage).toEqual('Push to remote cancelled!');
+      expect(mockSetLocalApiState).toHaveBeenLastCalledWith({ ...context, branch: undefined, filePath: undefined });
     }
   });
 
@@ -794,7 +692,7 @@ describe('remoteTokens', () => {
       // The hook reads the saved syncs when it renders.
       result = renderHook(() => useRemoteTokens()).result;
 
-      expect(await result.current.addNewProviderItem(withToken('new-token') as StorageTypeCredentials)).toEqual({ status: 'success' });
+      expect(await result.current.addNewProviderItem(withToken('new-token') as StorageTypeFormValues)).toEqual({ status: 'success' });
       expect(mockSetBitbucketSecurityNoticeViews).toHaveBeenCalledWith(BITBUCKET_SECURITY_NOTICE_MAX_VIEWS);
     });
 
@@ -803,7 +701,7 @@ describe('remoteTokens', () => {
       // The hook reads the saved syncs when it renders.
       result = renderHook(() => useRemoteTokens()).result;
 
-      expect(await result.current.addNewProviderItem(withToken('old-token') as StorageTypeCredentials)).toEqual({ status: 'success' });
+      expect(await result.current.addNewProviderItem(withToken('old-token') as StorageTypeFormValues)).toEqual({ status: 'success' });
       expect(mockSetBitbucketSecurityNoticeViews).not.toHaveBeenCalled();
     });
 
@@ -812,7 +710,7 @@ describe('remoteTokens', () => {
         throw new Error(ErrorMessages.GENERAL_CONNECTION_ERROR);
       });
 
-      expect((await result.current.addNewProviderItem(withToken('new-token') as StorageTypeCredentials)).status).toBe('failure');
+      expect((await result.current.addNewProviderItem(withToken('new-token') as StorageTypeFormValues)).status).toBe('failure');
       expect(mockSetBitbucketSecurityNoticeViews).not.toHaveBeenCalled();
     });
   });
@@ -836,9 +734,9 @@ describe('remoteTokens', () => {
           throw new Error(ErrorMessages.GENERAL_CONNECTION_ERROR);
         });
 
-        await waitFor(() => { result.current.addNewProviderItem(context as StorageTypeCredentials); });
+        await waitFor(() => { result.current.addNewProviderItem(context as StorageTypeFormValues); });
         expect(mockClosePushDialog).toBeCalledTimes(1);
-        expect(await result.current.addNewProviderItem(context as StorageTypeCredentials)).toEqual({
+        expect(await result.current.addNewProviderItem(context as StorageTypeFormValues)).toEqual({
           status: 'failure',
           errorMessage: (context === adoContext || context === gitLabContext) ? ErrorMessages.GENERAL_CONNECTION_ERROR : credentialErrorMap[contextName as keyof typeof credentialErrorMap],
         });
@@ -866,10 +764,10 @@ describe('remoteTokens', () => {
         mockConfirm.mockImplementation(() => (
           Promise.resolve(true)
         ));
-        await waitFor(() => { result.current.addNewProviderItem(context as StorageTypeCredentials); });
+        await waitFor(() => { result.current.addNewProviderItem(context as StorageTypeFormValues); });
         expect(notifyToUI).toBeCalledTimes(2);
         expect(notifyToUI).toBeCalledWith('No tokens stored on remote');
-        expect(await result.current.addNewProviderItem(context as StorageTypeCredentials)).toEqual({
+        expect(await result.current.addNewProviderItem(context as StorageTypeFormValues)).toEqual({
           status: 'success',
         });
       });
@@ -896,12 +794,12 @@ describe('remoteTokens', () => {
           )
         ));
         if (context === urlContext) {
-          expect(await result.current.addNewProviderItem(context as StorageTypeCredentials)).toEqual({
+          expect(await result.current.addNewProviderItem(context as StorageTypeFormValues)).toEqual({
             errorMessage: ErrorMessages.URL_CREDENTIAL_ERROR,
             status: 'failure',
           });
         } else {
-          expect(await result.current.addNewProviderItem(context as StorageTypeCredentials)).toEqual({
+          expect(await result.current.addNewProviderItem(context as StorageTypeFormValues)).toEqual({
             errorMessage: ErrorMessages.GENERAL_CONNECTION_ERROR,
             status: 'failure',
           });
@@ -915,13 +813,13 @@ describe('remoteTokens', () => {
       mockFetchBranches.mockImplementation(() => (
         Promise.resolve(['main'])
       ));
-      await waitFor(() => { result.current.addNewProviderItem(context as StorageTypeCredentials); });
+      await waitFor(() => { result.current.addNewProviderItem(context as StorageTypeFormValues); });
       if (context === gitHubContext || context === gitLabContext || context === adoContext || context === bitbucketContext) {
-        expect(await result.current.addNewProviderItem(context as StorageTypeCredentials)).toEqual({
+        expect(await result.current.addNewProviderItem(context as StorageTypeFormValues)).toEqual({
           status: 'success',
         });
       } else {
-        expect(await result.current.addNewProviderItem(context as StorageTypeCredentials)).toEqual({
+        expect(await result.current.addNewProviderItem(context as StorageTypeFormValues)).toEqual({
           status: 'success',
         });
       }
@@ -933,9 +831,9 @@ describe('remoteTokens', () => {
       mockFetchBranches.mockImplementation(() => (
         Promise.resolve([])
       ));
-      await waitFor(() => { result.current.addNewProviderItem(context as StorageTypeCredentials); });
+      await waitFor(() => { result.current.addNewProviderItem(context as StorageTypeFormValues); });
       if (context === gitHubContext || context === gitLabContext || context === adoContext || context === bitbucketContext) {
-        expect(await result.current.addNewProviderItem(context as StorageTypeCredentials)).toEqual({
+        expect(await result.current.addNewProviderItem(context as StorageTypeFormValues)).toEqual({
           status: 'failure',
           errorMessage: ErrorMessages.EMPTY_BRANCH_ERROR,
         });
@@ -949,8 +847,8 @@ describe('remoteTokens', () => {
       id: 'six7/figma-tokens',
       provider: 'jsonbin',
     };
-    await waitFor(() => { result.current.addNewProviderItem(jsonbinContextWithoutSecret as StorageTypeCredentials); });
-    expect(await result.current.addNewProviderItem(jsonbinContextWithoutSecret as StorageTypeCredentials)).toEqual({
+    await waitFor(() => { result.current.addNewProviderItem(jsonbinContextWithoutSecret as StorageTypeFormValues); });
+    expect(await result.current.addNewProviderItem(jsonbinContextWithoutSecret as StorageTypeFormValues)).toEqual({
       status: 'failure',
       errorMessage: ErrorMessages.ID_NON_EXIST_ERROR,
     });
@@ -969,7 +867,7 @@ describe('remoteTokens', () => {
         errorMessage: ErrorMessages.GENERAL_CONNECTION_ERROR,
       })
     ));
-    expect(await result.current.addNewProviderItem(jsonbinContextWithoutSecret as StorageTypeCredentials)).toEqual({
+    expect(await result.current.addNewProviderItem(jsonbinContextWithoutSecret as StorageTypeFormValues)).toEqual({
       status: 'failure',
       errorMessage: ErrorMessages.GENERAL_CONNECTION_ERROR,
     });
@@ -987,8 +885,8 @@ describe('remoteTokens', () => {
       },
     });
     JSONBinTokenStorage.create = mockCreate;
-    await waitFor(() => { result.current.addNewProviderItem(jsonbinContextWithoutId as StorageTypeCredentials); });
-    expect(await result.current.addNewProviderItem(jsonbinContextWithoutId as StorageTypeCredentials)).toEqual({
+    await waitFor(() => { result.current.addNewProviderItem(jsonbinContextWithoutId as StorageTypeFormValues); });
+    expect(await result.current.addNewProviderItem(jsonbinContextWithoutId as StorageTypeFormValues)).toEqual({
       status: 'success',
     });
   });
@@ -1001,7 +899,7 @@ describe('remoteTokens', () => {
     };
     const mockCreate = jest.fn().mockReturnValueOnce(null);
     JSONBinTokenStorage.create = mockCreate;
-    expect(await result.current.addNewProviderItem(jsonbinContextWithoutId as StorageTypeCredentials)).toEqual({
+    expect(await result.current.addNewProviderItem(jsonbinContextWithoutId as StorageTypeFormValues)).toEqual({
       status: 'failure',
       errorMessage: ErrorMessages.JSONBIN_CREATE_ERROR,
     });

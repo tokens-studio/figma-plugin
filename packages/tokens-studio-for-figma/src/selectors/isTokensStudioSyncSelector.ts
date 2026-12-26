@@ -1,5 +1,5 @@
 import { createSelector } from 'reselect';
-import { storageTypeSelector } from './storageTypeSelector';
+import { storageTypeSelector } from './fields';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 
 // Tokens Studio sync doesn't support extended collections yet, so features that

@@ -1,5 +1,5 @@
 import { createSelector } from 'reselect';
-import { localApiStateSelector } from './localApiStateSelector';
+import { localApiStateSelector } from './fields';
 import { isGitProvider, isTokensStudioOAuthType } from '@/utils/is';
 
 export const localApiStateBranchSelector = createSelector(

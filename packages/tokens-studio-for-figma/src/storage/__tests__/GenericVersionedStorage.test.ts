@@ -1,4 +1,6 @@
-import { TokenTypes } from '@/constants/TokenTypes';
+import {
+  emptyThemes, globalFile, nestedTokenSet, themesFile,
+} from '../fixtures/tokenFiles';
 import pjs from '../../../package.json';
 import { mockFetch } from '../../../tests/__mocks__/fetchMock';
 import { GenericVersionedStorage } from '../GenericVersionedStorage';
@@ -61,22 +63,9 @@ describe('GenericVersionedStorage', () => {
           version: '1',
           updatedAt: unixTime,
           values: {
-            global: {
-              colors: {
-                red: {
-                  type: TokenTypes.COLOR,
-                  value: '#ff0000',
-                },
-              },
-            },
+            global: nestedTokenSet(),
           },
-          $themes: [
-            {
-              id: 'light',
-              name: 'Light',
-              selectedTokenSets: {},
-            },
-          ],
+          $themes: emptyThemes('light'),
         }),
       })
     ));
@@ -84,17 +73,7 @@ describe('GenericVersionedStorage', () => {
     const storage = new GenericVersionedStorage(url, GenericVersionedStorageFlow.READ_WRITE_CREATE, defaultHeaders);
     const result = await storage.read();
 
-    expect(result[0]).toEqual({
-      type: 'themes',
-      path: '$themes.json',
-      data: [
-        {
-          id: 'light',
-          name: 'Light',
-          selectedTokenSets: {},
-        },
-      ],
-    });
+    expect(result[0]).toEqual(themesFile(emptyThemes('light')));
     expect(result[1]).toEqual({
       type: 'metadata',
       path: '$metadata.json',
@@ -103,19 +82,7 @@ describe('GenericVersionedStorage', () => {
         updatedAt: date.toISOString(),
       },
     });
-    expect(result[2]).toEqual({
-      type: 'tokenSet',
-      path: 'global.json',
-      name: 'global',
-      data: {
-        colors: {
-          red: {
-            type: TokenTypes.COLOR,
-            value: '#ff0000',
-          },
-        },
-      },
-    });
+    expect(result[2]).toEqual(globalFile(nestedTokenSet()));
   });
 
   it('can parse date as an iso string', async () => {
@@ -127,22 +94,9 @@ describe('GenericVersionedStorage', () => {
           version: '1',
           updatedAt: date.toISOString(),
           values: {
-            global: {
-              colors: {
-                red: {
-                  type: TokenTypes.COLOR,
-                  value: '#ff0000',
-                },
-              },
-            },
+            global: nestedTokenSet(),
           },
-          $themes: [
-            {
-              id: 'light',
-              name: 'Light',
-              selectedTokenSets: {},
-            },
-          ],
+          $themes: emptyThemes('light'),
         }),
       })
     ));
@@ -150,17 +104,7 @@ describe('GenericVersionedStorage', () => {
     const storage = new GenericVersionedStorage(url, GenericVersionedStorageFlow.READ_WRITE_CREATE, defaultHeaders);
     const result = await storage.read();
 
-    expect(result[0]).toEqual({
-      type: 'themes',
-      path: '$themes.json',
-      data: [
-        {
-          id: 'light',
-          name: 'Light',
-          selectedTokenSets: {},
-        },
-      ],
-    });
+    expect(result[0]).toEqual(themesFile(emptyThemes('light')));
     expect(result[1]).toEqual({
       type: 'metadata',
       path: '$metadata.json',
@@ -169,19 +113,7 @@ describe('GenericVersionedStorage', () => {
         updatedAt: date.toISOString(),
       },
     });
-    expect(result[2]).toEqual({
-      type: 'tokenSet',
-      path: 'global.json',
-      name: 'global',
-      data: {
-        colors: {
-          red: {
-            type: TokenTypes.COLOR,
-            value: '#ff0000',
-          },
-        },
-      },
-    });
+    expect(result[2]).toEqual(globalFile(nestedTokenSet()));
   });
 
   it('can write to GenericVersioned endpoint', async () => {
@@ -190,30 +122,8 @@ describe('GenericVersionedStorage', () => {
 
     const storage = new GenericVersionedStorage(url, GenericVersionedStorageFlow.READ_WRITE_CREATE, defaultHeaders);
     await storage.write([
-      {
-        type: 'themes',
-        path: '$themes.json',
-        data: [
-          {
-            id: 'dark',
-            name: 'Dark',
-            selectedTokenSets: {},
-          },
-        ],
-      },
-      {
-        type: 'tokenSet',
-        name: 'global',
-        path: 'global.json',
-        data: {
-          colors: {
-            red: {
-              type: TokenTypes.COLOR,
-              value: '#ff0000',
-            },
-          },
-        },
-      },
+      themesFile(emptyThemes('dark')),
+      globalFile(nestedTokenSet()),
     ]);
 
     expect(mockFetch).toBeCalledWith(url, {
@@ -225,22 +135,9 @@ describe('GenericVersionedStorage', () => {
         version: pjs.version,
         updatedAt: '2022-06-15T10:00:00.000Z',
         values: {
-          global: {
-            colors: {
-              red: {
-                type: TokenTypes.COLOR,
-                value: '#ff0000',
-              },
-            },
-          },
+          global: nestedTokenSet(),
         },
-        $themes: [
-          {
-            id: 'dark',
-            name: 'Dark',
-            selectedTokenSets: {},
-          },
-        ],
+        $themes: emptyThemes('dark'),
       }),
       headers: new Headers([
         ['Content-Type', 'application/json'],

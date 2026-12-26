@@ -9,13 +9,11 @@ import { applyBorderRadiusValuesOnNode } from './applyBorderRadiusValuesOnNode';
 import { applyBorderValuesOnNode } from './applyBorderValuesOnNode';
 import { applyBorderWidthValuesOnNode } from './applyBorderWidthValuesOnNode';
 import { applyColorTokenOnNode } from './applyColorTokenOnNode';
-import { applyDimensionTokenValuesOnNode } from './applyDimensionTokenValuesOnNode';
-import { applyNumberTokenValuesOnNode } from './applyNumberTokenValuesOnNode';
 import { applyOpacityValuesOnNode } from './applyOpacityValuesOnNode';
 import { applyPositionTokenOnNode } from './applyPositionTokenOnNode';
 import { applyRotationValuesOnNode } from './applyRotationValuesOnNode';
 import { applySizingValuesOnNode } from './applySizingValuesOnNode';
-import { applySpacingValuesOnNode } from './applySpacingValuesOnNode';
+import { applyDimensionAndNumber, applySpacingValuesOnNode } from './applySpacingValuesOnNode';
 import { applyTextCharacterValuesOnNode } from './applyTextCharacterValuesOnNode';
 import { applyTypographyTokenOnNode } from './applyTypographyTokenOnNode';
 import { applyShadowValuesOnNode } from './applyShadowValuesOnNode';
@@ -67,8 +65,7 @@ export default async function setValuesOnNode({
       await applyPositionTokenOnNode(node, data, values, baseFontSize);
       await applyTypographyTokenOnNode(node, data, values, baseFontSize);
       await applyAssetTokenValuesOnNode(node, data, values);
-      await applyDimensionTokenValuesOnNode(node, data, values, baseFontSize);
-      await applyNumberTokenValuesOnNode(node, data, values, baseFontSize);
+      await applyDimensionAndNumber(node, data, values, baseFontSize);
       await applyBooleanTokenValuesOnNode(node, data, values);
       await applyTextCharacterValuesOnNode(node, data, values);
     }

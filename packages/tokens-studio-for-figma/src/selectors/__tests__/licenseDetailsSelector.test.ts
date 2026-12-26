@@ -1,4 +1,4 @@
-import { licenseDetailsSelector } from '../licenseDetailsSelector';
+import { licenseDetailsSelector } from '../fields';
 import type { RootState } from '@/app/store';
 
 describe('licenseDetailsSelector', () => {
