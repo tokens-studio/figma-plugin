@@ -16,6 +16,7 @@ export const update: AsyncMessageChannelHandlers[AsyncMessageTypes.UPDATE] = asy
   if (msg.tokenValues && msg.updatedAt) {
     await updateLocalTokensData({
       tokens: msg.tokenValues,
+      ...(msg.groups && { groups: msg.groups }),
       themes: msg.themes,
       compressedTokens: msg.compressedTokens,
       compressedThemes: msg.compressedThemes,

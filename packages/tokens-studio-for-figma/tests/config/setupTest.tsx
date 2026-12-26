@@ -12,7 +12,7 @@ import { RootState, store } from '../../src/app/store';
 import { models } from '../../src/app/store/models';
 import { undoableEnhancer } from '@/app/enhancers/undoableEnhancer';
 
-export const AllTheProviders: FC = ({ children }) => (
+export const AllTheProviders: FC<React.PropsWithChildren> = ({ children }) => (
   <Provider store={store}>
     <TooltipProvider>
       {children}

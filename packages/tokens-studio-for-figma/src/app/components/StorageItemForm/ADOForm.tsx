@@ -1,12 +1,10 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  FormField, Label, Link, Text, TextInput,
-} from '@tokens-studio/ui';
+import { Link, Text } from '@tokens-studio/ui';
+import ProviderFields from './ProviderFields';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 import { FieldProps } from './types';
 import RepositoryFields from './RepositoryFields';
-import SecretInput from './SecretInput';
 
 type Props = FieldProps<StorageProviderType.ADO>;
 
@@ -22,33 +20,17 @@ export default function ADOForm({ values, onChange }: Props) {
           {t('providers.ado.readMore')}
         </Link>
       </Text>
-      <FormField>
-        <Label htmlFor="baseUrl">{t('providers.ado.orgUrl')}</Label>
-        <TextInput
-          autoFocus
-          value={values.baseUrl || ''}
-          placeholder="https://dev.azure.com/my_organization_name"
-          onChange={onChange}
-          type="text"
-          name="baseUrl"
-          id="baseUrl"
-          required
-        />
-      </FormField>
-      <FormField>
-        <Label htmlFor="name">{t('providers.ado.projectName')}</Label>
-        <TextInput value={values.name || ''} onChange={onChange} type="text" name="name" id="name" required />
-      </FormField>
-      <FormField>
-        <Label htmlFor="secret">{t('providers.ado.pat')}</Label>
-        <SecretInput
-          value={values.secret || ''}
-          onChange={onChange}
-          name="secret"
-          id="secret"
-          required
-        />
-      </FormField>
+      <ProviderFields
+        values={values}
+        onChange={onChange}
+        fields={[
+          {
+            name: 'baseUrl', label: t('providers.ado.orgUrl'), autoFocus: true, placeholder: 'https://dev.azure.com/my_organization_name',
+          },
+          { name: 'name', label: t('providers.ado.projectName') },
+          { name: 'secret', label: t('providers.ado.pat') },
+        ]}
+      />
       <RepositoryFields values={values} onChange={onChange} />
     </>
   );

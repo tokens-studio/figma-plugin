@@ -1,5 +1,5 @@
 import { parseToRgba, toHex } from 'color2k';
-import convertOpacityToFigma from '@/plugin/figmaTransforms/opacity';
+import convertOpacity from '@/core/opacity';
 
 // Convert non-conform colors to RGB value that can be used throughout the plugin
 export function convertToRgb(color: string): string {
@@ -35,7 +35,7 @@ export function convertToRgb(color: string): string {
           } else {
             [r, g, b, alpha = '1'] = matchedColor.split(',').map((n) => n.trim());
           }
-          const a = convertOpacityToFigma(alpha);
+          const a = convertOpacity(alpha);
           returnedColor = returnedColor.split(matchedString).join(toHex(`rgba(${r}, ${g}, ${b}, ${a})`));
         });
       }

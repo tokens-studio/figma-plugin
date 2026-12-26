@@ -2,7 +2,7 @@ import { Properties } from '@/constants/Properties';
 import { resetNodeRotation } from '@/plugin/rotateNode';
 
 import { hasNumericField } from './applyNumericFields';
-import { borderSides, corners } from './borderFields';
+import { borderSides, corners } from '@/core/properties/fields';
 
 export default function removeValuesFromNode(node: BaseNode, prop: Properties) {
   const field = corners.find(([, key]) => key === prop)?.[0];

@@ -3,11 +3,12 @@ import { compressToUTF16 } from 'lz-string';
 import omit from 'just-omit';
 import { createModel } from '@rematch/core';
 import extend from 'just-extend';
-import { v4 as uuidv4 } from 'uuid';
+import type { DocumentGroups } from '@/core/formats/document';
+import { ReplayPayload, tokenReducers } from '@/app/commands/tokenReducers';
 import * as tokenStateReducers from './reducers/tokenState';
 import * as tokenStateEffects from './effects/tokenState';
 import { pushThemesToStudio } from './effects/tokenState/pushThemesToStudio';
-import parseTokenValues from '@/utils/parseTokenValues';
+import { readEditorDocument } from '@/utils/parseTokenValues';
 import { notifyToUI } from '@/plugin/notifiers';
 import parseJson from '@/utils/parseJson';
 import { TokenData } from '@/types/SecondScreen';
@@ -23,7 +24,6 @@ import {
   UpdateDocumentPayload,
   UpdateTokenPayload,
   RenameTokenGroupPayload,
-  DuplicateTokenGroupPayload,
   DuplicateTokenPayload,
   DeleteTokenGroupPayload,
   StyleToCreateToken,
@@ -92,6 +92,7 @@ export interface TokenState {
   collapsedTokens: string[];
   changedState: CompareStateType;
   remoteData: CompareStateType;
+  groups?: DocumentGroups;
   tokenFormat: TokenFormatOptions;
   tokenSetMetadata: Record<string, { isDynamic?: boolean; id?: string }>;
   importedThemes: {
@@ -321,7 +322,8 @@ export const tokenState = createModel<RootModel>()({
         return state;
       }
       const indexOf = Object.keys(state.tokens).indexOf(oldName);
-      return updateTokenSetsInState(state, null, [
+      const groups = state.groups?.[oldName] ? { ...state.groups, [newName]: state.groups[oldName] } : state.groups;
+      return updateTokenSetsInState({ ...state, groups }, null, [
         newName,
         state.tokens[oldName].map((token) => extend(true, {}, token) as typeof token),
         indexOf + 1,
@@ -386,10 +388,12 @@ export const tokenState = createModel<RootModel>()({
     },
     setJSONData(state, payload) {
       const parsedTokens = parseJson(payload);
-      parseTokenValues(parsedTokens, true);
-      const values = parseTokenValues({ [state.activeTokenSet]: parsedTokens }, true);
+      const { sets: values, groups } = readEditorDocument({ [state.activeTokenSet]: parsedTokens }, true);
+      const retained = omit(state.groups ?? {}, state.activeTokenSet);
       return {
         ...state,
+        groups: { ...retained, ...groups },
+        tokenFormat: TokenFormat.format,
         tokens: {
           ...state.tokens,
           ...addIdPropertyToTokens(values),
@@ -406,24 +410,7 @@ export const tokenState = createModel<RootModel>()({
       ...state,
       tokens: addIdPropertyToTokens(newTokens),
     }),
-    createToken: (state, data: UpdateTokenPayload) => {
-      let newTokens: TokenStore['values'] = {};
-
-      const existingToken = state.tokens[data.parent].find((n) => n.name === data.name);
-      if (!existingToken) {
-        newTokens = {
-          [data.parent]: [...state.tokens[data.parent], updateTokenPayloadToSingleToken(data, uuidv4())],
-        };
-      }
-
-      return {
-        ...state,
-        tokens: {
-          ...state.tokens,
-          ...newTokens,
-        },
-      };
-    },
+    ...tokenReducers,
     createMultipleTokens: (state, data: CreateSingleTokenData[]) => {
       // This is a deep clone of the tokens so that we force an update in the UI even if just the value changes
       const newTokens: TokenStore['values'] = JSON.parse(JSON.stringify(state.tokens));
@@ -462,65 +449,6 @@ export const tokenState = createModel<RootModel>()({
         tokens: newTokens,
       };
     },
-    duplicateToken: (state, data: DuplicateTokenPayload) => {
-      const newTokens: TokenStore['values'] = {};
-      const tokenSets = data.tokenSets || [data.parent]; // Fallback to parent if tokenSets is not provided
-
-      Object.keys(state.tokens).forEach((tokenSet) => {
-        if (tokenSets.includes(tokenSet)) {
-          const existingTokenIndex = state.tokens[tokenSet].findIndex((n) => n.name === data?.newName);
-          if (existingTokenIndex < 0) {
-            if (tokenSet === data.parent) {
-              // For the source set, insert the token after the original
-              const originalTokenIndex = state.tokens[tokenSet].findIndex((n) => n.name === data?.oldName);
-              if (originalTokenIndex > -1) {
-                const existingTokens = [...state.tokens[tokenSet]];
-                existingTokens.splice(originalTokenIndex + 1, 0, {
-                  ...omit(state.tokens[tokenSet][originalTokenIndex], 'description', '$extensions', '$deprecated'),
-                  ...updateTokenPayloadToSingleToken(
-                    {
-                      parent: data.parent,
-                      name: data.newName,
-                      type: data.type,
-                      value: data.value,
-                      description: data.description,
-                      oldName: data.oldName,
-                      $deprecated: data.$deprecated,
-                      $extensions: data.$extensions,
-                    } as UpdateTokenPayload,
-                    uuidv4(),
-                  ),
-                } as SingleToken);
-                newTokens[tokenSet] = existingTokens;
-              }
-            } else {
-              // For other sets, just append the token
-              const newToken = updateTokenPayloadToSingleToken(
-                {
-                  name: data.newName,
-                  type: data.type,
-                  value: data.value,
-                  description: data.description,
-                  $deprecated: data.$deprecated,
-                  $extensions: data.$extensions,
-                } as UpdateTokenPayload,
-                uuidv4(),
-              );
-              newTokens[tokenSet] = [...state.tokens[tokenSet], newToken as SingleToken];
-            }
-          }
-        }
-      });
-
-      return {
-        ...state,
-        tokens: {
-          ...state.tokens,
-          ...newTokens,
-        },
-      };
-    },
-
     // Imports received styles as tokens, if needed
     setTokensFromStyles: (state, receivedStyles: SetTokensFromStylesPayload): TokenState => {
       const newTokens: StyleToCreateToken[] = [];
@@ -625,58 +553,6 @@ export const tokenState = createModel<RootModel>()({
         },
       } as TokenState;
     },
-    editToken: (state, data: UpdateTokenPayload) => {
-      const nameToFind = data.oldName ? data.oldName : data.name;
-      const index = state.tokens[data.parent].findIndex((token) => token.name === nameToFind);
-      const newArray = [...state.tokens[data.parent]];
-      newArray[index] = {
-        ...omit(newArray[index], 'description', '$deprecated', '$extensions'),
-        ...updateTokenPayloadToSingleToken(data),
-      } as SingleToken;
-      return {
-        ...state,
-        tokens: {
-          ...state.tokens,
-          [data.parent]: newArray,
-        },
-      };
-    },
-    deleteToken: (state, data: DeleteTokenPayload) => {
-      const newState = {
-        ...state,
-        tokens: {
-          ...state.tokens,
-          [data.parent]: state.tokens[data.parent].filter((token) => token.name !== data.path),
-        },
-      };
-
-      return newState;
-    },
-    deleteDuplicateTokens: (state, data: DeleteTokenPayload) => {
-      let i = 0;
-      const newState = {
-        ...state,
-        tokens: {
-          ...state.tokens,
-          [data.parent]:
-            typeof data.index === 'number'
-              ? state.tokens[data.parent].filter((token) => {
-                if (token.name === data.path) {
-                  if (i === data.index) {
-                    i += 1;
-                    return true;
-                  }
-                  i += 1;
-                  return false;
-                }
-                return token.name !== data.path;
-              })
-              : state.tokens[data.parent].filter((token) => token.name !== data.path),
-        },
-      };
-
-      return newState;
-    },
     deleteTokenGroup: (state, data: DeleteTokenGroupPayload) => {
       const newState = {
         ...state,
@@ -691,63 +567,6 @@ export const tokenState = createModel<RootModel>()({
       return newState;
     },
 
-    renameTokenGroup: (state, data: RenameTokenGroupPayload) => {
-      const {
-        oldName, newName, type, parent,
-      } = data;
-      const tokensInParent = state.tokens[parent] ?? [];
-      const renamedTokensInParent = tokensInParent.map((token) => {
-        if (token.name.startsWith(`${oldName}.`) && token.type === type) {
-          const { name, ...rest } = token;
-          const newTokenName = name.replace(`${oldName}`, `${newName}`);
-          return {
-            ...rest,
-            name: newTokenName,
-          };
-        }
-        return token;
-      }) as AnyTokenList;
-
-      const newState = {
-        ...state,
-        tokens: {
-          ...state.tokens,
-          [parent]: renamedTokensInParent,
-        },
-      };
-      return newState as TokenState;
-    },
-
-    duplicateTokenGroup: (state, data: DuplicateTokenGroupPayload) => {
-      const {
-        parent, oldName, newName, tokenSets, type,
-      } = data;
-      const selectedTokenGroup = state.tokens[parent].filter(
-        (token) => token.name.startsWith(`${oldName}.`) && token.type === type,
-      );
-      const newTokenGroup = selectedTokenGroup.map((token) => {
-        const { name, ...rest } = token;
-        const duplicatedTokenGroupName = token.name.replace(oldName, newName);
-        return {
-          name: duplicatedTokenGroupName,
-          ...rest,
-        };
-      });
-
-      const newTokens = Object.keys(state.tokens).reduce<Record<string, AnyTokenList>>((acc, key) => {
-        if (tokenSets.includes(key)) {
-          acc[key] = [...state.tokens[key], ...newTokenGroup];
-        } else {
-          acc[key] = state.tokens[key];
-        }
-        return acc;
-      }, {});
-
-      return {
-        ...state,
-        tokens: newTokens,
-      };
-    },
     setUpdatedAliases: (state, newTokens: TokenStore['values']) => ({
       ...state,
       tokens: newTokens,
@@ -819,33 +638,6 @@ export const tokenState = createModel<RootModel>()({
       ...state,
       tokenFormat: data,
     }),
-    renameTokenAcrossSets: (state, data: RenameTokensAcrossSetsPayload) => {
-      const {
-        oldName, newName, type, tokenSets,
-      } = data;
-      const newTokens: TokenStore['values'] = {};
-      Object.keys(state.tokens).forEach((tokenSet) => {
-        if (tokenSets.includes(tokenSet)) {
-          const existingTokenIndex = state.tokens[tokenSet].findIndex((n) => n.name === oldName && n.type === type);
-          if (existingTokenIndex > -1) {
-            const existingTokens = [...state.tokens[tokenSet]];
-            existingTokens.splice(existingTokenIndex, 1, {
-              ...state.tokens[tokenSet][existingTokenIndex],
-              name: newName,
-            } as SingleToken);
-            newTokens[tokenSet] = existingTokens;
-          }
-        }
-      });
-
-      return {
-        ...state,
-        tokens: {
-          ...state.tokens,
-          ...newTokens,
-        },
-      };
-    },
     setThemesFromVariables: (state, themes: ThemeObjectsList): TokenState => {
       const newThemes: ThemeObjectsList = [];
       const updatedThemes: ThemeObjectsList = [];
@@ -952,6 +744,23 @@ export const tokenState = createModel<RootModel>()({
     async pushThemesToStudio(themeIds: string[], rootState) {
       if (rootState.uiState.api?.provider === StorageProviderType.TOKENS_STUDIO_OAUTH) {
         await pushThemesToStudio(dispatch)(themeIds);
+      }
+    },
+    replayTokenChanges({ changes }: ReplayPayload, rootState) {
+      dispatch.tokenState.updateDocument({ shouldUpdateNodes: false });
+      for (const { set, before, after } of changes) {
+        if (before && after) {
+          if (before.name !== after.name) {
+            const renamed = [{ oldName: before.name, newName: after.name }];
+            dispatch.tokenState.renameStyleNamesToCurrentTheme(renamed);
+            dispatch.tokenState.renameVariableNamesToThemes(renamed);
+          }
+          editStudioToken(dispatch, rootState, set, after.name, before.name);
+        } else if (after) {
+          createStudioToken(dispatch, rootState, set, after.name);
+        } else if (before) {
+          deleteStudioToken(rootState, set, before.name, before.$extensions?.id);
+        }
       }
     },
     editToken(payload: UpdateTokenPayload, rootState) {
@@ -1169,6 +978,7 @@ export const tokenState = createModel<RootModel>()({
               tokens: params.shouldUpdateNodes ? rootState.tokenState.tokens : null,
               compressedTokens,
               tokenValues: rootState.tokenState.tokens,
+              groups: rootState.tokenState.groups,
               usedTokenSet: rootState.tokenState.usedTokenSet,
               themes: rootState.tokenState.themes,
               compressedThemes,

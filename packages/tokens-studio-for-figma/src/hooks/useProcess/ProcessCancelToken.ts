@@ -1,23 +1,19 @@
-type EventTypes = 'canceled';
-
 export class ProcessCancelToken {
-  public id = Date.now();
+  public readonly id = Date.now();
 
-  private $eventHandlers: Record<EventTypes, (() => void)[]> = {
-    canceled: [],
-  };
+  private readonly controller = new AbortController();
 
-  public cancel() {
-    this.$eventHandlers.canceled.forEach((fn) => fn());
+  public get signal() {
+    return this.controller.signal;
   }
 
-  public on(event: EventTypes, fn: () => void) {
-    this.$eventHandlers[event].push(fn);
-    return () => {
-      const indexOf = this.$eventHandlers[event].indexOf(fn);
-      if (indexOf > -1) {
-        this.$eventHandlers[event].splice(indexOf, 1);
-      }
-    };
+  public cancel() {
+    this.controller.abort();
+  }
+
+  public on(event: 'canceled', fn: () => void) {
+    if (this.signal.aborted) fn();
+    else this.signal.addEventListener('abort', fn, { once: true });
+    return () => this.signal.removeEventListener('abort', fn);
   }
 }

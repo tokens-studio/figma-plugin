@@ -1,30 +1,16 @@
 import { SingleToken } from '@/types/tokens';
+import { keysFor } from '@/core/formats/keys';
 import { convertToDefaultProperty } from './convertToDefaultProperty';
 import { TokenFormat } from '@/plugin/TokenFormatStoreClass';
 
-interface BaseResult {
-  type: string;
-  value: string | number;
-}
+type Result = { [key: string]: Result | string | number };
 
-interface Result {
-  [key: string]: BaseResult | Result;
-}
-
-export function expand(token: SingleToken['value']) {
-  return Object.entries(token).reduce<Result>((acc, [key, val]) => {
-    if (typeof val === 'string' || typeof val === 'number') {
-      // Temporarily cast to 'any' to bypass TypeScript's static type checking. Our keys can either be value or $value (same for type)
-      const resultItem: any = {};
-      resultItem[TokenFormat.tokenValueKey] = val;
-      resultItem[TokenFormat.tokenTypeKey] = convertToDefaultProperty(key);
-
-      // Now cast back to BaseResult
-      acc[key] = resultItem as BaseResult;
-    } else {
-      acc[key] = expand(val);
-    }
-
-    return acc;
-  }, {});
+export function expand(token: SingleToken['value'], format = TokenFormat.format): Result {
+  const { tokenValueKey, tokenTypeKey } = keysFor(format);
+  return Object.fromEntries(Object.entries(token).map(([key, value]) => [
+    key,
+    typeof value === 'string' || typeof value === 'number'
+      ? { [tokenValueKey]: value, [tokenTypeKey]: convertToDefaultProperty(key) }
+      : expand(value, format),
+  ]));
 }

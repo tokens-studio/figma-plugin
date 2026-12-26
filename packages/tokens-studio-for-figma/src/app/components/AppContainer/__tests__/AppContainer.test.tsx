@@ -38,6 +38,20 @@ describe('AppContainer', () => {
     pullTokensFactorySpy.mockReset();
   });
 
+  it('leaves the loading screen if the initial step fails', async () => {
+    const mockStore = createMockStore({});
+    savePluginDataFactorySpy.mockImplementationOnce(() => async () => { throw new Error('private data'); });
+    const result = render(
+      <Provider store={mockStore}>
+        <AppContainer {...({} as unknown as StartupMessage)} />
+      </Provider>,
+    );
+    await waitFor(() => expect(mockStore.getState().uiState.lastError?.header).toBe('Startup failed'));
+    expect(result.queryByText('Receiving local data')).toBeNull();
+    expect(result.queryByText('private data')).toBeNull();
+    jest.clearAllMocks();
+  });
+
   it('should work', async () => {
     const mockStore = createMockStore({});
 

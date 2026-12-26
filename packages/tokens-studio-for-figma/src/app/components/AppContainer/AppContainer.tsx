@@ -58,25 +58,23 @@ export const AppContainer = (params: Props) => {
     setShowLoadingScreen(false);
   }, [dispatch, startupProcess]);
 
-  const handlePerformStartup = useCallback(async () => {
-    if (
-      !startupProcess.isComplete
-      && startupProcess.currentStatus !== ProcessStepStatus.FAILED
-      && startupProcess.currentStatus !== ProcessStepStatus.CANCELED
-    ) {
-      if (startupProcess.currentStep === null) {
-        await startupProcess.start();
-      } else if (startupProcess.currentStatus === ProcessStepStatus.DONE) {
-        await startupProcess.next();
-      }
-    } else if (startupProcess.isComplete) {
-      setShowLoadingScreen(false);
-    }
-  }, [startupProcess]);
-
   useEffect(() => {
-    handlePerformStartup();
-  }, [handlePerformStartup]);
+    const {
+      currentStatus, isComplete, start, next,
+    } = startupProcess;
+    if (isComplete || currentStatus === ProcessStepStatus.CANCELED) {
+      setShowLoadingScreen(false);
+    } else if (currentStatus === ProcessStepStatus.IDLE || currentStatus === ProcessStepStatus.DONE) {
+      const advance = currentStatus === ProcessStepStatus.IDLE ? start : next;
+      advance().catch(() => {
+        dispatch.uiState.setLastError({
+          type: 'other', header: 'Startup failed', message: 'Could not finish loading Tokens Studio. Reopen the plugin to try again.',
+        });
+        dispatch.uiState.setActiveTab(Tabs.START);
+        setShowLoadingScreen(false);
+      });
+    }
+  }, [dispatch, startupProcess]);
 
   useEffect(() => {
     if (isDarkTheme) {

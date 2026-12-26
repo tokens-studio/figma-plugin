@@ -8,14 +8,13 @@ import {
 import remConfigurationImage from '@/app/assets/hints/remConfiguration.png';
 import IconBrokenLink from '@/icons/brokenlink.svg';
 import { TokenTypes } from '@/constants/TokenTypes';
-import { mergeTokenGroups, mergeServerResolvedTokens } from '@/utils/tokenHelpers';
 import { Dispatch, RootState } from '../store';
 import {
   tokensSelector, usedTokenSetSelector, activeTokenSetSelector, aliasBaseFontSizeSelector,
 } from '@/selectors';
 import DownshiftInput from './DownshiftInput';
 import { getAliasValue } from '@/utils/alias';
-import { defaultTokenResolver } from '@/utils/TokenResolver';
+import { useResolvedTokens } from '@/app/hooks/useResolvedTokens';
 import Modal from './Modal';
 import { ExplainerModal } from './ExplainerModal';
 
@@ -32,15 +31,9 @@ const RemConfiguration = () => {
   const toggleModalVisible = React.useCallback(() => setModalVisible((prev) => !prev), []);
 
   const serverResolvedTokens = useSelector((state: RootState) => state.tokenState.serverResolvedTokens);
-  const resolvedTokens = React.useMemo(
-    () => mergeServerResolvedTokens(
-      defaultTokenResolver.setTokens(
-        mergeTokenGroups(tokens, usedTokenSet, {}, activeTokenSet),
-      ),
-      serverResolvedTokens,
-    ),
-    [tokens, usedTokenSet, activeTokenSet, serverResolvedTokens],
-  );
+  const resolvedTokens = useResolvedTokens(tokens, {
+    usedSets: usedTokenSet, serverValues: serverResolvedTokens, activeSet: activeTokenSet,
+  });
 
   const displayBaseFontValue = React.useMemo(() => {
     const resolvedAliasBaseFontSize = getAliasValue(aliasBaseFontSize, resolvedTokens);

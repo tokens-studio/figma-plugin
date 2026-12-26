@@ -25,7 +25,11 @@ export class AsyncMessageChannelPreview extends MessageChannel {
 
   private listeners = new Set<(msg: unknown) => void>();
 
-  private pending: string[] = [];
+  private pending: { id?: string; payload: string }[] = [];
+
+  protected discardPending(id: string) {
+    this.pending = this.pending.filter((queued) => queued.id !== id);
+  }
 
   public get isWsConnected() {
     return this.ws?.readyState === WebSocket.OPEN;
@@ -35,7 +39,7 @@ export class AsyncMessageChannelPreview extends MessageChannel {
     const ws = new WebSocket(WEBSOCKET_SERVER_URL);
     this.ws = ws;
     ws.addEventListener('open', () => {
-      this.pending.forEach((payload) => ws.send(payload));
+      this.pending.forEach(({ payload }) => ws.send(payload));
       this.pending = [];
     });
     ws.addEventListener('message', (event) => {
@@ -65,7 +69,7 @@ export class AsyncMessageChannelPreview extends MessageChannel {
     }
     const payload = JSON.stringify({ ...msg, src: this.browser ? 'browser' : 'ui' });
     if (this.isWsConnected) this.ws?.send(payload);
-    else this.pending.push(payload);
+    else this.pending.push({ id: msg.id, payload });
   }
 
   public connect() {

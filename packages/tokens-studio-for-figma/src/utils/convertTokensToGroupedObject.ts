@@ -1,5 +1,6 @@
 import set from 'set-value';
-import { appendTypeToToken } from '@/app/components/createTokenObj';
+import type { TokenFormatOptions } from '@/core/formats/keys';
+import { appendTypeToToken } from '@/core/tokenType';
 import { TransformerOptions } from './types';
 import { expand } from '@/utils/expand';
 import { getValueWithReferences } from '@/utils/getValueWithReferences';
@@ -12,6 +13,7 @@ export default function convertTokensToGroupedObject(
   tokens: ResolveTokenValuesResult[],
   excludedSets: string[],
   options: TransformerOptions,
+  formats?: Record<string, TokenFormatOptions>,
 ) {
   let tokenObj = {};
   tokenObj = tokens.reduce((acc, token) => {
@@ -43,7 +45,7 @@ export default function convertTokensToGroupedObject(
     ) {
       // Only expand if the value is an object, not a string (alias)
       if (typeof tokenWithType.value === 'object' && tokenWithType.value !== null) {
-        const expanded = expand(tokenWithType.value);
+        const expanded = expand(tokenWithType.value, formats?.[token.internal__Parent ?? '']);
         set(obj, token.name, { ...expanded });
       } else {
         // If it's a string (alias), keep it as-is

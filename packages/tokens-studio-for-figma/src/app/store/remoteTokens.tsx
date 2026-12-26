@@ -2,6 +2,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useCallback, useMemo } from 'react';
 import compact from 'just-compact';
 import { useGitProvider } from './providers/useGitProvider';
+import { isGitProvider } from '@/utils/is';
 import { track } from '@/utils/analytics';
 import { useJSONbin } from './providers/jsonbin';
 import useURL from './providers/url';
@@ -11,7 +12,7 @@ import { useSupernova } from './providers/supernova';
 import useFile from '@/app/store/providers/file';
 import { BackgroundJobs } from '@/constants/BackgroundJobs';
 import {
-  activeTabSelector, apiSelector, themesListSelector, tokensSelector, activeThemeSelector, usedTokenSetSelector,
+  remoteDataSelector, activeTabSelector, apiSelector, themesListSelector, tokensSelector, activeThemeSelector, usedTokenSetSelector,
 } from '@/selectors';
 import { ThemeObject, UsedTokenSetsMap } from '@/types';
 import { AsyncMessageTypes } from '@/types/AsyncMessages';
@@ -20,7 +21,7 @@ import { StorageProviderType } from '@/constants/StorageProviderType';
 import { StorageTypeCredentials, StorageTypeFormValues } from '@/types/StorageType';
 import { useGenericVersionedStorage } from './providers/generic/versionedStorage';
 import { RemoteResponseData, RemoteResponseStatus } from '@/types/RemoteResponseData';
-import { getFormat, TokenFormat, TokenFormatOptions } from '@/plugin/TokenFormatStoreClass';
+import { getFormat, setFormat, TokenFormatOptions } from '@/plugin/TokenFormatStoreClass';
 import { ErrorMessages } from '@/constants/ErrorMessages';
 import { applyTokenSetOrder } from '@/utils/tokenset';
 import { isEqual } from '@/utils/isEqual';
@@ -42,6 +43,7 @@ type PullTokensOptions = {
   collapsedTokenSets?: string[] | null;
   updateLocalTokens?: boolean;
   skipConfirmation?: boolean;
+  signal?: AbortSignal;
 };
 
 // @TODO typings and hooks
@@ -49,6 +51,7 @@ type PullTokensOptions = {
 export default function useRemoteTokens() {
   const dispatch = useDispatch<Dispatch>();
   const api = useSelector(apiSelector);
+  const previousRemote = useSelector(remoteDataSelector);
   const tokens = useSelector(tokensSelector);
   const themes = useSelector(themesListSelector);
   const activeTab = useSelector(activeTabSelector);
@@ -89,7 +92,10 @@ export default function useRemoteTokens() {
       collapsedTokenSets,
       updateLocalTokens = false,
       skipConfirmation = false,
+      signal,
     }: PullTokensOptions) => {
+      if (signal?.aborted) return null;
+      const previousFormat = getFormat();
       let remoteData: RemoteResponseData<unknown> | null = null;
 
       try {
@@ -119,7 +125,7 @@ export default function useRemoteTokens() {
           }
           case StorageProviderType.TOKENS_STUDIO_OAUTH: {
             remoteData = await pullTokensFromTokensStudioOAuth(context as any);
-            dispatch.tokenState.setTokenFormat(TokenFormatOptions.DTCG);
+            if (!signal?.aborted) dispatch.tokenState.setTokenFormat(TokenFormatOptions.DTCG);
             break;
           }
           default:
@@ -142,7 +148,7 @@ export default function useRemoteTokens() {
       }
 
       // Handle errors - show error dialog and set error state
-      if (remoteData === null) {
+      if (signal?.aborted || remoteData === null) {
         return null;
       }
 
@@ -163,28 +169,29 @@ export default function useRemoteTokens() {
           tokens: remoteData.tokens,
           themes: remoteData.themes,
           metadata: remoteData.metadata,
+          ...(remoteData.groups && { groups: remoteData.groups }),
         });
-        dispatch.uiState.setHasRemoteChange(false);
-        const stringifiedRemoteTokens = JSON.stringify(
-          compact([remoteData.tokens, remoteData.themes, TokenFormat.format]),
-          null,
-          2,
-        );
-        dispatch.tokenState.setLastSyncedState(stringifiedRemoteTokens);
-        if (activeTab !== Tabs.LOADING) {
-          if (updateLocalTokens) {
-            const format = getFormat();
-            dispatch.tokenState.setTokenFormat(format);
-          }
-        }
-        if (activeTab === Tabs.LOADING || !isEqual(tokens, remoteData.tokens) || !isEqual(themes, remoteData.themes)) {
+        const detectedFormat = getFormat();
+        const { tokens: remoteTokens, themes: syncedThemes } = remoteData;
+        const markSynced = () => {
+          dispatch.uiState.setHasRemoteChange(false);
+          dispatch.tokenState.setLastSyncedState(JSON.stringify(compact([remoteTokens, syncedThemes, detectedFormat]), null, 2));
+          if (activeTab !== Tabs.LOADING && updateLocalTokens) dispatch.tokenState.setTokenFormat(detectedFormat);
+        };
+        const git = isGitProvider(context);
+        if (!git) markSynced();
+        let declinedGitPull = false;
+        if (activeTab === Tabs.LOADING || !isEqual(tokens, remoteData.tokens) || !isEqual(themes, remoteData.themes)
+          || !isEqual(previousRemote.groups, remoteData.groups)) {
           let shouldOverride = false;
           if (activeTab !== Tabs.LOADING && !skipConfirmation) {
             dispatch.tokenState.setChangedState({
               tokens: remoteData.tokens,
               themes: remoteData.themes,
             });
-            shouldOverride = skipConfirmation ? true : !!(await showPullDialog());
+            shouldOverride = !!(await showPullDialog());
+            if (signal?.aborted) return null;
+            declinedGitPull = !shouldOverride && git;
           }
           if (shouldOverride || activeTab === Tabs.LOADING || skipConfirmation) {
             switch (context.provider) {
@@ -235,6 +242,7 @@ export default function useRemoteTokens() {
             if (updateLocalTokens || shouldOverride) {
               dispatch.tokenState.setTokenData({
                 values: remoteData.tokens,
+                ...(remoteData.groups && { groups: remoteData.groups }),
                 themes: remoteData.themes,
                 activeTheme: filteredThemes,
                 usedTokenSet: usedTokenSet ?? {},
@@ -248,6 +256,15 @@ export default function useRemoteTokens() {
               setNames: Object.keys(remoteData.tokens),
             });
           }
+        }
+        // The pull dialog previews remoteData. A declined preview must never
+        // become the accepted base for a subsequent push.
+        if (declinedGitPull) {
+          setFormat(previousFormat);
+          dispatch.tokenState.setRemoteData(previousRemote);
+          dispatch.uiState.setHasRemoteChange(true);
+        } else if (git) {
+          markSynced();
         }
       }
       try {
@@ -284,6 +301,7 @@ export default function useRemoteTokens() {
       api,
       pullTokensFromGenericVersionedStorage,
       pullGit,
+      previousRemote,
       pullTokensFromJSONBin,
       pullTokensFromURL,
       showPullDialog,
@@ -570,6 +588,7 @@ export default function useRemoteTokens() {
 
           dispatch.tokenState.setTokenData({
             values: sortedTokens,
+            ...(remoteData.groups && { groups: remoteData.groups }),
             themes: remoteData.themes,
             activeTheme: activeTheme ?? {},
             usedTokenSet: usedTokenSet ?? {},
@@ -593,7 +612,9 @@ export default function useRemoteTokens() {
       const hasChange = context?.provider === StorageProviderType.GITHUB || context?.provider === StorageProviderType.GITLAB
         ? await checkGitChange(context)
         : false;
-      dispatch.uiState.setHasRemoteChange(hasChange);
+      // A missed or unavailable revision cannot clear an earlier warning.
+      // An accepted pull or a verified push clears it.
+      if (hasChange || !context || !isGitProvider(context)) dispatch.uiState.setHasRemoteChange(hasChange);
       return hasChange;
     },
     [api, checkGitChange, dispatch.uiState],

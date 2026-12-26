@@ -68,21 +68,48 @@ export class MessageChannel {
     };
   }
 
-  public message<T extends AsyncMessages>(message: T) {
+  protected discardPending?(id: string): void;
+
+  public message<T extends AsyncMessages>(message: T, {
+    signal, timeoutMs = message.type === AsyncMessageTypes.GET_THEME_INFO ? 30000 : undefined,
+  }: { signal?: AbortSignal; timeoutMs?: number } = {}) {
     nextId += 1;
     const id = `${this.inSandbox ? 'plugin' : 'ui'}-${Date.now()}-${nextId}`;
     return new Promise<AsyncMessageResultsMap[T['type']]>((resolve, reject) => {
-      const unsubscribe = this.listen<Envelope<AsyncMessageResultsMap[T['type']]>>((reply) => {
-        if (reply?.id !== id) return;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let unsubscribe: () => void;
+      let abort: () => void;
+      const cleanup = () => {
         unsubscribe();
-        if ('error' in reply) reject(reply.error);
-        else resolve(reply.message);
+        signal?.removeEventListener('abort', abort);
+        if (timer !== undefined) clearTimeout(timer);
+        this.discardPending?.(id);
+      };
+      const fail = (error: unknown) => {
+        cleanup();
+        reject(error);
+      };
+      abort = () => fail(new Error(`Canceled ${message.type}`));
+      unsubscribe = this.listen<Envelope<AsyncMessageResultsMap[T['type']]>>((reply) => {
+        if (reply?.id !== id) return;
+        if ('error' in reply) fail(reply.error);
+        else if (reply.message?.type === message.type) {
+          cleanup();
+          resolve(reply.message);
+        }
       });
+      if (signal?.aborted) {
+        abort();
+        return;
+      }
+      signal?.addEventListener('abort', abort);
+      if (timeoutMs !== undefined) {
+        timer = setTimeout(() => fail(new Error(`Timed out waiting for ${message.type}`)), timeoutMs);
+      }
       try {
         this.send({ id, message });
       } catch (error) {
-        unsubscribe();
-        reject(error);
+        fail(error);
       }
     });
   }

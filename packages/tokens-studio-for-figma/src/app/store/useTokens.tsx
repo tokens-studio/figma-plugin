@@ -41,7 +41,7 @@ import { UpdateTokenVariablePayload } from '@/types/payloads/UpdateTokenVariable
 import { wrapTransaction } from '@/profiling/transaction';
 import { BackgroundJobs } from '@/constants/BackgroundJobs';
 import { defaultTokenResolver } from '@/utils/TokenResolver';
-import { getFormat } from '@/plugin/TokenFormatStoreClass';
+import { tokenFormatSelector } from '@/selectors/tokenFormatSelector';
 import { ExportTokenSet } from '@/types/ExportTokenSet';
 
 type ConfirmResult = ('textStyles' | 'colorStyles' | 'effectStyles' | string)[] | string;
@@ -93,7 +93,8 @@ export default function useTokens() {
     TokenTypes.BORDER_WIDTH,
     TokenTypes.SPACING,
   ];
-  const tokenFormat = getFormat();
+  const tokenFormat = useSelector(tokenFormatSelector);
+  const groups = useSelector((state: RootState) => state.tokenState.groups);
 
   // Helper function to detect if a token value is a gradient
   const isGradientValue = useCallback((value: any): boolean => {
@@ -128,6 +129,8 @@ export default function useTokens() {
       } = opts;
       const tokenSets = includeAllTokens ? Object.keys(tokens) : [activeTokenSet];
       return formatTokens({
+        format: tokenFormat,
+        groups,
         tokens,
         tokenSets,
         resolvedTokens: tokensContext.resolvedTokens,
@@ -140,17 +143,13 @@ export default function useTokens() {
         storeTokenIdInJsonEditor,
       });
     },
-    // Adding tokenFormat as a dependency to cause a change when format changes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [tokens, activeTokenSet, storeTokenIdInJsonEditor, tokensContext.resolvedTokens, tokenFormat],
+    [tokens, activeTokenSet, storeTokenIdInJsonEditor, tokensContext.resolvedTokens, tokenFormat, groups],
   );
 
   // Returns stringified tokens for the JSON editor
   const getStringTokens = useCallback(
-    () => stringifyTokens(tokens, activeTokenSet, storeTokenIdInJsonEditor),
-    // Adding tokenFormat as a dependency to cause a change when format changes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [tokens, activeTokenSet, storeTokenIdInJsonEditor, tokenFormat],
+    () => stringifyTokens(tokens, activeTokenSet, storeTokenIdInJsonEditor, tokenFormat, groups),
+    [tokens, activeTokenSet, storeTokenIdInJsonEditor, tokenFormat, groups],
   );
 
   // handles updating JSON

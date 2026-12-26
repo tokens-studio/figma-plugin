@@ -1,3 +1,4 @@
+import type { DocumentGroups } from '@/core/formats/document';
 import { UpdateMode } from '@/constants/UpdateMode';
 import type { SettingsState } from '@/app/store/models/settings';
 import type { Properties } from '@/constants/Properties';
@@ -237,6 +238,7 @@ export type UpdateAsyncMessage = AsyncMessage<AsyncMessageTypes.UPDATE, {
   tokenValues: Record<string, AnyTokenList>;
   tokens: AnyTokenList | null;
   themes: ThemeObjectsList
+  groups?: DocumentGroups;
   compressedTokens: string;
   compressedThemes: string;
   updatedAt: string;

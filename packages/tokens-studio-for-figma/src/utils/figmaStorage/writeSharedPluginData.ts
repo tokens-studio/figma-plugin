@@ -74,7 +74,7 @@ export async function writeSharedPluginData(
     return;
   }
 
-  if (value && !['values', 'themes'].includes(key)) {
+  if (value && !['values', 'themes', 'groups'].includes(key)) {
     node.setSharedPluginData(namespace, key, value);
     return;
   }

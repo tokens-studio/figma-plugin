@@ -1,3 +1,4 @@
+import { spacingOverrides } from '@/core/properties/registry';
 import { MapValuesToTokensResult } from '@/types';
 import { NodeTokenRefMap } from '@/types/NodeTokenRefMap';
 import { isPrimitiveValue } from '@/utils/is';
@@ -84,7 +85,7 @@ export async function applySpacingValuesOnNode(
     }
   }
 
-  for (const field of ['counterAxisSpacing', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'] as const) {
+  for (const field of spacingOverrides) {
     const token = data[field];
     const value = values[field];
     if (hasNumericField(node, field) && token !== undefined && isPrimitiveValue(value)

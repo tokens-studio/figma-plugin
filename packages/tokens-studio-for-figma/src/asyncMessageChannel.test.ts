@@ -70,6 +70,13 @@ it('keeps subscriptions and queues browser requests across preview reconnects', 
   try {
     sockets[0].readyState = 3;
     sockets[0].dispatchEvent(new Event('close'));
+    const controller = new AbortController();
+    const canceled = channel.message(request, { signal: controller.signal });
+    controller.abort();
+    await expect(canceled).rejects.toThrow('Canceled');
+    const expired = channel.message(request, { timeoutMs: 20 });
+    jest.advanceTimersByTime(20);
+    await expect(expired).rejects.toThrow('Timed out');
     const reply = channel.message(request);
     jest.advanceTimersByTime(5000);
     const socket = sockets[1];

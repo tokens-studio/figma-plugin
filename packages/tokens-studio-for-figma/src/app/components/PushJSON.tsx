@@ -1,5 +1,7 @@
 import React from 'react';
 import { useSelector } from 'react-redux';
+import { tokenFormatSelector } from '@/selectors/tokenFormatSelector';
+import type { RootState } from '@/app/store';
 import Stack from './Stack';
 import ChangeStateListingHeading from './ChangeStateListingHeading';
 import { storeTokenIdInJsonEditorSelector, themesListSelector, tokensSelector } from '@/selectors';
@@ -15,6 +17,8 @@ const StyledJSONContent = styled('pre', {
 function PushJSON() {
   const tokens = useSelector(tokensSelector);
   const themes = useSelector(themesListSelector);
+  const format = useSelector(tokenFormatSelector);
+  const groups = useSelector((state: RootState) => state.tokenState.groups);
   const storeTokenIdInJsonEditor = useSelector(storeTokenIdInJsonEditorSelector);
   const [collapsed, setCollapsed] = React.useState(false);
   const [collapsedChangedStateList, setCollapsedChangedStateList] = React.useState<Array<string>>([]);
@@ -43,12 +47,12 @@ function PushJSON() {
       css={{ padding: '$4' }}
     >
       {Object.entries(tokens).length > 0 && Object.entries(tokens)?.map(([tokenSet, tokenList]) => (
-        tokenList.length > 0 && (
+        (tokenList.length > 0 || groups?.[tokenSet]?.length) && (
           <>
             <ChangeStateListingHeading onCollapse={handleSetIntCollapsed} set={tokenSet} label={tokenSet} isCollapsed={collapsedChangedStateList.includes(tokenSet)} />
             {!collapsedChangedStateList.includes(tokenSet) && tokenList && (
             <StyledJSONContent>
-              {stringifyTokens(tokens, tokenSet, storeTokenIdInJsonEditor)}
+              {stringifyTokens(tokens, tokenSet, storeTokenIdInJsonEditor, format, groups)}
             </StyledJSONContent>
             )}
           </>

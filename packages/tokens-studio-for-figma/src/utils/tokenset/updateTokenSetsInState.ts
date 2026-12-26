@@ -101,6 +101,11 @@ export function updateTokenSetsInState(
   return {
     ...state,
     tokens: newTokens,
+    ...(state.groups && {
+      groups: Object.fromEntries(Object.entries(state.groups)
+        .filter(([set]) => !deletedTokenSets.has(set))
+        .map(([set, info]) => [renamedTokenSets.get(set) ?? set, info])),
+    }),
     activeTokenSet: nextActiveTokenSet,
     usedTokenSet: nextUsedTokenSet,
     themes: nextThemes,

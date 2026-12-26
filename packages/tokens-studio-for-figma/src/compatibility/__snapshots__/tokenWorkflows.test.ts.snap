@@ -1,0 +1,369 @@
+// Jest Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`document compatibility opens and exports dtcg documents 1`] = `
+{
+  "editor": "{
+  "sizes": {
+    "$type": "sizing",
+    "md": {
+      "$extensions": {
+        "studio.tokens": {
+          "id": "existing-id"
+        },
+        "vendor": {
+          "data": 1
+        }
+      },
+      "$value": "16px",
+      "$description": "Default"
+    },
+    "lg": {
+      "$value": "{sizes.md} * 2",
+      "$deprecated": "Use xl"
+    }
+  },
+  "font": {
+    "$type": "typography",
+    "$value": {
+      "fontSize": "{sizes.md}",
+      "fontFamily": "Inter"
+    }
+  },
+  "hidden": {
+    "$type": "boolean",
+    "$value": false
+  },
+  "count": {
+    "$type": "number",
+    "$value": 0
+  }
+}",
+  "remote": {
+    "base": {
+      "count": {
+        "$type": "number",
+        "$value": "0",
+      },
+      "font": {
+        "$type": "typography",
+        "$value": {
+          "fontFamily": "Inter",
+          "fontSize": "{sizes.md}",
+        },
+      },
+      "hidden": {
+        "$type": "boolean",
+        "$value": false,
+      },
+      "sizes": {
+        "$type": "sizing",
+        "lg": {
+          "$deprecated": "Use xl",
+          "$value": "{sizes.md} * 2",
+        },
+        "md": {
+          "$description": "Default",
+          "$extensions": {
+            "vendor": {
+              "data": 1,
+            },
+          },
+          "$value": "16px",
+        },
+      },
+    },
+    "overrides": {
+      "sizes": {
+        "md": {
+          "$type": "sizing",
+          "$value": "20px",
+        },
+      },
+    },
+  },
+  "resolved": [
+    {
+      "internal__Parent": "overrides",
+      "name": "sizes.md",
+      "rawValue": "20px",
+      "type": "sizing",
+      "value": "20px",
+    },
+    {
+      "$deprecated": "Use xl",
+      "inheritTypeLevel": 2,
+      "internal__Parent": "base",
+      "name": "sizes.lg",
+      "rawValue": "{sizes.md} * 2",
+      "type": "sizing",
+      "value": "40px",
+    },
+    {
+      "internal__Parent": "base",
+      "name": "font",
+      "rawValue": {
+        "fontFamily": "Inter",
+        "fontSize": "{sizes.md}",
+      },
+      "resolvedValueWithReferences": {
+        "fontFamily": "Inter",
+        "fontSize": "{sizes.md}",
+      },
+      "type": "typography",
+      "value": {
+        "fontFamily": "Inter",
+        "fontSize": "20px",
+      },
+    },
+    {
+      "internal__Parent": "base",
+      "name": "hidden",
+      "rawValue": false,
+      "type": "boolean",
+      "value": false,
+    },
+    {
+      "internal__Parent": "base",
+      "name": "count",
+      "rawValue": "0",
+      "type": "number",
+      "value": 0,
+    },
+  ],
+  "tokens": {
+    "base": [
+      {
+        "$extensions": {
+          "studio.tokens": {
+            "id": "existing-id",
+          },
+          "vendor": {
+            "data": 1,
+          },
+        },
+        "description": "Default",
+        "inheritTypeLevel": 2,
+        "name": "sizes.md",
+        "type": "sizing",
+        "value": "16px",
+      },
+      {
+        "$deprecated": "Use xl",
+        "inheritTypeLevel": 2,
+        "name": "sizes.lg",
+        "type": "sizing",
+        "value": "{sizes.md} * 2",
+      },
+      {
+        "name": "font",
+        "type": "typography",
+        "value": {
+          "fontFamily": "Inter",
+          "fontSize": "{sizes.md}",
+        },
+      },
+      {
+        "name": "hidden",
+        "type": "boolean",
+        "value": false,
+      },
+      {
+        "name": "count",
+        "type": "number",
+        "value": "0",
+      },
+    ],
+    "overrides": [
+      {
+        "name": "sizes.md",
+        "type": "sizing",
+        "value": "20px",
+      },
+    ],
+  },
+}
+`;
+
+exports[`document compatibility opens and exports legacy documents 1`] = `
+{
+  "editor": "{
+  "sizes": {
+    "type": "sizing",
+    "md": {
+      "value": "16px",
+      "description": "Default",
+      "$extensions": {
+        "studio.tokens": {
+          "id": "existing-id"
+        },
+        "vendor": {
+          "data": 1
+        }
+      }
+    },
+    "lg": {
+      "value": "{sizes.md} * 2",
+      "$deprecated": "Use xl"
+    }
+  },
+  "font": {
+    "type": "typography",
+    "value": {
+      "fontSize": "{sizes.md}",
+      "fontFamily": "Inter"
+    }
+  },
+  "hidden": {
+    "type": "boolean",
+    "value": false
+  },
+  "count": {
+    "type": "number",
+    "value": 0
+  }
+}",
+  "remote": {
+    "base": {
+      "count": {
+        "type": "number",
+        "value": "0",
+      },
+      "font": {
+        "type": "typography",
+        "value": {
+          "fontFamily": "Inter",
+          "fontSize": "{sizes.md}",
+        },
+      },
+      "hidden": {
+        "type": "boolean",
+        "value": false,
+      },
+      "sizes": {
+        "lg": {
+          "$deprecated": "Use xl",
+          "value": "{sizes.md} * 2",
+        },
+        "md": {
+          "$extensions": {
+            "vendor": {
+              "data": 1,
+            },
+          },
+          "description": "Default",
+          "value": "16px",
+        },
+        "type": "sizing",
+      },
+    },
+    "overrides": {
+      "sizes": {
+        "md": {
+          "type": "sizing",
+          "value": "20px",
+        },
+      },
+    },
+  },
+  "resolved": [
+    {
+      "internal__Parent": "overrides",
+      "name": "sizes.md",
+      "rawValue": "20px",
+      "type": "sizing",
+      "value": "20px",
+    },
+    {
+      "$deprecated": "Use xl",
+      "inheritTypeLevel": 2,
+      "internal__Parent": "base",
+      "name": "sizes.lg",
+      "rawValue": "{sizes.md} * 2",
+      "type": "sizing",
+      "value": "40px",
+    },
+    {
+      "internal__Parent": "base",
+      "name": "font",
+      "rawValue": {
+        "fontFamily": "Inter",
+        "fontSize": "{sizes.md}",
+      },
+      "resolvedValueWithReferences": {
+        "fontFamily": "Inter",
+        "fontSize": "{sizes.md}",
+      },
+      "type": "typography",
+      "value": {
+        "fontFamily": "Inter",
+        "fontSize": "20px",
+      },
+    },
+    {
+      "internal__Parent": "base",
+      "name": "hidden",
+      "rawValue": false,
+      "type": "boolean",
+      "value": false,
+    },
+    {
+      "internal__Parent": "base",
+      "name": "count",
+      "rawValue": "0",
+      "type": "number",
+      "value": 0,
+    },
+  ],
+  "tokens": {
+    "base": [
+      {
+        "$extensions": {
+          "studio.tokens": {
+            "id": "existing-id",
+          },
+          "vendor": {
+            "data": 1,
+          },
+        },
+        "description": "Default",
+        "inheritTypeLevel": 2,
+        "name": "sizes.md",
+        "type": "sizing",
+        "value": "16px",
+      },
+      {
+        "$deprecated": "Use xl",
+        "inheritTypeLevel": 2,
+        "name": "sizes.lg",
+        "type": "sizing",
+        "value": "{sizes.md} * 2",
+      },
+      {
+        "name": "font",
+        "type": "typography",
+        "value": {
+          "fontFamily": "Inter",
+          "fontSize": "{sizes.md}",
+        },
+      },
+      {
+        "name": "hidden",
+        "type": "boolean",
+        "value": false,
+      },
+      {
+        "name": "count",
+        "type": "number",
+        "value": "0",
+      },
+    ],
+    "overrides": [
+      {
+        "name": "sizes.md",
+        "type": "sizing",
+        "value": "20px",
+      },
+    ],
+  },
+}
+`;

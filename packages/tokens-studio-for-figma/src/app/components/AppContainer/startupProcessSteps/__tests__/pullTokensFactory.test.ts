@@ -1,3 +1,4 @@
+import { ProcessCancelToken } from '@/hooks/useProcess/ProcessCancelToken';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 import { createMockStore } from '../../../../../../tests/config/setupTest';
 import type { StartupMessage } from '@/types/AsyncMessages';
@@ -122,6 +123,23 @@ describe('pullTokensFactory', () => {
     const state = mockStore.getState();
     expect(mockUseRemoteTokens.pullTokens).not.toBeCalled();
     expect(state.uiState.activeTab).toEqual(Tabs.START);
+  });
+
+  it('does not apply branches or start a pull after cancellation', async () => {
+    const store = createMockStore({ uiState: { storageType: mockStorageType } });
+    const params = {
+      localApiProviders: [{ ...mockStorageType, secret: 'secret' }],
+    } as unknown as StartupMessage;
+    const token = new ProcessCancelToken();
+    const pull = jest.fn();
+    const step = pullTokensFactory(store, store.dispatch, params, mockUseConfirm, {
+      ...mockUseRemoteTokens, fetchBranches: async () => ['stale'], pullTokens: pull,
+    });
+    const pending = step(token);
+    token.cancel();
+    await pending;
+    expect(store.getState().branchState.branches).not.toContain('stale');
+    expect(pull).not.toHaveBeenCalled();
   });
 
   it('should pull remote tokens', async () => {

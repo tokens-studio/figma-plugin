@@ -125,3 +125,10 @@ describe('getTokenSetsOrder', () => {
     });
   });
 });
+
+it('keeps all enabled sets when editing a disabled or deleted set', () => {
+  const tokens = { base: [], draft: [], theme: [] };
+  const enabled = { base: TokenSetStatus.SOURCE, theme: TokenSetStatus.ENABLED };
+  expect(getTokenSetsOrder(tokens, enabled, {}, 'draft').tokenSetsOrder).toEqual(['base', 'theme', 'draft']);
+  expect(getTokenSetsOrder(tokens, enabled, {}, 'deleted').tokenSetsOrder).toEqual(['draft', 'base', 'theme']);
+});

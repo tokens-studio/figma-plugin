@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next';
 import { Check, Filter } from 'iconoir-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ToggleGroup, IconButton, DropdownMenu } from '@tokens-studio/ui';
-import { mergeTokenGroups, mergeServerResolvedTokens } from '@/utils/tokenHelpers';
 import TokenListing from './TokenListing';
 import TokensBottomBar from './TokensBottomBar';
 import ToggleEmptyButton from './ToggleEmptyButton';
@@ -29,7 +28,7 @@ import { activeTokensTabSelector } from '@/selectors/activeTokensTabSelector';
 import { stringTokensSelector } from '@/selectors/stringTokensSelector';
 import { getAliasValue } from '@/utils/alias';
 import SidebarIcon from '@/icons/sidebar.svg';
-import { defaultTokenResolver } from '@/utils/TokenResolver';
+import { useResolvedTokens } from '@/app/hooks/useResolvedTokens';
 import { tokenFormatSelector } from '@/selectors/tokenFormatSelector';
 import { IconJson } from '@/icons';
 import { storageTypeSelector } from '@/selectors/fields';
@@ -119,13 +118,9 @@ function Tokens({ isActive }: { isActive: boolean }) {
     }
   }, [activeTokenSet]);
 
-  const resolvedTokens = React.useMemo(
-    () => mergeServerResolvedTokens(
-      defaultTokenResolver.setTokens(mergeTokenGroups(tokens, usedTokenSet, {}, activeTokenSet)),
-      serverResolvedTokens,
-    ),
-    [tokens, usedTokenSet, activeTokenSet, serverResolvedTokens],
-  );
+  const resolvedTokens = useResolvedTokens(tokens, {
+    usedSets: usedTokenSet, serverValues: serverResolvedTokens, activeSet: activeTokenSet,
+  });
 
   const tokenType = useSelector(tokenTypeSelector);
 

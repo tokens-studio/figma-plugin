@@ -17,8 +17,8 @@ import {
   activeThemeSelector,
   themesListSelector,
 } from '@/selectors';
-import { mergeTokenGroups, getOverallConfig, mergeServerResolvedTokens } from '@/utils/tokenHelpers';
-import { defaultTokenResolver } from '@/utils/TokenResolver';
+import { getOverallConfig } from '@/core';
+import { useResolvedTokens } from '@/app/hooks/useResolvedTokens';
 import { RootState } from '../../store';
 import { track } from '@/utils/analytics';
 
@@ -63,21 +63,10 @@ export default function LivingDocumentationModal({
 
   const serverResolvedTokens = useSelector((state: RootState) => state.tokenState.serverResolvedTokens);
   // Get resolved tokens using the same pattern as other components, including proper theme configuration
-  const resolvedTokens = React.useMemo(() => {
-    // Get the active theme IDs (activeTheme is Record<string, string>)
-    const activeThemeIds = Object.values(activeTheme || {});
-
-    // Calculate the overall configuration from active themes
-    const overallConfig = getOverallConfig(themes, activeThemeIds);
-
-    // Merge tokens with proper theme configuration
-    const mergedTokens = mergeTokenGroups(tokens, usedTokenSet, overallConfig, activeTokenSet);
-
-    return mergeServerResolvedTokens(
-      defaultTokenResolver.setTokens(mergedTokens),
-      serverResolvedTokens,
-    );
-  }, [tokens, usedTokenSet, activeTokenSet, activeTheme, themes, serverResolvedTokens]);
+  const overallConfig = React.useMemo(() => getOverallConfig(themes, Object.values(activeTheme ?? {})), [themes, activeTheme]);
+  const resolvedTokens = useResolvedTokens(tokens, {
+    usedSets: usedTokenSet, serverValues: serverResolvedTokens, activeSet: activeTokenSet, overallConfig,
+  });
 
   const handleTokenSetChange = React.useCallback((value: string) => {
     setTokenSet(value);

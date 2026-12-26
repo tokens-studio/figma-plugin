@@ -1,34 +1,24 @@
-export enum TokenFormatOptions {
-  DTCG = 'dtcg',
-  Legacy = 'legacy',
-}
+import { keysFor, TokenFormatOptions } from '@/core/formats/keys';
 
+export { TokenFormatOptions };
 export const TOKEN_FORMAT_OPTIONS = {
   [TokenFormatOptions.DTCG]: { label: 'DTCG', value: TokenFormatOptions.DTCG },
   [TokenFormatOptions.Legacy]: { label: 'Legacy', value: TokenFormatOptions.Legacy },
 };
 
+// Compatibility for callers that still select the UI's current export format.
 export class TokenFormatStoreClass {
-  public tokenValueKey: 'value' | '$value';
+  public format = TokenFormatOptions.DTCG;
 
-  public tokenTypeKey: 'type' | '$type';
+  public tokenValueKey = keysFor(this.format).tokenValueKey;
 
-  public tokenDescriptionKey: 'description' | '$description';
+  public tokenTypeKey = keysFor(this.format).tokenTypeKey;
 
-  public format: TokenFormatOptions;
-
-  constructor() {
-    this.tokenValueKey = '$value';
-    this.tokenTypeKey = '$type';
-    this.tokenDescriptionKey = '$description';
-    this.format = TokenFormatOptions.DTCG;
-  }
+  public tokenDescriptionKey = keysFor(this.format).tokenDescriptionKey;
 
   public setFormat = (format: TokenFormatOptions) => {
     this.format = format;
-    this.tokenValueKey = format === TokenFormatOptions.DTCG ? '$value' : 'value';
-    this.tokenTypeKey = format === TokenFormatOptions.DTCG ? '$type' : 'type';
-    this.tokenDescriptionKey = format === TokenFormatOptions.DTCG ? '$description' : 'description';
+    Object.assign(this, keysFor(format));
   };
 
   public getFormat = () => this.format;

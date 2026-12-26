@@ -1,6 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { useState } from 'react';
-import { CanceledError } from '../CanceledError';
 import { ProcessStepStatus } from '../ProcessStepStatus';
 import { ProcessStep, useProcess } from '../useProcess';
 
@@ -94,42 +93,45 @@ describe('useProcess', () => {
     });
   });
 
-  it('should be possible to cancel a step', async () => {
-    const steps: ProcessStep<string>[] = [
-      {
-        key: 'fetch-user-data',
-        fn: async () => new Promise<void>((resolve) => {
-          setTimeout(resolve, 60000);
-        }),
-      },
-    ];
-
-    const { result: useProcessResult } = renderHook(() => useProcess(steps));
-
-    try {
-      // Don't wait for the step inside act(): React holds back renders until an async act() settles.
-      act(() => {
-        useProcessResult.current.start();
-      });
-
-      await new Promise<void>((resolve) => {
-        setTimeout(() => {
-          act(() => {
-            useProcessResult.current.cancelToken?.cancel();
-          });
-          resolve();
-        }, 1000);
-      });
-    } catch (err) {
-      console.log('errr', err);
-      await waitFor(() => {
-        expect(err instanceof CanceledError).toBe(true);
-      });
-    }
-
-    // cancel the operation after 5 seconds
-    await waitFor(() => {
-      expect(useProcessResult.current.currentStatus).toEqual(ProcessStepStatus.CANCELED);
+  it('settles cancellation immediately and ignores late completions after a retry', async () => {
+    let finish!: () => void;
+    const fn = jest.fn().mockImplementationOnce(() => new Promise<void>((resolve) => {
+      finish = resolve;
+    })).mockResolvedValue(undefined);
+    const { result } = renderHook(() => useProcess([{ key: 'load', fn }]));
+    let pending!: Promise<void>;
+    act(() => {
+      pending = result.current.start();
+      result.current.start();
     });
+    expect(fn).toHaveBeenCalledTimes(1);
+    const previous = result.current.cancelToken;
+    await act(async () => {
+      previous.cancel();
+      await pending;
+    });
+    expect(result.current.currentStatus).toBe(ProcessStepStatus.CANCELED);
+    act(() => result.current.reset());
+    expect(result.current.cancelToken).not.toBe(previous);
+    await act(() => result.current.start());
+    await act(async () => { finish(); });
+    expect(result.current.isComplete).toBe(true);
+    expect(fn).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not advance an old run after reset', async () => {
+    const next = jest.fn();
+    const { result } = renderHook(() => useProcess([
+      { key: 'load', fn: () => new Promise<void>(() => {}) },
+      { key: 'apply', fn: next },
+    ]));
+    await act(async () => {
+      const pending = result.current.start();
+      result.current.reset();
+      await pending;
+      await result.current.next();
+    });
+    expect(result.current.currentStatus).toBe(ProcessStepStatus.IDLE);
+    expect(next).not.toHaveBeenCalled();
   });
 });

@@ -1,7 +1,7 @@
 import compact from 'just-compact';
 import { TokenSetStatus } from '@/constants/TokenSetStatus';
 import type { SetTokenDataPayload } from '@/types/payloads';
-import parseTokenValues from '@/utils/parseTokenValues';
+import { readEditorDocument } from '@/utils/parseTokenValues';
 import type { TokenState } from '../../tokenState';
 import removeIdPropertyFromTokens from '@/utils/removeIdPropertyFromTokens';
 import { TokenFormat } from '@/plugin/TokenFormatStoreClass';
@@ -11,7 +11,7 @@ export function setTokenData(state: TokenState, payload: SetTokenDataPayload): T
   if (payload.values.length === 0) {
     return state;
   }
-  const values = parseTokenValues(payload.values);
+  const { sets: values, groups } = readEditorDocument(payload.values);
   const tokensSize = payload.values ? checkStorageSize(payload.values) : state.tokensSize;
   const themesSize = payload.themes ? checkStorageSize(payload.themes) : state.themesSize;
 
@@ -19,7 +19,7 @@ export function setTokenData(state: TokenState, payload: SetTokenDataPayload): T
   const usedTokenSets = Object.fromEntries(
     allAvailableTokenSets.map((tokenSet) => [tokenSet, payload.usedTokenSet?.[tokenSet] ?? TokenSetStatus.DISABLED]),
   );
-  const newActiveTheme = payload.activeTheme;
+  const newActiveTheme = { ...payload.activeTheme };
   Object.entries(newActiveTheme ?? {}).forEach(([group, activeTheme]) => {
     if (!payload.themes?.find((t) => t.id === activeTheme) && newActiveTheme) {
       delete newActiveTheme[group];
@@ -37,6 +37,7 @@ export function setTokenData(state: TokenState, payload: SetTokenDataPayload): T
     ...state,
     lastSyncedState,
     tokens: values,
+    groups: payload.groups ?? groups,
     themes: (payload.themes ?? []).map((theme) => ({
       ...theme,
       selectedTokenSets: Object.fromEntries(

@@ -1,4 +1,7 @@
-import { RemoteTokenStorage, RemoteTokenStorageFile, RemoteTokenstorageErrorMessage } from '../RemoteTokenStorage';
+import {
+  buildRemoteFiles, RemoteTokenStorage, RemoteTokenStorageFile, RemoteTokenstorageErrorMessage,
+} from '../RemoteTokenStorage';
+import { getFormat, setFormat, TokenFormatOptions } from '@/plugin/TokenFormatStoreClass';
 import { TokenTypes } from '@/constants/TokenTypes';
 
 class StubRemoteTokenStorage extends RemoteTokenStorage {
@@ -19,6 +22,39 @@ class StubRemoteTokenStorage extends RemoteTokenStorage {
 }
 
 describe('RemoteTokenStorage.retrieve', () => {
+  it('keeps DTCG group metadata with the set when saving a changed token', async () => {
+    const group = {
+      $type: 'color',
+      $description: 'palette',
+      $extensions: { 'vendor.name': { preserved: true } },
+      red: { $value: '#f00' },
+    };
+    const storage = new StubRemoteTokenStorage([{
+      type: 'tokenSet', name: 'global', path: 'global.json', data: { colors: group },
+    } as unknown as RemoteTokenStorageFile]);
+    const data = await storage.retrieve({ preserveFormat: true });
+    if (data?.status !== 'success') throw new Error('retrieve failed');
+    data.tokens.global[0].value = '#ff0000';
+    const files = buildRemoteFiles(data, { storeTokenIdInJsonEditor: true, format: TokenFormatOptions.DTCG });
+    expect(files[0].data).toEqual({ colors: { ...group, red: { $value: '#ff0000' } } });
+    expect(files[2].data).toEqual({ tokenSetOrder: ['global'] });
+  });
+
+  it('reads legacy files during preflight without changing a DTCG export', async () => {
+    const storage = new StubRemoteTokenStorage([{
+      type: 'tokenSet', name: 'global', path: 'global.json', data: { red: { type: TokenTypes.COLOR, value: '#f00' } },
+    }]);
+    const initial = getFormat();
+    try {
+      setFormat(TokenFormatOptions.DTCG);
+      const data = await storage.retrieve({ preserveFormat: true });
+      expect(data).toMatchObject({ status: 'success', tokens: { global: [{ name: 'red', value: '#f00' }] } });
+      expect(getFormat()).toBe(TokenFormatOptions.DTCG);
+    } finally {
+      setFormat(initial);
+    }
+  });
+
   // Regression: pre-#3941 the phantom `tokenSetsData` diff in useChangedState.buildMetadata
   // was tripping the optimized-sync gate on every push and dropping token files. #3941
   // normalized buildMetadata to `{tokenSetOrder}` for git providers, but retrieve() left

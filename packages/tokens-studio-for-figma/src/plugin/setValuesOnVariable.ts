@@ -1,3 +1,4 @@
+import { planVariables } from '@/figma/variablePlan';
 import { SingleToken, CodeSyntax, VariableScope } from '@/types/tokens';
 import { FIGMA_PLATFORMS, normalizeVariableScopes, getCodeSyntaxValue } from '@/utils/figma';
 import setBooleanValuesOnVariable from './setBooleanValuesOnVariable';
@@ -92,74 +93,43 @@ export default async function setValuesOnVariable(
   // Use the passed-in metadata tracker or a local one if not provided
   const codeSyntaxUpdateTracker = metadataUpdateTracker || {};
 
-  // Build indexes once so the hot loop can do O(1) lookups instead of scanning
-  // variablesInFigma with `.find()` for every token (mirrors the pattern used in
-  // consumer-plugins/create-variables/operateFromCollections.ts).
-  const variablesByKey = new Map<string, Variable>();
-  // Name index is deliberately collection-scoped: variable names are only unique within
-  // a collection, so we never map a token.path to a variable from a different collection.
-  const variablesByName = new Map<string, Variable>();
-  const variablesById = new Set<string>();
-  variablesInFigma.forEach((v) => {
-    if (!v.remote) variablesByKey.set(v.key, v);
-    if (v.variableCollectionId === collection.id) variablesByName.set(v.name, v);
-    variablesById.add(v.id);
+  // Legacy references can contain a Figma ID or a published key. Resolve missing
+  // IDs before planning so normal exports need no extra Figma reads.
+  const known = new Set(variablesInFigma.flatMap((variable) => [variable.id, variable.key]));
+  const missing = new Set(tokens.map((token) => token.variableId).filter((id) => id && !known.has(id)));
+  const fetched = await Promise.all(Array.from(missing, async (id) => {
+    try {
+      return await figma.variables.getVariableByIdAsync(id);
+    } catch {
+      return null;
+    }
+  }));
+  for (const variable of fetched) {
+    if (variable && !variable.remote && !known.has(variable.id)
+      && (isExtendedCollection || variable.variableCollectionId === collection.id)) {
+      variablesInFigma.push(variable);
+      known.add(variable.id);
+    }
+  }
+  const operations = planVariables(tokens, variablesInFigma, {
+    collectionId: collection.id, extended: isExtendedCollection, rename: shouldRename,
   });
-
-  // Names an alias can resolve to. Targets often live in another collection (e.g.
-  // primitives), so extended collections get every live local variable name from the
-  // caller, which must exclude zombies to match what the reference pass can link.
   const allVariableNames = new Set<string>(localVariableNames);
   variablesInFigma.forEach((v) => allVariableNames.add(v.name));
-
+  const created = new Map<string, Variable>();
+  const replacements = new Map<Variable, Variable>();
   const indexVariable = (v: Variable) => {
     allVariableNames.add(v.name);
-    if (!v.remote && !variablesByKey.has(v.key)) variablesByKey.set(v.key, v);
-    if (v.variableCollectionId === collection.id && !variablesByName.has(v.name)) {
-      variablesByName.set(v.name, v);
-    }
-    if (!variablesById.has(v.id)) {
-      variablesById.add(v.id);
+    created.set(v.name, v);
+    if (!known.has(v.id)) {
+      known.add(v.id);
       variablesInFigma.push(v);
     }
   };
 
-  // Pre-fetch all variables referenced by variableId to avoid individual async lookups
-  // This is much more efficient than fetching one-by-one during token processing
-  const variableIdCache = new Map<string, Variable>();
-  const variableIdsToFetch = new Set<string>();
-
-  tokens.forEach((token) => {
-    if (token.variableId) {
-      variableIdsToFetch.add(token.variableId);
-    }
-  });
-
-  // Fetch all referenced variables in parallel
-  await Promise.all(
-    Array.from(variableIdsToFetch).map(async (variableId) => {
-      try {
-        const variable = await figma.variables.getVariableByIdAsync(variableId);
-        if (variable) {
-          // For extended collections, skip collection ID check since inherited variables belong to parent
-          const belongsToCollection = isExtendedCollection || variable.variableCollectionId === collection.id;
-          if (belongsToCollection) {
-            variableIdCache.set(variableId, variable);
-            // Add to local cache if not already present
-            if (!variablesInFigma.some((v) => v.id === variable.id)) {
-              variablesInFigma.push(variable);
-            }
-          }
-        }
-      } catch (e) {
-        // Variable doesn't exist or can't be accessed - skip it
-      }
-    }),
-  );
-
   try {
     // Process tokens using variableWorker with higher batch size for better performance
-    tokens.forEach((token) => {
+    tokens.forEach((token, index) => {
       promises.add(variableWorker.schedule(async () => {
         try {
           const flatScopes = token.$extensions?.['com.figma.scopes'] as VariableScope[] | undefined;
@@ -169,29 +139,13 @@ export default async function setValuesOnVariable(
               variableType = variableType === 'EASING' ? 'STRING' : 'FLOAT';
             }
           }
-          // If id matches the variableId, or name matches the token path, we can use it to update the variable instead of re-creating.
-          // Prioritize finding by variableId (key) when present, otherwise fall back to name matching
-          // This has the nasty side-effect that if font weight changes from string to number, it will not update the variable given we cannot change type.
-          // In that case, we should delete the variable and re-create it.
-          let variable = token.variableId ? variablesByKey.get(token.variableId) : variablesByName.get(token.path);
-
-          // If not found in local collection, check the pre-fetched cache
-          if (!variable && token.variableId) {
-            variable = variableIdCache.get(token.variableId);
-          }
-
-          // If still no variable, try one more time to find by name in case it was just created
-          // (variablesByName is already collection-scoped, so no extra check needed).
-          if (!variable) {
-            // For extended collections, don't check collection ID since variables belong to parent
-            variable = isExtendedCollection
-              ? variablesInFigma.find((v) => v.name === token.path)
-              : variablesInFigma.find((v) => v.name === token.path && v.variableCollectionId === collection.id);
-          }
+          const operation = operations[index];
+          let variable = operation.variable
+            ? replacements.get(operation.variable) ?? operation.variable
+            : created.get(operation.path);
 
           if (!variable) {
-            // For extended collections, variables should have been found from parent
-            if (isExtendedCollection) {
+            if (operation.action === 'skip') {
               console.warn(
                 `⚠️  Variable "${token.path}" not found in extended collection "${collection.name}". `
                 + 'Extended collections can only update inherited variables from their parent collection. '
@@ -223,7 +177,7 @@ export default async function setValuesOnVariable(
             // First, rename all variables that should be renamed (if the user choose to do so)
             variableKeyMap[token.name] = variable.key;
 
-            if (variable.name !== token.path && shouldRename) {
+            if (operation.action === 'rename' && variable.name !== token.path) {
               renamedVariableKeys.push(variable.key);
               variable.name = token.path;
             }
@@ -234,7 +188,7 @@ export default async function setValuesOnVariable(
               // STRING forever unless we recreate the variable. Recreate for
               // the motion pair only — other types keep the existing "silent
               // no-op" behavior to avoid breaking references cross-type.
-              if (variableType === 'TIMING' || variableType === 'EASING') {
+              if (!isExtendedCollection && (variableType === 'TIMING' || variableType === 'EASING')) {
                 // Snapshot metadata so the fresh variable inherits what the
                 // old one had (Figma cannot preserve these across a
                 // remove+create, and the token doesn't always carry them).
@@ -265,7 +219,8 @@ export default async function setValuesOnVariable(
                   } catch (e) {
                     console.error('Failed to restore metadata on recreated variable', e);
                   }
-                  variablesInFigma.push(recreated);
+                  replacements.set(variable, recreated);
+                  indexVariable(recreated);
                   variable = recreated;
                   variableKeyMap[token.name] = variable.key;
                 } else {

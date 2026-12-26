@@ -1,4 +1,5 @@
 import { compressToUTF16 } from 'lz-string';
+import type { DocumentGroups } from '@/core/formats/document';
 import { updateLocalTokensData } from '../updateLocalTokensData';
 import { getTokenData } from '@/plugin/node';
 import { StorageProviderType } from '@/types/StorageType';
@@ -29,7 +30,8 @@ function createTokens(count: number, $extensions = {}): Record<string, AnyTokenL
 describe('local tokens around the size limit of Figma', () => {
   const file = new Map<string, string>();
 
-  const save = (tokens: Record<string, AnyTokenList>) => updateLocalTokensData({
+  const save = (tokens: Record<string, AnyTokenList>, groups?: DocumentGroups) => updateLocalTokensData({
+    groups,
     tokens,
     themes: [],
     compressedTokens: '',
@@ -58,6 +60,19 @@ describe('local tokens around the size limit of Figma', () => {
   afterEach(() => {
     mockRootGetSharedPluginData.mockReset();
     mockRootSetSharedPluginData.mockReset();
+  });
+
+  it('stores optional group fields separately and removes them when cleared', async () => {
+    const tokens = createTokens(2);
+    await save(tokens);
+    expect(file.has('tokens/groups')).toBe(false);
+    const previous = file.get('tokens/values');
+    const groups = { primitives: [{ path: 'color', fields: { $extensions: { vendor: { id: 'existing' } } } }] };
+    await save(tokens, groups);
+    expect(file.get('tokens/values')).toEqual(previous);
+    expect(await getTokenData()).toMatchObject({ values: tokens, groups });
+    await save(tokens, {});
+    expect((await getTokenData())?.groups).toBeUndefined();
   });
 
   it.each([100, 1500, 2000, 2500, 5000])('reopens with the scopes that were added to %i tokens', async (count) => {

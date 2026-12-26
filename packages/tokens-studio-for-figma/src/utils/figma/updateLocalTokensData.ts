@@ -1,3 +1,4 @@
+import type { DocumentGroups } from '@/core/formats/document';
 import pjs from '../../../package.json';
 import { ThemeObjectsList, UsedTokenSetsMap } from '@/types';
 import { AnyTokenList } from '@/types/tokens';
@@ -10,8 +11,11 @@ import { TokenFormatOptions } from '@/plugin/TokenFormatStoreClass';
 import { StorageProviderType } from '@/types/StorageType';
 import { ClientStorageProperty } from '@/figmaStorage/ClientStorageProperty';
 import { getFileKey } from '../../plugin/helpers';
+import { GroupsProperty } from '@/figmaStorage/GroupsProperty';
+import { encodeDocumentPart } from '@/figmaStorage/documentCodec';
 
 type Payload = {
+  groups?: DocumentGroups;
   tokens: Record<string, AnyTokenList>
   themes: ThemeObjectsList
   compressedTokens: string
@@ -39,6 +43,10 @@ export async function updateLocalTokensData(payload: Payload) {
       await ThemesProperty.write(payload.themes);
     }
 
+    const groups = payload.groups && Object.keys(payload.groups).length ? payload.groups : null;
+    const currentGroups = await GroupsProperty.read();
+    if (JSON.stringify(groups) !== JSON.stringify(currentGroups)) await GroupsProperty.write(groups);
+
     // Only write values if they've changed
     const currentValues = await ValuesProperty.read(figma.root, true);
     const valuesChanged = !currentValues || JSON.stringify(currentValues) !== JSON.stringify(payload.tokens);
@@ -48,6 +56,10 @@ export async function updateLocalTokensData(payload: Payload) {
   } else {
     const fileKey = await getFileKey();
 
+    // Keep unsaved group edits in the same private cache as remote token values.
+    if (payload.groups || await ClientStorageProperty.read(`${fileKey}/tokens/groups`)) {
+      await ClientStorageProperty.write('groups', fileKey, payload.groups ? encodeDocumentPart(payload.groups) : '');
+    }
     await ClientStorageProperty.write('themes', fileKey, payload.compressedThemes);
     await ClientStorageProperty.write('values', fileKey, payload.compressedTokens);
     await ClientStorageProperty.write('checkForChanges', fileKey, payload.checkForChanges as unknown as string);

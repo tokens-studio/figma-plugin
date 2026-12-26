@@ -1,11 +1,11 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  FormField, Label, Link, Text, Textarea, TextInput,
+  FormField, Label, Link, Text, Textarea,
 } from '@tokens-studio/ui';
+import ProviderFields from './ProviderFields';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 import { FieldProps } from './types';
-import SecretInput from './SecretInput';
 
 type Props = FieldProps<StorageProviderType.SUPERNOVA>;
 
@@ -25,32 +25,15 @@ export default function SupernovaForm({ values, onChange }: Props) {
           {t('providers.supernova.readMore')}
         </Link>
       </Text>
-      <FormField>
-        <Label htmlFor="name">{t('name')}</Label>
-        <TextInput name="name" id="name" value={values.name || ''} onChange={onChange} type="text" required />
-        <Text muted>{t('nameHelpText')}</Text>
-      </FormField>
-      <FormField>
-        <Label htmlFor="secret">{t('providers.supernova.accessToken')}</Label>
-        <SecretInput
-          name="secret"
-          id="secret"
-          value={values.secret || ''}
-          onChange={onChange}
-          required
-        />
-      </FormField>
-      <FormField>
-        <Label htmlFor="designSystemUrl">{t('providers.supernova.dsUrl')}</Label>
-        <TextInput
-          name="designSystemUrl"
-          id="designSystemUrl"
-          value={values.designSystemUrl || ''}
-          onChange={onChange}
-          type="text"
-          required
-        />
-      </FormField>
+      <ProviderFields
+        values={values}
+        onChange={onChange}
+        fields={[
+          { name: 'name', label: t('name'), help: t('nameHelpText') },
+          { name: 'secret', label: t('providers.supernova.accessToken') },
+          { name: 'designSystemUrl', label: t('providers.supernova.dsUrl') },
+        ]}
+      />
       <FormField>
         <Label htmlFor="mapping">Supernova &lt;&gt; Tokens Studio mapping</Label>
         <Textarea id="mapping" rows={8} value={values.mapping ?? ''} onChange={handleMappingChange} placeholder="" />

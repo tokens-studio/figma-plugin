@@ -4,7 +4,7 @@ import { isPrimitiveValue } from '@/utils/is';
 import { tryApplyVariableId } from '@/utils/tryApplyVariableId';
 import { transformValue } from './helpers';
 import { bindAll, expandShorthand, hasNumericField } from './applyNumericFields';
-import { corners } from './borderFields';
+import { corners } from '@/core/properties/fields';
 
 const radiusFields = corners.map(([field]) => field);
 

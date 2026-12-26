@@ -1,10 +1,13 @@
 import compact from 'just-compact';
+import type { DocumentGroups } from '@/core/formats/document';
+import { GroupsProperty } from '@/figmaStorage/GroupsProperty';
 import { CollapsedTokenSetsProperty } from '@/figmaStorage/CollapsedTokenSetsProperty';
 import type { FigmaStorageProperty } from '@/figmaStorage/FigmaStorageProperty';
 import { NodeTokenRefMap } from '@/types/NodeTokenRefMap';
-import { AnyTokenList, SingleToken, TokenStore } from '@/types/tokens';
+import { AnyTokenList, TokenStore } from '@/types/tokens';
 import { isSingleToken } from '@/utils/is';
-import { ThemeObjectsList } from '@/types';
+import { borderSides } from '@/core/properties/fields';
+import { ThemeObjectsList, MapValuesToTokensResult } from '@/types';
 import { CompositionTokenProperty } from '@/types/CompositionTokenProperty';
 import { TokenTypes } from '@/constants/TokenTypes';
 import { StorageProviderType } from '@/constants/StorageProviderType';
@@ -38,18 +41,7 @@ export function returnValueToLookFor(key: string) {
   }
 }
 
-const borderPropertyMap = new Map<Properties, string>([
-  [Properties.border, 'border'],
-  [Properties.borderTop, 'borderTop'],
-  [Properties.borderRight, 'borderRight'],
-  [Properties.borderBottom, 'borderBottom'],
-  [Properties.borderLeft, 'borderLeft'],
-]);
-
-type MapValuesToTokensResult = Record<string, string | number | SingleToken['value'] | {
-  property: string
-  value?: SingleToken['value'];
-}[]>;
+const borderProperties = new Set<string>([Properties.border, ...borderSides.map(({ border }) => border)]);
 
 // TODO: It feels unecessary to do this like that. whats up with the modify? cant we do that upfront before we send tokens to the document?
 // Ideally, we would build this object upfront so we would not have to iterate over this at all, but could just .get a token and then get the property of it
@@ -72,7 +64,7 @@ export function mapValuesToTokens(tokens: Map<string, AnyTokenList[number]>, val
           // Assign the actual value of a composition token property to the applied values
           acc[property as Properties] = value;
           // If we're dealing with border tokens we want to extract the color part to be applied (we can only apply color on the whole border, not individual sides)
-          if (typeof value === 'object' && borderPropertyMap.get(property as Properties) && 'color' in value && typeof value.color === 'string') {
+          if (typeof value === 'object' && borderProperties.has(property) && 'color' in value && typeof value.color === 'string') {
             acc.borderColor = value.color;
           }
         });
@@ -88,7 +80,7 @@ export function mapValuesToTokens(tokens: Map<string, AnyTokenList[number]>, val
         // gradient object using the resolved stop colors
         acc[key] = gradientTokenToCss(resolvedToken.value);
       } else if (
-        borderPropertyMap.get(key as Properties)
+        borderProperties.has(key)
         && resolvedToken.type === TokenTypes.BORDER
         && typeof resolvedToken.value === 'object'
         && 'color' in resolvedToken.value && resolvedToken.value.color
@@ -129,6 +121,7 @@ async function readStoredTokens<V>(property: FigmaStorageProperty<V>, isCompress
 
 export async function getTokenData(): Promise<{
   values: TokenStore['values'];
+  groups?: DocumentGroups;
   themes: ThemeObjectsList
   activeTheme: string | Record<string, string>
   updatedAt: string;
@@ -172,7 +165,10 @@ export async function getTokenData(): Promise<{
         acc[key] = typeof groupValues === 'string' ? JSON.parse(groupValues) : groupValues;
         return acc;
       }, {});
+      const groups = storageType.provider === StorageProviderType.LOCAL
+        ? await GroupsProperty.read() : await ClientStorageProperty.read(`${prefix}/groups`);
       return {
+        ...(groups && { groups }),
         values: tokenObject as TokenStore['values'],
         themes,
         activeTheme,

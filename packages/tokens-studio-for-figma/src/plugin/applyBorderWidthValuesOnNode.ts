@@ -4,7 +4,7 @@ import { isPrimitiveValue } from '@/utils/is';
 import { tryApplyVariableId } from '@/utils/tryApplyVariableId';
 import { transformValue } from './helpers';
 import { bindAll, hasNumericField } from './applyNumericFields';
-import { borderSides } from './borderFields';
+import { borderSides } from '@/core/properties/fields';
 
 const strokeFields = borderSides.map(({ field }) => field);
 
