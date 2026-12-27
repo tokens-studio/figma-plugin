@@ -1,4 +1,5 @@
-import type { DocumentGroups } from '@/core/formats/document';
+import type { TokenFormatOptions } from '@/core/formats/keys';
+import type { DocumentSettings } from '@/core/formats/document';
 import { ImportToken } from '@/types/tokens';
 import { isEqual } from './isEqual';
 import { ThemeObject } from '@/types';
@@ -7,7 +8,9 @@ import { RemoteTokenStorageMetadata } from '@/storage/RemoteTokenStorage';
 export type TokenSetChangeType = 'NEW' | 'REMOVE';
 
 export type CompareStateType<Metadata = null> = {
-  groups?: DocumentGroups;
+  tokenFormat?: TokenFormatOptions;
+  groups?: DocumentSettings['groups'];
+  formats?: DocumentSettings['formats'];
   tokens: Record<string, ImportToken[]>
   themes: ImportTheme[]
   metadata?: RemoteTokenStorageMetadata | Metadata

@@ -1,6 +1,8 @@
 import { StorageProviderType } from '@/constants/StorageProviderType';
 import { TokenTypes } from '@/constants/TokenTypes';
-import { compareGitSnapshots, pushGit, revisionChanged } from './gitSync';
+import {
+  compareGitSnapshots, pullGit, pushGit, revisionChanged,
+} from './gitSync';
 
 const snapshot = (value: string) => ({
   tokens: { colors: [{ name: 'primary', type: TokenTypes.COLOR as const, value }] },
@@ -36,6 +38,17 @@ function client() {
 }
 
 describe('Git reconciliation', () => {
+  it('does not acknowledge an unseen commit that lands during a pull', async () => {
+    const storage = client();
+    storage.getCommitSha.mockResolvedValue('before');
+    storage.retrieve.mockImplementation(async () => {
+      storage.getCommitSha.mockResolvedValue('after');
+      return { status: 'success', ...base };
+    });
+    const pulled = await pullGit(storage, context.provider);
+    expect(pulled).toMatchObject({ commitSha: 'before' });
+  });
+
   it('distinguishes local, remote, overlapping and identical changes', () => {
     expect(compareGitSnapshots(base, local, base).outgoing).toEqual(['colors']);
     expect(compareGitSnapshots(base, base, remote).incoming).toEqual(['colors']);
@@ -47,9 +60,11 @@ describe('Git reconciliation', () => {
     const edited = { ...base, groups: { colors: [{ path: '', fields: { $description: 'Palette' } }] } };
     expect(compareGitSnapshots(base, base, edited).incoming).toEqual(['colors']);
     const storage = client();
-    await pushGit(storage, { ...request, remoteChanged: false, local: edited });
-    expect(storage.save).toHaveBeenCalledWith(edited, request.options);
-    expect(storage.saveOptimized).not.toHaveBeenCalled();
+    const changes = { tokens: {}, themes: [], metadata: null };
+    await pushGit(storage, {
+      ...request, changes, remoteChanged: false, local: edited,
+    });
+    expect(storage.saveOptimized).toHaveBeenCalledWith(edited, request.options, { ...changes, extraSets: ['colors'] });
   });
 
   it('preserves empty sets, deletes, themes and order as distinct changes', () => {
@@ -102,6 +117,34 @@ describe('Git reconciliation', () => {
     expect(storage.save).toHaveBeenCalledWith(local, request.options);
     expect(storage.saveOptimized).not.toHaveBeenCalled();
     expect(storage.getLatestCommitDate).not.toHaveBeenCalled();
+  });
+
+  it('checks the accepted revision even before the next poll', async () => {
+    const storage = client();
+    const result = await pushGit(storage, {
+      ...request, verifyBase: true, remoteChanged: false, context: { ...context, commitSha: 'old' },
+    });
+    expect(result.status).toBe('failure');
+    expect(storage.retrieve).toHaveBeenCalledTimes(1);
+    expect(storage.saveOptimized).not.toHaveBeenCalled();
+  });
+
+  it('skips file reads for an unchanged accepted revision', async () => {
+    const storage = client();
+    const result = await pushGit(storage, {
+      ...request, verifyBase: true, remoteChanged: false, context: { ...context, commitSha: 'new' },
+    });
+    expect(result.status).toBe('success');
+    expect(storage.retrieve).not.toHaveBeenCalled();
+  });
+
+  it('compares content when no revision API is available', async () => {
+    const storage = client();
+    const result = await pushGit(storage, {
+      ...request, verifyBase: true, remoteChanged: false, context: { ...context, provider: StorageProviderType.ADO, baseUrl: 'test' },
+    });
+    expect(result.status).toBe('failure');
+    expect(storage.save).not.toHaveBeenCalled();
   });
 
   it('uses provider-specific revision comparisons', async () => {

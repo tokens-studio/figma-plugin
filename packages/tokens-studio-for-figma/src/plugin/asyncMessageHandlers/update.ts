@@ -1,3 +1,4 @@
+import { documentSettings } from '@/core/formats/document';
 import { AsyncMessageChannelHandlers } from '@/AsyncMessageChannel';
 import { AsyncMessageTypes } from '@/types/AsyncMessages';
 import { updateLocalTokensData } from '@/utils/figma';
@@ -16,7 +17,7 @@ export const update: AsyncMessageChannelHandlers[AsyncMessageTypes.UPDATE] = asy
   if (msg.tokenValues && msg.updatedAt) {
     await updateLocalTokensData({
       tokens: msg.tokenValues,
-      ...(msg.groups && { groups: msg.groups }),
+      ...documentSettings(msg),
       themes: msg.themes,
       compressedTokens: msg.compressedTokens,
       compressedThemes: msg.compressedThemes,

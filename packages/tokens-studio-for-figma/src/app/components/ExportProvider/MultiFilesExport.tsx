@@ -23,13 +23,14 @@ export default function MultiFilesExport({ onClose }: Props) {
   const tokens = useSelector(tokensSelector);
   const format = useSelector(tokenFormatSelector);
   const groups = useSelector((state: RootState) => state.tokenState.groups);
+  const formats = useSelector((state: RootState) => state.tokenState.formats);
   const themes = useSelector(themesListSelector);
   const storeTokenIdInJsonEditor = useSelector(storeTokenIdInJsonEditorSelector);
   const seed = useUIDSeed();
 
   const filesChangeset = React.useMemo(() => {
     const changeObj: Record<string, string> = {};
-    Object.entries(convertTokensToObject(tokens, storeTokenIdInJsonEditor, format, groups)).forEach(([key, value]) => {
+    Object.entries(convertTokensToObject(tokens, storeTokenIdInJsonEditor, format, groups, formats)).forEach(([key, value]) => {
       changeObj[`${key}.json`] = JSON.stringify(value, null, 2);
     });
     // Filter out internal metadata from themes before export
@@ -49,7 +50,7 @@ export default function MultiFilesExport({ onClose }: Props) {
     };
     changeObj[`${SystemFilenames.METADATA}.json`] = JSON.stringify(metadata, null, 2);
     return changeObj;
-  }, [tokens, themes, storeTokenIdInJsonEditor, format, groups]);
+  }, [tokens, themes, storeTokenIdInJsonEditor, format, groups, formats]);
 
   const downLoadDataAsZip = React.useCallback(() => {
     const zip = new JSZip();

@@ -1,11 +1,14 @@
-import type { DocumentGroups } from '@/core/formats/document';
+import type { TokenFormatOptions } from '@/core/formats/keys';
+import type { DocumentSettings } from '@/core/formats/document';
 import { RemoteTokenStorageMetadata } from '@/storage/RemoteTokenStorage';
 import { ThemeObjectsList } from './ThemeObjectsList';
 import { AnyTokenList } from './tokens';
 
 type RemoteResponseSuccess<Metadata = unknown> = {
   status: 'success',
-  groups?: DocumentGroups;
+  tokenFormat?: TokenFormatOptions;
+  groups?: DocumentSettings['groups'];
+  formats?: DocumentSettings['formats'];
   tokens: Record<string, AnyTokenList>
   themes: ThemeObjectsList
   metadata?: RemoteTokenStorageMetadata & Metadata | null

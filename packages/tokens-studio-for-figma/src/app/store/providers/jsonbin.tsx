@@ -1,6 +1,9 @@
 import { useDispatch, useSelector } from 'react-redux';
 import { useCallback, useMemo } from 'react';
 import compact from 'just-compact';
+import { tokenFormatSelector } from '@/selectors/tokenFormatSelector';
+import type { RootState } from '@/app/store';
+import { documentSettings } from '@/core/formats/document';
 import { Dispatch } from '@/app/store';
 import { notifyToUI } from '../../../plugin/notifiers';
 import pjs from '../../../../package.json';
@@ -23,6 +26,7 @@ import { categorizeError } from '@/utils/error/categorizeError';
 
 export async function updateJSONBinTokens({
   tokens, themes, context, updatedAt, oldUpdatedAt = null, storeTokenIdInJsonEditor,
+  tokenFormat, groups, formats,
 }: UpdateRemoteFunctionPayload) {
   const { id, secret } = context;
   try {
@@ -31,6 +35,7 @@ export async function updateJSONBinTokens({
     const storage = new JSONBinTokenStorage(id, secret);
 
     const payload = {
+      ...documentSettings({ groups, formats }),
       tokens,
       themes,
       metadata: {
@@ -41,7 +46,7 @@ export async function updateJSONBinTokens({
     };
 
     if (oldUpdatedAt) {
-      const remoteTokens = await storage.retrieve();
+      const remoteTokens = await storage.retrieve({ preserveFormat: true });
       if (remoteTokens?.status === 'failure') {
         notifyToUI('Error updating JSONBin, check console (F12)', { error: true });
         console.log('Error updating jsonbin', remoteTokens?.errorMessage);
@@ -53,7 +58,7 @@ export async function updateJSONBinTokens({
 
       const comparison = await compareUpdatedAt(oldUpdatedAt, remoteTokens?.metadata?.updatedAt ?? '');
       if (comparison === 'remote_older') {
-        if (await storage.save(payload, { storeTokenIdInJsonEditor })) {
+        if (await storage.save(payload, { storeTokenIdInJsonEditor, format: tokenFormat })) {
           return payload;
         }
       } else {
@@ -62,7 +67,7 @@ export async function updateJSONBinTokens({
         // B) Overwrite Remote changes
         notifyToUI('Error updating tokens as remote is newer, please update first', { error: true });
       }
-    } else if (await storage.save(payload, { storeTokenIdInJsonEditor })) {
+    } else if (await storage.save(payload, { storeTokenIdInJsonEditor, format: tokenFormat })) {
       return payload;
     }
   } catch (e) {
@@ -77,6 +82,9 @@ export function useJSONbin() {
   const dispatch = useDispatch<Dispatch>();
   const { setStorageType } = useStorage();
   const tokens = useSelector(tokensSelector);
+  const groups = useSelector((state: RootState) => state.tokenState.groups);
+  const formats = useSelector((state: RootState) => state.tokenState.formats);
+  const tokenFormat = useSelector(tokenFormatSelector);
   const themes = useSelector(themesListSelector);
   const activeTheme = useSelector(activeThemeSelector);
   const usedTokenSets = useSelector(usedTokenSetSelector);
@@ -98,6 +106,8 @@ export function useJSONbin() {
           themes,
           updatedAt,
           storeTokenIdInJsonEditor,
+          tokenFormat,
+          ...documentSettings({ groups, formats }),
           dispatch,
         });
         AsyncMessageChannel.ReactInstance.message({
@@ -119,7 +129,7 @@ export function useJSONbin() {
       console.error(e);
     }
     return null;
-  }, [dispatch, themes, tokens]);
+  }, [dispatch, themes, tokens, tokenFormat, groups, formats, storeTokenIdInJsonEditor]);
 
   // Read tokens from JSONBin
   const pullTokensFromJSONBin = useCallback(async (context: Extract<StorageTypeCredentials, { provider: StorageProviderType.JSONBIN }>): Promise<RemoteResponseData | null> => {
@@ -134,7 +144,7 @@ export function useJSONbin() {
     }
     try {
       const storage = new JSONBinTokenStorage(id, secret);
-      const data = await storage.retrieve();
+      const data = await storage.retrieve({ preserveFormat: true });
       dispatch.uiState.setProjectURL('https://jsonbin.io/app/bins');
 
       AsyncMessageChannel.ReactInstance.message({
@@ -158,7 +168,7 @@ export function useJSONbin() {
         return {
           ...data,
           metadata: {
-            tokenSetOrder: Object.keys(data.tokens),
+            tokenSetOrder: data.metadata.tokenSetOrder ?? Object.keys(data.tokens),
           },
         };
       }
@@ -215,6 +225,8 @@ export function useJSONbin() {
         shouldSetInDocument: true,
       });
       dispatch.tokenState.setTokenData({
+        ...documentSettings(content),
+        ...(content.tokenFormat && { tokenFormat: content.tokenFormat }),
         values: applyTokenSetOrder(content.tokens, content.metadata?.tokenSetOrder),
         themes: content.themes,
         usedTokenSet: usedTokenSets,
@@ -222,11 +234,12 @@ export function useJSONbin() {
         hasChangedRemote: true,
       });
       dispatch.tokenState.setRemoteData({
+        ...documentSettings(content),
         tokens: applyTokenSetOrder(content.tokens, content.metadata?.tokenSetOrder),
         themes: content.themes,
-        metadata: { tokenSetOrder: Object.keys(tokens) },
+        metadata: { tokenSetOrder: content.metadata?.tokenSetOrder ?? Object.keys(content.tokens) },
       });
-      const stringifiedRemoteTokens = JSON.stringify(compact([applyTokenSetOrder(content.tokens, content.metadata?.tokenSetOrder), content.themes, TokenFormat.format]), null, 2);
+      const stringifiedRemoteTokens = JSON.stringify(compact([applyTokenSetOrder(content.tokens, content.metadata?.tokenSetOrder), content.themes, content.tokenFormat ?? TokenFormat.format]), null, 2);
       dispatch.tokenState.setLastSyncedState(stringifiedRemoteTokens);
       return content;
     }

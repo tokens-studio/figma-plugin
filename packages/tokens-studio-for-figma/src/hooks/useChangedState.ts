@@ -19,6 +19,7 @@ import { tokenFormatSelector } from '@/selectors/tokenFormatSelector';
 export function useChangedState() {
   const remoteData = useSelector(remoteDataSelector);
   const groups = useSelector((state: RootState) => state.tokenState.groups);
+  const formats = useSelector((state: RootState) => state.tokenState.formats);
   const tokens = useSelector(tokensSelector);
   const themes = useSelector(themesListSelector);
   const storageType = useSelector(storageTypeSelector);
@@ -60,7 +61,7 @@ export function useChangedState() {
   }, [remoteData, tokens, themes, buildMetadata]);
 
   const hasChanges = useMemo(() => !compareLastSyncedState(tokens, themes, lastSyncedState, tokenFormat)
-      || (isGitProvider(storageType) && !isEqual(groups ?? {}, remoteData.groups ?? {})), [tokens, themes, lastSyncedState, tokenFormat, groups, remoteData.groups, storageType]);
+      || (isGitProvider(storageType) && (!isEqual(groups ?? {}, remoteData.groups ?? {}) || !isEqual(formats ?? {}, remoteData.formats ?? {}))), [tokens, themes, lastSyncedState, tokenFormat, groups, formats, remoteData, storageType]);
 
   // Move the dispatch call to useEffect to avoid setState during render
   useEffect(() => {

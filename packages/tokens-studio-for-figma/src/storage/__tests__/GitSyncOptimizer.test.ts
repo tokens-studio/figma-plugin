@@ -15,6 +15,22 @@ const existingToken: SingleToken = {
 };
 
 describe('GitSyncOptimizer', () => {
+  it('serializes only the selected sets, including group-only changes and file deletions', () => {
+    const untouched = { ...existingToken, get value(): string { throw new Error('unnecessary serialization'); } };
+    const data = {
+      tokens: { global: [existingToken], other: [untouched] },
+      groups: { global: [{ path: '', fields: { $description: 'updated' } }] },
+      themes: [],
+    };
+    const changes: ChangedState = {
+      extraSets: ['global'], tokens: {}, themes: [], metadata: null, tokenSetChanges: { deleted: 'REMOVE' },
+    };
+    const result = GitSyncOptimizer.optimizeSync(data, saveOptions, changes);
+    expect(result.filteredFiles.map((file) => file.type === 'tokenSet' && file.name)).toEqual(['global']);
+    expect(result.filteredFiles[0].data).toMatchObject({ $description: 'updated' });
+    expect(result.filesToDelete).toEqual(['deleted.json']);
+  });
+
   it('writes only sets with token-level changes plus themes/metadata when changed', () => {
     const data: RemoteTokenStorageData<GitStorageSaveOptions> = {
       tokens: { global: [existingToken], other: [existingToken] },

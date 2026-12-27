@@ -1,5 +1,6 @@
 import compact from 'just-compact';
-import type { DocumentGroups } from '@/core/formats/document';
+import { readSettings } from '@/figmaStorage/documentCodec';
+import type { DocumentSettings } from '@/core/formats/document';
 import { GroupsProperty } from '@/figmaStorage/GroupsProperty';
 import { CollapsedTokenSetsProperty } from '@/figmaStorage/CollapsedTokenSetsProperty';
 import type { FigmaStorageProperty } from '@/figmaStorage/FigmaStorageProperty';
@@ -121,7 +122,8 @@ async function readStoredTokens<V>(property: FigmaStorageProperty<V>, isCompress
 
 export async function getTokenData(): Promise<{
   values: TokenStore['values'];
-  groups?: DocumentGroups;
+  groups?: DocumentSettings['groups'];
+  formats?: DocumentSettings['formats'];
   themes: ThemeObjectsList
   activeTheme: string | Record<string, string>
   updatedAt: string;
@@ -165,10 +167,10 @@ export async function getTokenData(): Promise<{
         acc[key] = typeof groupValues === 'string' ? JSON.parse(groupValues) : groupValues;
         return acc;
       }, {});
-      const groups = storageType.provider === StorageProviderType.LOCAL
-        ? await GroupsProperty.read() : await ClientStorageProperty.read(`${prefix}/groups`);
+      const settings = storageType.provider === StorageProviderType.LOCAL
+        ? await GroupsProperty.read() : readSettings(await ClientStorageProperty.read(`${prefix}/groups`));
       return {
-        ...(groups && { groups }),
+        ...settings,
         values: tokenObject as TokenStore['values'],
         themes,
         activeTheme,

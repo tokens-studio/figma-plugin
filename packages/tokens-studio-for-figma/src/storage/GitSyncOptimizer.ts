@@ -10,6 +10,7 @@ export type OptimizedSyncResult = {
 
 export type ChangedState = {
   tokens: Record<string, any[]>;
+  extraSets?: string[];
   themes: any[];
   metadata: any;
   // Set-level additions/removals (see findDifferentState). Empty sets produce
@@ -34,10 +35,15 @@ export class GitSyncOptimizer {
     saveOptions: GitStorageSaveOption,
     changedState: ChangedState,
   ): OptimizedSyncResult {
-    const filteredFiles = buildRemoteFiles(data, saveOptions).filter((file) => {
+    // Select before serialization. A single edit must not rebuild every file.
+    const extra = new Set(changedState.extraSets);
+    const tokens = Object.fromEntries(Object.entries(data.tokens).filter(([name]) => (
+      extra.has(name) || changedState.tokens[name]?.length > 0 || changedState.tokenSetChanges?.[name] === 'NEW'
+    )));
+    const filteredFiles = buildRemoteFiles({ ...data, tokens }, saveOptions).filter((file) => {
       if (file.type === 'themes') return changedState.themes.length > 0;
       if (file.type === 'metadata') return Boolean(changedState.metadata);
-      return changedState.tokens[file.name]?.length > 0 || changedState.tokenSetChanges?.[file.name] === 'NEW';
+      return true;
     });
 
     // Empty sets have no token changes. Non-empty removals can appear in both lists.

@@ -1,5 +1,6 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { Selector } from 'reselect';
+import { TokenFormatOptions } from '@/core/formats/keys';
 import useRemoteTokens from './remoteTokens';
 import { hasRemoteChangeSelector } from './providers/useGitProvider';
 import { StorageTypeCredentials, StorageTypeFormValues } from '@/types/StorageType';
@@ -306,6 +307,18 @@ describe('remoteTokens', () => {
     mockRemoteChanged = false;
   });
 
+  it('uses the conversion format even if the current render still has the old selector value', async () => {
+    mockPushDialog.mockResolvedValueOnce({ commitMessage: 'Convert', customBranch: 'conversion' });
+    mockSave.mockResolvedValueOnce(true);
+    await result.current.pushTokens({ context: gitHubContext as StorageTypeCredentials, format: TokenFormatOptions.DTCG });
+    expect(mockSave).toHaveBeenCalledWith(
+      expect.objectContaining({ tokenFormat: TokenFormatOptions.DTCG }),
+      expect.objectContaining({ format: TokenFormatOptions.DTCG }),
+    );
+    expect(mockSetRemoteData).toHaveBeenCalledWith(expect.objectContaining({ tokenFormat: TokenFormatOptions.DTCG }));
+    expect(mockSetTokenData).not.toHaveBeenCalled();
+  });
+
   it('blocks a stale push without changing the last accepted snapshot', async () => {
     mockRemoteChanged = true;
     const hook = renderHook(() => useRemoteTokens());
@@ -318,6 +331,15 @@ describe('remoteTokens', () => {
     expect(mockSetLastSyncedState).not.toHaveBeenCalled();
     expect(mockClosePushDialog).toHaveBeenCalled();
     expect(notifyToUI).toHaveBeenCalledWith(expect.stringContaining('incoming'), { error: true });
+  });
+
+  it('does not apply URL data before the pull is accepted', async () => {
+    mockRetrieve.mockResolvedValueOnce({ status: 'success', tokens: { incoming: [] }, themes: [] });
+    mockShowPullDialog.mockResolvedValueOnce(false);
+    await result.current.pullTokens({ context: urlContext as StorageTypeCredentials });
+    expect(mockSetRemoteData).toHaveBeenLastCalledWith({ tokens: {}, themes: [], metadata: null });
+    expect(mockSetLastSyncedState).not.toHaveBeenCalled();
+    expect(mockSetTokenData).not.toHaveBeenCalled();
   });
 
   it('keeps the previous Git base if a pull preview is declined', async () => {
@@ -607,10 +629,9 @@ describe('remoteTokens', () => {
       if (context === gitHubContext || context === gitLabContext || context === adoContext || context === bitbucketContext) {
         await waitFor(() => { result.current.pushTokens({ context: context as StorageTypeCredentials }); });
 
-        expect(mockSetTokenData).toBeCalledWith({
-          activeTheme: {}, hasChangedRemote: true, themes: [{ id: 'light', name: 'Light', selectedTokenSets: { global: 'enabled' } }], usedTokenSet: {}, values: { global: [{ name: 'white', type: 'color', value: '#ffffff' }] },
-        });
+        expect(mockSetTokenData).not.toHaveBeenCalled();
         expect(mockSetRemoteData).toBeCalledWith({
+          tokenFormat: 'legacy',
           tokens: { global: [{ name: 'white', type: 'color', value: '#ffffff' }] },
           themes: [{
             id: 'light',

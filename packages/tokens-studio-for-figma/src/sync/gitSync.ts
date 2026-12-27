@@ -50,12 +50,15 @@ export async function revisionChanged(client: Client, context: GitCredentials) {
 }
 
 export async function pullGit(client: Client, provider: Provider) {
-  const content = await client.retrieve();
+  // Sample before reading. A commit arriving during the read can trigger a
+  // redundant comparison later, but can never be acknowledged sight unseen.
+  const revision = await readRevision(client, provider);
+  const content = await client.retrieve({ preserveFormat: true });
   if (!content || content.status === 'failure') return content;
   return {
     ...content,
     tokens: applyTokenSetOrder(content.tokens, content.metadata?.tokenSetOrder ?? Object.keys(content.tokens)),
-    ...await readRevision(client, provider),
+    ...revision,
   };
 }
 
@@ -73,7 +76,10 @@ export function compareGitSnapshots(base: Snapshot, local: Snapshot, remote: Sna
   }
 
   const names = new Set([...Object.keys(base.tokens), ...Object.keys(local.tokens), ...Object.keys(remote.tokens)]);
-  const file = (data: Snapshot, name: string) => [data.tokens[name], data.groups?.[name]];
+  const file = (data: Snapshot, name: string) => [
+    data.tokens[name], data.groups?.[name],
+    base.tokenFormat && data.tokens[name] ? data.formats?.[name] ?? data.tokenFormat : undefined,
+  ];
   names.forEach((name) => compare(name, file(base, name), file(local, name), file(remote, name)));
   compare('$themes', base.themes, local.themes, remote.themes);
   const metadata = (data: Snapshot) => data.metadata ?? { tokenSetOrder: Object.keys(data.tokens) };
@@ -87,6 +93,8 @@ type PushRequest = {
   local: Snapshot;
   base: Snapshot;
   remoteChanged: boolean;
+  verifyBase?: boolean;
+  conversion?: boolean;
   multiFileEnabled: boolean;
   changes: ChangedState;
   options: GitStorageSaveOption;
@@ -96,15 +104,46 @@ function failure(errorMessage: string) {
   return { status: 'failure', errorMessage } as const;
 }
 
+// Only skip the content read if the provider can prove the accepted revision is current.
+// A missing revision, a failed poll or a provider without a revision API requires a fresh read.
+async function needsComparison(client: Client, {
+  context, branch, remoteChanged, verifyBase,
+}: PushRequest) {
+  if (branch && branch !== context.branch) return false;
+  if (remoteChanged) return true;
+  if (!verifyBase) return false;
+  const revision = await readRevision(client, context.provider);
+  if (context.provider === StorageProviderType.GITHUB && context.commitSha) {
+    return context.commitSha !== revision.commitSha;
+  }
+  if (context.provider === StorageProviderType.GITLAB && context.commitDate && revision.commitDate) {
+    return new Date(context.commitDate).getTime() !== new Date(revision.commitDate).getTime();
+  }
+  return true;
+}
+
+function extraChangedSets({
+  base, local, changes, conversion,
+}: PushRequest) {
+  return Object.keys(local.tokens).filter((name) => {
+    if (changes.tokens[name]?.length || changes.tokenSetChanges?.[name]) return false;
+    const before = base.formats?.[name] ?? base.tokenFormat;
+    const after = local.formats?.[name] ?? local.tokenFormat;
+    return conversion || (before && after && before !== after)
+      || !isEqual(base.groups?.[name], local.groups?.[name])
+      || !isEqual(base.tokens[name], local.tokens[name]);
+  });
+}
+
 export async function pushGit(client: Client, request: PushRequest) {
   const {
-    context, branch, local, base, remoteChanged, multiFileEnabled, changes, options,
+    context, branch, local, base, multiFileEnabled, changes, options,
   } = request;
   if (branch) client.selectBranch(branch);
 
   // The revision poll describes the current branch only. A push to a new branch
   // is also how the user can preserve local work before reconciling changes.
-  if (remoteChanged && (!branch || branch === context.branch)) {
+  if (await needsComparison(client, request)) {
     const remote = await client.retrieve({ preserveFormat: true });
     if (!remote) return failure('The remote token files are missing. Check the branch and path before pushing.');
     if (remote.status === 'failure') return failure(remote.errorMessage);
@@ -116,13 +155,12 @@ export async function pushGit(client: Client, request: PushRequest) {
     }
   }
 
-  const hasChanges = Object.keys(changes.tokens).length || changes.themes.length || changes.metadata || changes.tokenSetChanges;
-  // The token-level optimizer cannot represent a metadata-only change to a group.
-  const groupsChanged = !isEqual(base.groups ?? {}, local.groups ?? {});
-  const incremental = !groupsChanged && gitCapabilities[context.provider].incremental && multiFileEnabled && context.filePath
-    && !context.filePath.endsWith('.json') && hasChanges;
-  const saved = incremental && client.saveOptimized
-    ? await client.saveOptimized(local, options, changes)
+  const incremental = gitCapabilities[context.provider].incremental && multiFileEnabled && context.filePath
+    && !context.filePath.endsWith('.json');
+  const extraSets = incremental ? extraChangedSets(request) : [];
+  const hasChanges = extraSets.length || Object.keys(changes.tokens).length || changes.themes.length || changes.metadata || changes.tokenSetChanges;
+  const saved = incremental && client.saveOptimized && hasChanges
+    ? await client.saveOptimized(local, options, extraSets.length ? { ...changes, extraSets } : changes)
     : await client.save(local, options);
   if (saved === false) return failure('The Git provider did not save the token files. Check the branch and try again.');
   return { status: 'success', revision: await readRevision(client, context.provider) } as const;

@@ -95,6 +95,7 @@ export default function useTokens() {
   ];
   const tokenFormat = useSelector(tokenFormatSelector);
   const groups = useSelector((state: RootState) => state.tokenState.groups);
+  const formats = useSelector((state: RootState) => state.tokenState.formats);
 
   // Helper function to detect if a token value is a gradient
   const isGradientValue = useCallback((value: any): boolean => {
@@ -130,6 +131,7 @@ export default function useTokens() {
       const tokenSets = includeAllTokens ? Object.keys(tokens) : [activeTokenSet];
       return formatTokens({
         format: tokenFormat,
+        formats,
         groups,
         tokens,
         tokenSets,
@@ -143,13 +145,13 @@ export default function useTokens() {
         storeTokenIdInJsonEditor,
       });
     },
-    [tokens, activeTokenSet, storeTokenIdInJsonEditor, tokensContext.resolvedTokens, tokenFormat, groups],
+    [tokens, activeTokenSet, storeTokenIdInJsonEditor, tokensContext.resolvedTokens, tokenFormat, groups, formats],
   );
 
   // Returns stringified tokens for the JSON editor
   const getStringTokens = useCallback(
-    () => stringifyTokens(tokens, activeTokenSet, storeTokenIdInJsonEditor, tokenFormat, groups),
-    [tokens, activeTokenSet, storeTokenIdInJsonEditor, tokenFormat, groups],
+    () => stringifyTokens(tokens, activeTokenSet, storeTokenIdInJsonEditor, formats?.[activeTokenSet] ?? tokenFormat, groups),
+    [tokens, activeTokenSet, storeTokenIdInJsonEditor, tokenFormat, groups, formats],
   );
 
   // handles updating JSON

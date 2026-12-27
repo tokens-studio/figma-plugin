@@ -33,7 +33,7 @@ export function pullTokensFactory(
     const loadLocal = () => {
       if (!local) return;
       if (local.tokenFormat) dispatch.tokenState.setTokenFormat(local.tokenFormat);
-      dispatch.tokenState.setTokenData({ ...local, activeTheme });
+      dispatch.tokenState.setTokenData({ ...local, tokenFormat: local.tokenFormat ?? undefined, activeTheme });
     };
 
     if (storageType.provider === StorageProviderType.LOCAL || !Object.values(StorageProviderType).includes(storageType.provider)) {

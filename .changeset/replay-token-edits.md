@@ -3,3 +3,5 @@
 ---
 
 You can now redo token edits after undoing them. Undoing a rename also restores references in other token sets. Git pushes stop when a detected remote change would be overwritten, and canceling startup prevents a late pull from reopening the Tokens tab.
+
+Projects mixing Legacy and DTCG sets keep each file's format until you choose to convert the project. Edits made during a Git push stay in the editor.

@@ -30,7 +30,8 @@ function createTokens(count: number, $extensions = {}): Record<string, AnyTokenL
 describe('local tokens around the size limit of Figma', () => {
   const file = new Map<string, string>();
 
-  const save = (tokens: Record<string, AnyTokenList>, groups?: DocumentGroups) => updateLocalTokensData({
+  const save = (tokens: Record<string, AnyTokenList>, groups?: DocumentGroups, formats?: Record<string, TokenFormatOptions>) => updateLocalTokensData({
+    formats,
     groups,
     tokens,
     themes: [],
@@ -60,6 +61,15 @@ describe('local tokens around the size limit of Figma', () => {
   afterEach(() => {
     mockRootGetSharedPluginData.mockReset();
     mockRootSetSharedPluginData.mockReset();
+  });
+
+  it('reopens a mixed-format project and clears overrides after an explicit conversion', async () => {
+    const tokens = { ...createTokens(1), other: [] };
+    const formats = { primitives: TokenFormatOptions.DTCG, other: TokenFormatOptions.Legacy };
+    await save(tokens, undefined, formats);
+    expect((await getTokenData())?.formats).toEqual(formats);
+    await save(tokens);
+    expect((await getTokenData())?.formats).toBeUndefined();
   });
 
   it('stores optional group fields separately and removes them when cleared', async () => {

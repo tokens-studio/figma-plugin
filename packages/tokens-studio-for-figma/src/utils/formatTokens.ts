@@ -11,6 +11,7 @@ import { TokenFormat, TokenFormatOptions } from '@/plugin/TokenFormatStoreClass'
 type Options = {
   format?: TokenFormatOptions;
   groups?: DocumentGroups;
+  formats?: Record<string, TokenFormatOptions>;
   tokens: Record<string, AnyTokenList>;
   tokenSets: string[];
   resolvedTokens: AnyTokenList;
@@ -27,7 +28,8 @@ export default function formatTokens({
   tokens,
   tokenSets,
   resolvedTokens: _resolvedTokens,
-  format = TokenFormat.format,
+  format: fallback = TokenFormat.format,
+  formats,
   groups,
   includeAllTokens = false,
   includeParent = true,
@@ -41,6 +43,7 @@ export default function formatTokens({
 
   const tokenObj = {};
   tokenSets.forEach((tokenSet) => {
+    const format = formats?.[tokenSet] ?? fallback;
     tokens[tokenSet]?.forEach((token) => {
       const { name, ...tokenWithoutName } = removeTokenId(token, !storeTokenIdInJsonEditor);
 

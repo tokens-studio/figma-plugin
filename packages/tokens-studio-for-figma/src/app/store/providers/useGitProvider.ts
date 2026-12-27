@@ -20,7 +20,8 @@ import { ErrorMessages } from '@/constants/ErrorMessages';
 import { applyTokenSetOrder } from '@/utils/tokenset';
 import type { PushOverrides } from '../remoteTokens';
 import { categorizeError } from '@/utils/error/categorizeError';
-import { getFormat, setFormat } from '@/plugin/TokenFormatStoreClass';
+import { TokenFormatOptions } from '@/core/formats/keys';
+import { documentSettings } from '@/core/formats/document';
 import { tokenFormatSelector } from '@/selectors/tokenFormatSelector';
 import { isGitProvider } from '@/utils/is';
 import removeIdPropertyFromTokens from '@/utils/removeIdPropertyFromTokens';
@@ -42,6 +43,7 @@ export const hasRemoteChangeSelector = (state: RootState) => state.uiState.hasRe
 export function useGitProvider() {
   const base = useSelector(remoteDataSelector);
   const groups = useSelector((state: RootState) => state.tokenState.groups);
+  const formats = useSelector((state: RootState) => state.tokenState.formats);
   const api = useSelector(apiSelector);
   const remoteChanged = useSelector(hasRemoteChangeSelector);
   // A revision poll may finish while the user is writing the commit message.
@@ -79,7 +81,7 @@ export function useGitProvider() {
     }
   }, [checkAccess, isProUser, localApiState]);
 
-  const push = useCallback(async (context: GitCredentials, overrides?: PushOverrides): Promise<RemoteResponseData> => {
+  const push = useCallback(async (context: GitCredentials, overrides?: PushOverrides, conversion?: TokenFormatOptions): Promise<RemoteResponseData> => {
     const client = await createGitClient(context, isProUser);
     dispatch.uiState.setLocalApiState({ ...context });
     const settings = await pushDialog({ state: 'initial', overrides });
@@ -93,13 +95,15 @@ export function useGitProvider() {
 
     const { commitMessage, customBranch } = settings;
     try {
+      const outputFormat = conversion ?? format;
       const sameTarget = api?.provider === context.provider && api.id === context.id
         && api.filePath === context.filePath && api.branch === context.branch && api.baseUrl === context.baseUrl;
       const data = {
         tokens,
         themes,
+        tokenFormat: outputFormat,
         metadata: { ...(sameTarget && base.metadata), tokenSetOrder: Object.keys(tokens) },
-        ...(groups && Object.keys(groups).length && { groups }),
+        ...documentSettings({ groups, formats: conversion ? undefined : formats }),
       };
       const result = await pushGit(client, {
         context,
@@ -107,9 +111,11 @@ export function useGitProvider() {
         local: data,
         base,
         remoteChanged: (pendingChange.current || remoteChanged) && sameTarget,
+        verifyBase: sameTarget && (!!base.metadata || !!base.themes.length || !!Object.keys(base.tokens).length),
+        conversion: !!conversion,
         multiFileEnabled: isProUser,
         changes: { ...changedPushState, metadata: changedPushState.metadata || null },
-        options: { commitMessage, storeTokenIdInJsonEditor, format },
+        options: { commitMessage, storeTokenIdInJsonEditor, format: outputFormat },
       });
       if (result.status === 'failure') {
         closePushDialog();
@@ -120,12 +126,11 @@ export function useGitProvider() {
       dispatch.uiState.setHasRemoteChange(false);
       dispatch.uiState.setLocalApiState({ ...localApiState, branch: customBranch } as GitCredentials);
       dispatch.uiState.setApiData({ ...context, branch: customBranch, ...revision });
-      dispatch.tokenState.setTokenData({
-        values: tokens, themes, usedTokenSet, activeTheme, hasChangedRemote: true, ...(data.groups && { groups: data.groups }),
-      });
+      // Acknowledge the snapshot we sent. The editor may already have newer
+      // changes (including its undo history) by the time the write completes.
       dispatch.tokenState.setRemoteData(data);
+      dispatch.tokenState.setLastSyncedState(JSON.stringify(compact([removeIdPropertyFromTokens(tokens), themes, outputFormat]), null, 2));
       if (gitCapabilities[context.provider].previousBranch) dispatch.branchState.setBranches(await client.fetchBranches());
-      dispatch.tokenState.setLastSyncedState(JSON.stringify(compact([removeIdPropertyFromTokens(tokens), themes, format]), null, 2));
       pushDialog({ state: 'success' });
       return {
         status: 'success', tokens, themes, ...(context.provider === StorageProviderType.GITLAB ? { metadata: {} } : {}),
@@ -138,7 +143,7 @@ export function useGitProvider() {
       }
       return failure(categorizeError(error, { provider: context.provider, operation: 'push', hasCredentials: true }).message);
     }
-  }, [groups, base, api, remoteChanged, format, isProUser, dispatch, pushDialog, closePushDialog, tokens, themes, localApiState, usedTokenSet, activeTheme, changedPushState, storeTokenIdInJsonEditor]);
+  }, [formats, groups, base, api, remoteChanged, format, isProUser, dispatch, pushDialog, closePushDialog, tokens, themes, localApiState, changedPushState, storeTokenIdInJsonEditor]);
 
   const pull = useCallback(async (context: GitCredentials): Promise<RemoteResponseData | null> => {
     const client = await createGitClient(context, isProUser);
@@ -159,17 +164,18 @@ export function useGitProvider() {
       if (!branches?.length) return failure(ErrorMessages.EMPTY_BRANCH_ERROR);
 
       await checkAccess(client, provider);
-      const previousFormat = getFormat();
-      const content = await client.retrieve();
+      const revision = await readRevision(client, provider);
+      const content = await client.retrieve({ preserveFormat: true });
       if (!content) return await push(context);
       if (content.status === 'failure') return failure(content.errorMessage);
 
-      const detectedFormat = getFormat();
+      const detectedFormat = content.tokenFormat ?? format;
       const order = Object.keys(tokens);
       if (isEqual(content.tokens, tokens) && isEqual(content.themes, themes) && isEqual(content.groups ?? {}, groups ?? {})
+        && isEqual(content.formats ?? {}, formats ?? {}) && detectedFormat === format
         && isEqual(content.metadata?.tokenSetOrder ?? order, order)) {
         dispatch.tokenState.setRemoteData({
-          tokens, themes, metadata: content.metadata, ...(content.groups && { groups: content.groups }),
+          tokens, themes, metadata: content.metadata, ...documentSettings(content), ...(content.tokenFormat && { tokenFormat: content.tokenFormat }),
         });
         return content;
       }
@@ -179,24 +185,23 @@ export function useGitProvider() {
         description: 'Your repo already contains tokens, do you want to pull these now?',
       });
       if (!confirmed) {
-        setFormat(previousFormat);
         dispatch.uiState.setHasRemoteChange(true);
         return content;
       }
       dispatch.uiState.setHasRemoteChange(false);
 
-      const revision = await readRevision(client, provider);
       const values = applyTokenSetOrder(content.tokens, content.metadata?.tokenSetOrder);
       dispatch.tokenState.setTokenData({
         values,
-        ...(content.groups && { groups: content.groups }),
+        ...(content.tokenFormat && { tokenFormat: content.tokenFormat }),
+        ...documentSettings(content),
         themes: content.themes,
         activeTheme,
         usedTokenSet,
         ...(provider !== StorageProviderType.BITBUCKET && { hasChangedRemote: true }),
       });
       dispatch.tokenState.setRemoteData({
-        tokens: values, themes: content.themes, metadata: content.metadata, ...(content.groups && { groups: content.groups }),
+        tokens: values, themes: content.themes, metadata: content.metadata, ...documentSettings(content), ...(content.tokenFormat && { tokenFormat: content.tokenFormat }),
       });
       const tracksRevision = gitCapabilities[provider].revision !== null;
       const snapshot = tracksRevision ? content.tokens : values;
@@ -215,7 +220,7 @@ export function useGitProvider() {
       notifyToUI(parsing ? 'Failed to parse token file - check JSON format' : message, { error: true });
       return failure(message);
     }
-  }, [isProUser, dispatch, checkAccess, push, tokens, themes, groups, confirm, activeTheme, usedTokenSet]);
+  }, [isProUser, dispatch, checkAccess, push, tokens, themes, groups, formats, format, confirm, activeTheme, usedTokenSet]);
 
   const addCredentials = useCallback(async (credentials: GitCredentials) => {
     const branch = 'branch' in localApiState ? localApiState.branch : undefined;

@@ -1,6 +1,7 @@
 import { useDispatch, useSelector } from 'react-redux';
 import { useCallback, useMemo } from 'react';
 import compact from 'just-compact';
+import { documentSettings } from '@/core/formats/document';
 import { Dispatch } from '@/app/store';
 import { notifyToUI } from '../../../plugin/notifiers';
 import { UrlTokenStorage } from '@/storage/UrlTokenStorage';
@@ -27,7 +28,7 @@ export default function useURL() {
   ), []);
 
   // Read tokens from URL
-  const pullTokensFromURL = useCallback(async (context: UrlCredentials): Promise<RemoteResponseData | null> => {
+  const pullTokensFromURL = useCallback(async (context: UrlCredentials, connect = true): Promise<RemoteResponseData | null> => {
     const {
       id, secret, name, internalId,
     } = context;
@@ -40,8 +41,8 @@ export default function useURL() {
     const storage = storageClientFactory(context);
 
     try {
-      const content = await storage.retrieve();
-      dispatch.uiState.setProjectURL(id);
+      const content = await storage.retrieve({ preserveFormat: true });
+
       if (content?.status === 'failure') {
         return {
           status: 'failure',
@@ -49,30 +50,31 @@ export default function useURL() {
         };
       }
       if (content) {
-        AsyncMessageChannel.ReactInstance.message({
-          type: AsyncMessageTypes.CREDENTIALS,
-          credential: {
-            id,
-            internalId,
-            name,
-            secret,
-            provider: StorageProviderType.URL,
-          },
-        });
-
-        if (content.tokens && Object.keys(content.tokens).length) {
+        const tokens = applyTokenSetOrder(content.tokens ?? {}, content.metadata?.tokenSetOrder);
+        if (Object.keys(tokens).length) {
+          if (!connect) return { ...content, tokens };
+          dispatch.uiState.setProjectURL(id);
+          AsyncMessageChannel.ReactInstance.message({
+            type: AsyncMessageTypes.CREDENTIALS,
+            credential: {
+              id, internalId, name, secret, provider: StorageProviderType.URL,
+            },
+          });
           dispatch.tokenState.setTokenData({
-            values: applyTokenSetOrder(content.tokens, content.metadata?.tokenSetOrder),
+            ...documentSettings(content),
+            ...(content.tokenFormat && { tokenFormat: content.tokenFormat }),
+            values: tokens,
             themes: content.themes,
             usedTokenSet: usedTokenSets,
             activeTheme,
           });
           dispatch.tokenState.setRemoteData({
-            tokens: applyTokenSetOrder(content.tokens, content.metadata?.tokenSetOrder),
+            ...documentSettings(content),
+            tokens,
             themes: content.themes,
             metadata: content.metadata,
           });
-          const stringifiedRemoteTokens = JSON.stringify(compact([applyTokenSetOrder(content.tokens, content.metadata?.tokenSetOrder), content.themes, TokenFormat.format]), null, 2);
+          const stringifiedRemoteTokens = JSON.stringify(compact([tokens, content.themes, content.tokenFormat ?? TokenFormat.format]), null, 2);
           dispatch.tokenState.setLastSyncedState(stringifiedRemoteTokens);
           dispatch.tokenState.setEditProhibited(true);
           return content;

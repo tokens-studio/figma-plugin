@@ -1,4 +1,5 @@
 import compact from 'just-compact';
+import type { TokenFormatOptions } from '@/core/formats/keys';
 import {
   RemoteTokenStorage, RemoteTokenstorageErrorMessage, RemoteTokenStorageFile, RemoteTokenStorageMetadata, RemoteTokenStorageSingleTokenSetFile, RemoteTokenStorageThemesFile,
 } from './RemoteTokenStorage';
@@ -12,6 +13,7 @@ type StorageFlags = {
 };
 
 export type SaveOption = {
+  format?: TokenFormatOptions;
   storeTokenIdInJsonEditor: boolean
 };
 export class FileTokenStorage extends RemoteTokenStorage<unknown, SaveOption> {

@@ -8,6 +8,25 @@ export type TokenSets = Record<string, AnyTokenList>;
 
 export type DocumentGroups = Record<string, GroupInfo[]>;
 
+export type DocumentSettings = { groups?: DocumentGroups; formats?: Record<string, TokenFormatOptions> };
+
+export function documentSettings({ groups, formats }: DocumentSettings) {
+  return {
+    ...(groups && Object.keys(groups).length && { groups }),
+    ...(formats && Object.keys(formats).length && { formats }),
+  };
+}
+
+// A uniform document only needs the original project-wide format. Keep the
+// per-set choices when a project contains both Legacy and DTCG files.
+export function sourceSettings({ groups, formats }: TokenDocument) {
+  const detected = Object.values(formats);
+  return {
+    ...documentSettings({ groups, formats: new Set(detected).size > 1 ? formats : undefined }),
+    ...(detected.length && { tokenFormat: detected[detected.length - 1] }),
+  };
+}
+
 export type TokenDocument = {
   sets: TokenSets;
   groups?: DocumentGroups;
@@ -43,11 +62,12 @@ export function readDocument(input: Record<string, unknown> | AnyTokenList, norm
 export function writeDocument(
   { sets, formats, groups }: TokenDocument,
   { format, target = 'remote', keepIds = true }: Partial<Omit<WriteOptions, 'groups'>> = {},
+  fallback = TokenFormatOptions.DTCG,
 ) {
   return Object.fromEntries(Object.entries(sets).map(([name, list]) => [
     name,
     writeTokenSet(list, {
-      format: format ?? formats[name] ?? TokenFormatOptions.DTCG, target, keepIds, groups: groups?.[name],
+      format: format ?? formats[name] ?? fallback, target, keepIds, groups: groups?.[name],
     }),
   ]));
 }

@@ -3,12 +3,12 @@ import { compressToUTF16 } from 'lz-string';
 import omit from 'just-omit';
 import { createModel } from '@rematch/core';
 import extend from 'just-extend';
-import type { DocumentGroups } from '@/core/formats/document';
+import type { DocumentSettings } from '@/core/formats/document';
 import { ReplayPayload, tokenReducers } from '@/app/commands/tokenReducers';
 import * as tokenStateReducers from './reducers/tokenState';
 import * as tokenStateEffects from './effects/tokenState';
 import { pushThemesToStudio } from './effects/tokenState/pushThemesToStudio';
-import { readEditorDocument } from '@/utils/parseTokenValues';
+import { readDocument } from '@/core/formats/document';
 import { notifyToUI } from '@/plugin/notifiers';
 import parseJson from '@/utils/parseJson';
 import { TokenData } from '@/types/SecondScreen';
@@ -44,7 +44,7 @@ import { CompareStateType, findDifferentState } from '@/utils/findDifferentState
 import { RenameTokensAcrossSetsPayload } from '@/types/payloads/RenameTokensAcrossSets';
 import { wrapTransaction } from '@/profiling/transaction';
 import addIdPropertyToTokens from '@/utils/addIdPropertyToTokens';
-import { TokenFormat, TokenFormatOptions, setFormat } from '@/plugin/TokenFormatStoreClass';
+import { TokenFormatOptions, setFormat } from '@/plugin/TokenFormatStoreClass';
 import { pushToTokensStudioOAuth } from '../providers/tokens-studio';
 import type { StudioSimpleView } from '@/types/StudioSimpleView';
 import { getStudioSimpleView } from '@/selectors/studioSimpleViewSelector';
@@ -92,7 +92,8 @@ export interface TokenState {
   collapsedTokens: string[];
   changedState: CompareStateType;
   remoteData: CompareStateType;
-  groups?: DocumentGroups;
+  groups?: DocumentSettings['groups'];
+  formats?: DocumentSettings['formats'];
   tokenFormat: TokenFormatOptions;
   tokenSetMetadata: Record<string, { isDynamic?: boolean; id?: string }>;
   importedThemes: {
@@ -323,7 +324,8 @@ export const tokenState = createModel<RootModel>()({
       }
       const indexOf = Object.keys(state.tokens).indexOf(oldName);
       const groups = state.groups?.[oldName] ? { ...state.groups, [newName]: state.groups[oldName] } : state.groups;
-      return updateTokenSetsInState({ ...state, groups }, null, [
+      const formats = state.formats?.[oldName] ? { ...state.formats, [newName]: state.formats[oldName] } : state.formats;
+      return updateTokenSetsInState({ ...state, groups, formats }, null, [
         newName,
         state.tokens[oldName].map((token) => extend(true, {}, token) as typeof token),
         indexOf + 1,
@@ -388,12 +390,14 @@ export const tokenState = createModel<RootModel>()({
     },
     setJSONData(state, payload) {
       const parsedTokens = parseJson(payload);
-      const { sets: values, groups } = readEditorDocument({ [state.activeTokenSet]: parsedTokens }, true);
+      const { sets: values, groups, formats } = readDocument({ [state.activeTokenSet]: parsedTokens }, true);
+      const detected = formats[state.activeTokenSet] ?? state.tokenFormat;
       const retained = omit(state.groups ?? {}, state.activeTokenSet);
       return {
         ...state,
         groups: { ...retained, ...groups },
-        tokenFormat: TokenFormat.format,
+        tokenFormat: state.formats ? state.tokenFormat : detected,
+        formats: state.formats && { ...state.formats, [state.activeTokenSet]: detected },
         tokens: {
           ...state.tokens,
           ...addIdPropertyToTokens(values),
@@ -637,6 +641,7 @@ export const tokenState = createModel<RootModel>()({
     setTokenFormat: (state, data: TokenFormatOptions): TokenState => ({
       ...state,
       tokenFormat: data,
+      formats: undefined,
     }),
     setThemesFromVariables: (state, themes: ThemeObjectsList): TokenState => {
       const newThemes: ThemeObjectsList = [];
@@ -851,9 +856,11 @@ export const tokenState = createModel<RootModel>()({
 
       reorderStudioTokenSets(dispatch, rootState, data);
     },
-    setTokenData(payload: SetTokenDataPayload) {
-      // When tokens update we set the format to the format that we parsed
-      dispatch.tokenState.setTokenFormat(TokenFormat.format);
+    setJSONData(_payload: string, rootState) {
+      setFormat(rootState.tokenState.tokenFormat);
+    },
+    setTokenData(payload: SetTokenDataPayload, rootState) {
+      setFormat(rootState.tokenState.tokenFormat);
 
       if (payload.shouldUpdate) {
         dispatch.tokenState.updateDocument();
@@ -979,6 +986,7 @@ export const tokenState = createModel<RootModel>()({
               compressedTokens,
               tokenValues: rootState.tokenState.tokens,
               groups: rootState.tokenState.groups,
+              formats: rootState.tokenState.formats,
               usedTokenSet: rootState.tokenState.usedTokenSet,
               themes: rootState.tokenState.themes,
               compressedThemes,

@@ -19,6 +19,7 @@ function PushJSON() {
   const themes = useSelector(themesListSelector);
   const format = useSelector(tokenFormatSelector);
   const groups = useSelector((state: RootState) => state.tokenState.groups);
+  const formats = useSelector((state: RootState) => state.tokenState.formats);
   const storeTokenIdInJsonEditor = useSelector(storeTokenIdInJsonEditorSelector);
   const [collapsed, setCollapsed] = React.useState(false);
   const [collapsedChangedStateList, setCollapsedChangedStateList] = React.useState<Array<string>>([]);
@@ -52,7 +53,7 @@ function PushJSON() {
             <ChangeStateListingHeading onCollapse={handleSetIntCollapsed} set={tokenSet} label={tokenSet} isCollapsed={collapsedChangedStateList.includes(tokenSet)} />
             {!collapsedChangedStateList.includes(tokenSet) && tokenList && (
             <StyledJSONContent>
-              {stringifyTokens(tokens, tokenSet, storeTokenIdInJsonEditor, format, groups)}
+              {stringifyTokens(tokens, tokenSet, storeTokenIdInJsonEditor, formats?.[tokenSet] ?? format, groups)}
             </StyledJSONContent>
             )}
           </>

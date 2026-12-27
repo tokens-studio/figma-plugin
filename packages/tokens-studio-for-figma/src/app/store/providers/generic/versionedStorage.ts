@@ -1,6 +1,9 @@
 import { useDispatch, useSelector } from 'react-redux';
 import { useCallback, useMemo } from 'react';
 import compact from 'just-compact';
+import { tokenFormatSelector } from '@/selectors/tokenFormatSelector';
+import type { RootState } from '@/app/store';
+import { documentSettings } from '@/core/formats/document';
 import { Dispatch } from '@/app/store';
 import { notifyToUI } from '../../../../plugin/notifiers';
 import pjs from '../../../../../package.json';
@@ -35,6 +38,7 @@ export async function updateGenericVersionedTokens({
   updatedAt,
   oldUpdatedAt = null,
   storeTokenIdInJsonEditor,
+  tokenFormat, groups, formats,
 }: UpdateRemoteFunctionPayload): Promise<RemoteResponseData<GenericVersionedMeta> | null> {
   const { id, additionalHeaders, flow } = context as GenericVersionedStorageType;
 
@@ -47,6 +51,7 @@ export async function updateGenericVersionedTokens({
     const storage = new GenericVersionedStorage(id, flow, additionalHeaders);
     const tokenSetOrder = Object.keys(tokens);
     const payload = {
+      ...documentSettings({ groups, formats }),
       tokens,
       themes,
       metadata: {
@@ -57,7 +62,7 @@ export async function updateGenericVersionedTokens({
     };
 
     if (oldUpdatedAt) {
-      const remoteTokens = await storage.retrieve();
+      const remoteTokens = await storage.retrieve({ preserveFormat: true });
 
       if (remoteTokens?.status === 'failure') {
         // eslint-disable-next-line no-console
@@ -83,7 +88,7 @@ export async function updateGenericVersionedTokens({
 
     // If the oldUpdatedAt doesn't exist, we still save the tokens
     // This happens in createNewGenericVersionedStorage
-    const success = await storage.save(payload, { storeTokenIdInJsonEditor });
+    const success = await storage.save(payload, { storeTokenIdInJsonEditor, format: tokenFormat });
 
     if (success) {
       return {
@@ -114,6 +119,9 @@ export function useGenericVersionedStorage() {
   const dispatch = useDispatch<Dispatch>();
   const { setStorageType } = useStorage();
   const tokens = useSelector(tokensSelector);
+  const groups = useSelector((state: RootState) => state.tokenState.groups);
+  const formats = useSelector((state: RootState) => state.tokenState.formats);
+  const tokenFormat = useSelector(tokenFormatSelector);
   const themes = useSelector(themesListSelector);
   const activeTheme = useSelector(activeThemeSelector);
   const usedTokenSets = useSelector(usedTokenSetSelector);
@@ -129,7 +137,7 @@ export function useGenericVersionedStorage() {
       const updatedAt = new Date().toISOString();
       const result = await GenericVersionedStorage.create(id, updatedAt, flow, additionalHeaders);
       if (result) {
-        updateGenericVersionedTokens({
+        await updateGenericVersionedTokens({
           tokens,
           context: {
             id,
@@ -139,6 +147,8 @@ export function useGenericVersionedStorage() {
           themes,
           updatedAt,
           storeTokenIdInJsonEditor,
+          tokenFormat,
+          ...documentSettings({ groups, formats }),
           dispatch,
         });
         AsyncMessageChannel.ReactInstance.message({
@@ -159,7 +169,7 @@ export function useGenericVersionedStorage() {
       notifyToUI('Something went wrong. See console for details', { error: true });
       return null;
     },
-    [dispatch, themes, tokens],
+    [dispatch, themes, tokens, tokenFormat, groups, formats, storeTokenIdInJsonEditor],
   );
 
   // Read tokens from endpoint
@@ -173,7 +183,7 @@ export function useGenericVersionedStorage() {
       if (!id) return null;
       try {
         const storage = new GenericVersionedStorage(id, flow, additionalHeaders);
-        const data = await storage.retrieve();
+        const data = await storage.retrieve({ preserveFormat: true });
         dispatch.uiState.setProjectURL(id);
 
         AsyncMessageChannel.ReactInstance.message({
@@ -266,6 +276,8 @@ export function useGenericVersionedStorage() {
           shouldSetInDocument: true,
         });
         dispatch.tokenState.setTokenData({
+          ...documentSettings(content),
+          ...(content.tokenFormat && { tokenFormat: content.tokenFormat }),
           values: content.tokens,
           themes: content.themes,
           usedTokenSet: usedTokenSets,
@@ -273,6 +285,7 @@ export function useGenericVersionedStorage() {
           hasChangedRemote: true,
         });
         dispatch.tokenState.setRemoteData({
+          ...documentSettings(content),
           tokens: content.tokens,
           themes: content.themes,
           metadata: {
@@ -280,7 +293,7 @@ export function useGenericVersionedStorage() {
           },
         });
         const stringifiedRemoteTokens = JSON.stringify(
-          compact([content.tokens, content.themes, TokenFormat.format]),
+          compact([content.tokens, content.themes, content.tokenFormat ?? TokenFormat.format]),
           null,
           2,
         );

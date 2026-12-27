@@ -1,6 +1,9 @@
 import { useDispatch, useSelector } from 'react-redux';
 import { useCallback, useMemo } from 'react';
 import compact from 'just-compact';
+import { tokenFormatSelector } from '@/selectors/tokenFormatSelector';
+import type { RootState } from '@/app/store';
+import { documentSettings } from '@/core/formats/document';
 import { Dispatch } from '@/app/store';
 import { notifyToUI } from '@/plugin/notifiers';
 import {
@@ -28,6 +31,9 @@ type SupernovaFormValues = Extract<StorageTypeFormValues<false>, { provider: Sto
 
 export function useSupernova() {
   const tokens = useSelector(tokensSelector);
+  const groups = useSelector((state: RootState) => state.tokenState.groups);
+  const formats = useSelector((state: RootState) => state.tokenState.formats);
+  const tokenFormat = useSelector(tokenFormatSelector);
   const activeTheme = useSelector(activeThemeSelector);
   const themes = useSelector(themesListSelector);
   const usedTokenSet = useSelector(usedTokenSetSelector);
@@ -52,20 +58,27 @@ export function useSupernova() {
           const metadata = {
             tokenSetOrder: Object.keys(tokens),
           };
-          await storage.save(
+          const saved = await storage.save(
             {
               themes,
               tokens,
               metadata,
+              ...documentSettings({ groups, formats }),
             },
             {
               storeTokenIdInJsonEditor,
+              format: tokenFormat,
             },
           );
+          if (saved === false) {
+            closePushDialog();
+            return { status: 'failure', errorMessage: 'Supernova did not save the tokens.' };
+          }
           dispatch.uiState.setLocalApiState({ ...localApiState } as SupernovaCredentials);
           dispatch.uiState.setApiData({ ...context });
           dispatch.tokenState.setTokenData({
             values: tokens,
+            ...documentSettings({ groups, formats }),
             themes,
             usedTokenSet,
             activeTheme,
@@ -75,6 +88,7 @@ export function useSupernova() {
             tokens,
             themes,
             metadata,
+            ...documentSettings({ groups, formats }),
           });
           const stringifiedRemoteTokens = JSON.stringify(compact([tokens, themes, TokenFormat.format]), null, 2);
           dispatch.tokenState.setLastSyncedState(stringifiedRemoteTokens);
@@ -113,14 +127,14 @@ export function useSupernova() {
         };
       }
     },
-    [dispatch, storageClientFactory, pushDialog, closePushDialog, tokens, themes, localApiState, usedTokenSet, activeTheme],
+    [groups, formats, tokenFormat, storeTokenIdInJsonEditor, dispatch, storageClientFactory, pushDialog, closePushDialog, tokens, themes, localApiState, usedTokenSet, activeTheme],
   );
 
   const pullTokensFromSupernova = useCallback(async (context: SupernovaCredentials): Promise<RemoteResponseData | null> => {
     const storage = storageClientFactory(context);
 
     try {
-      const content = await storage.retrieve();
+      const content = await storage.retrieve({ preserveFormat: true });
       if (content?.status === 'failure') {
         return {
           status: 'failure',
