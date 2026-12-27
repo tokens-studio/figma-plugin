@@ -45,3 +45,38 @@ export function setEasingValueOnVariable(variable: Variable, mode: string, value
     console.error('Error setting EASING variable', variable.name, e);
   }
 }
+
+// Figma cannot change a variable's type in place. Validate the replacement
+// (including values in untouched modes) before retiring the legacy variable.
+export function migrateMotionVariable(
+  original: Variable,
+  collection: VariableCollection,
+  type: 'TIMING' | 'EASING',
+  mode: string,
+  value: unknown,
+  name: string,
+) {
+  const replacement = figma.variables.createVariable(name, collection, type);
+  try {
+    const values: Record<string, unknown> = { ...original.valuesByMode, [mode]: value };
+    for (const [id, input] of Object.entries(values)) {
+      // An alias in another mode may point to a legacy variable of the wrong type.
+      if (input && typeof input === 'object' && 'id' in input) throw new Error('Cannot migrate an inherited motion alias');
+      const converted = type === 'TIMING' ? timingToSeconds(input) : toFigmaEasing(input);
+      if (converted === null) throw new Error(`Invalid ${type} value in mode ${id}`);
+      replacement.setValueForMode(id, converted);
+    }
+    if (original.description) replacement.description = original.description;
+    if (original.scopes?.length) replacement.scopes = original.scopes;
+    replacement.hiddenFromPublishing = original.hiddenFromPublishing;
+    (['WEB', 'ANDROID', 'iOS'] as const).forEach((platform) => {
+      const syntax = original.codeSyntax?.[platform];
+      if (syntax) replacement.setVariableCodeSyntax(platform, syntax);
+    });
+    original.remove();
+    return replacement;
+  } catch (error) {
+    replacement.remove();
+    throw error;
+  }
+}

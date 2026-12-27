@@ -39,6 +39,8 @@ The document writer uses each set's detected format unless the caller specifies 
 
 `src/core/properties` defines supported property groups and application order. The functions in `src/figma` let tests inspect node operations and style or variable destinations before the Figma writers run. These plans describe identity and routing. A matched destination can still need value, alias, or metadata updates. Capability detection, value transforms, and actual mutations belong to the plugin adapters.
 
+The variable export reuses per-theme results from the progress scan, retaining up to 20,000 resolved tokens per export. Cleanup runs once per collection after mode writes. It requires a complete mapping and all modes, and skips parents of extended collections. Motion type migrations stage the new variable with all mode values and metadata before removing the old one. Figma assigns a new ID to a successful replacement.
+
 Startup steps use a cancellation signal. Canceling a request removes its listener and any pending browser preview send. A cancellation cannot roll back work a provider or the Figma sandbox already performed. The theme-info read has a 30-second timeout. Mutating messages do not retry automatically.
 
 ## Verification

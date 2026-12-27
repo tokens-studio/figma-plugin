@@ -5,7 +5,7 @@ import setBooleanValuesOnVariable from './setBooleanValuesOnVariable';
 import setColorValuesOnVariable from './setColorValuesOnVariable';
 import setNumberValuesOnVariable from './setNumberValuesOnVariable';
 import setStringValuesOnVariable from './setStringValuesOnVariable';
-import { setEasingValueOnVariable, setTimingValueOnVariable } from './setMotionValuesOnVariable';
+import { migrateMotionVariable, setEasingValueOnVariable, setTimingValueOnVariable } from './setMotionValuesOnVariable';
 import { toFigmaEasing } from './figmaTransforms/motion';
 import { convertTokenTypeToVariableType } from '@/utils/convertTokenTypeToVariableType';
 import { checkCanReferenceVariable } from '@/utils/alias/checkCanReferenceVariable';
@@ -83,6 +83,7 @@ export default async function setValuesOnVariable(
   // Names of all live local variables, across collections
   localVariableNames?: Iterable<string>,
 ) {
+  let failed = false;
   const variableKeyMap: Record<string, string> = {};
   const referenceVariableCandidates: ReferenceVariableType[] = [];
   const renamedVariableKeys: string[] = [];
@@ -174,66 +175,24 @@ export default async function setValuesOnVariable(
           }
 
           if (variable) {
-            // First, rename all variables that should be renamed (if the user choose to do so)
             variableKeyMap[token.name] = variable.key;
-
-            if (operation.action === 'rename' && variable.name !== token.path) {
-              renamedVariableKeys.push(variable.key);
+            const rename = operation.action === 'rename' && variable.name !== token.path;
+            const migrate = !isExtendedCollection && (
+              (variableType === 'TIMING' && variable.resolvedType === 'FLOAT')
+              || (variableType === 'EASING' && variable.resolvedType === 'STRING')
+            );
+            if (migrate && (variableType === 'TIMING' || variableType === 'EASING')) {
+              const replacement = migrateMotionVariable(variable, collection, variableType, mode, token.value, rename ? token.path : variable.name);
+              const idx = variablesInFigma.indexOf(variable);
+              if (idx >= 0) variablesInFigma.splice(idx, 1);
+              replacements.set(variable, replacement);
+              indexVariable(replacement);
+              variable = replacement;
+              variableKeyMap[token.name] = variable.key;
+              if (rename) renamedVariableKeys.push(variable.key);
+            } else if (rename) {
               variable.name = token.path;
-            }
-            if (variableType !== variable?.resolvedType) {
-              // Figma disallows changing an existing variable's resolvedType.
-              // For motion types this is a real blocker: a cubicBezier token
-              // that previously resolved to STRING (older builds) will stay
-              // STRING forever unless we recreate the variable. Recreate for
-              // the motion pair only — other types keep the existing "silent
-              // no-op" behavior to avoid breaking references cross-type.
-              if (!isExtendedCollection && (variableType === 'TIMING' || variableType === 'EASING')) {
-                // Snapshot metadata so the fresh variable inherits what the
-                // old one had (Figma cannot preserve these across a
-                // remove+create, and the token doesn't always carry them).
-                const carriedDescription = variable.description;
-                const carriedScopes = variable.scopes;
-                const carriedHiddenFromPublishing = variable.hiddenFromPublishing;
-                const carriedCodeSyntax = { ...(variable.codeSyntax || {}) };
-                const staleKey = variable.key;
-                const idx = variablesInFigma.indexOf(variable);
-                let recreated: Variable | null = null;
-                try {
-                  variable.remove();
-                  if (idx >= 0) variablesInFigma.splice(idx, 1);
-                  recreated = figma.variables.createVariable(token.path, collection, variableType);
-                } catch (e) {
-                  console.error('Failed to recreate variable for type change:', e);
-                }
-                if (recreated) {
-                  // Rehydrate metadata before the switch below runs.
-                  try {
-                    if (carriedDescription) recreated.description = carriedDescription;
-                    if (carriedScopes?.length) recreated.scopes = carriedScopes;
-                    recreated.hiddenFromPublishing = carriedHiddenFromPublishing;
-                    (['WEB', 'ANDROID', 'iOS'] as const).forEach((platform) => {
-                      const syntax = carriedCodeSyntax[platform];
-                      if (syntax) recreated!.setVariableCodeSyntax(platform, syntax);
-                    });
-                  } catch (e) {
-                    console.error('Failed to restore metadata on recreated variable', e);
-                  }
-                  replacements.set(variable, recreated);
-                  indexVariable(recreated);
-                  variable = recreated;
-                  variableKeyMap[token.name] = variable.key;
-                } else {
-                  // Recreate failed: the old variable is already gone. Drop
-                  // this token's metadata/value writes rather than operating
-                  // on a dead handle, and remove the stale key mapping so
-                  // downstream reference resolution won't point at a ghost.
-                  delete variableKeyMap[token.name];
-                  const renamedIdx = renamedVariableKeys.indexOf(staleKey);
-                  if (renamedIdx >= 0) renamedVariableKeys.splice(renamedIdx, 1);
-                  return;
-                }
-              }
+              renamedVariableKeys.push(variable.key);
             }
 
             const currentDescription = variable.description ?? '';
@@ -378,7 +337,7 @@ export default async function setValuesOnVariable(
               case 'TIMING': {
                 // Duration accepts "200ms" / "0.2s" / a number / DTCG {value,unit}. Skip raw aliases.
                 const rawStr = typeof token.value === 'string' ? token.value : '';
-                if (!rawStr.includes('{')) {
+                if (!migrate && !rawStr.includes('{')) {
                   setTimingValueOnVariable(variable, mode, token.value, hasMetadataChanged);
                 }
                 break;
@@ -386,7 +345,7 @@ export default async function setValuesOnVariable(
               case 'EASING': {
                 // CubicBezier accepts [x1,y1,x2,y2] / "0.4,0,0.2,1" / MotionEasing. Skip raw aliases.
                 const rawStr = typeof token.value === 'string' ? token.value : '';
-                if (!rawStr.includes('{')) {
+                if (!migrate && !rawStr.includes('{')) {
                   setEasingValueOnVariable(variable, mode, token.value, hasMetadataChanged);
                 }
                 break;
@@ -555,6 +514,7 @@ export default async function setValuesOnVariable(
             }
           }
         } catch (e) {
+          failed = true;
           console.error('Error processing variable token:', e);
         } finally {
           // Use global progress tracker if available
@@ -572,10 +532,12 @@ export default async function setValuesOnVariable(
     // Critical for sequential theme/mode processing to prevent value mixing
     await variableWorker.flush();
   } catch (e) {
+    failed = true;
     console.error('Setting values on variable failed', e);
   }
 
   return {
+    failed,
     renamedVariableKeys,
     variableKeyMap,
     referenceVariableCandidates,

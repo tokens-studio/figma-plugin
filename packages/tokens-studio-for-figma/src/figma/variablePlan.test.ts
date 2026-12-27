@@ -1,4 +1,4 @@
-import { planVariables } from './variablePlan';
+import { planVariables, VariableCleanup } from './variablePlan';
 
 const variable = {
   id: 'id', key: 'key', name: 'red', variableCollectionId: 'parent', remote: false,
@@ -28,4 +28,33 @@ it('prefers child paths, resolves inherited keys and skips missing extension tar
   ], [child, variable], { collectionId: 'child', extended: true });
   expect(result.map((op) => op.variable)).toEqual([child, variable, undefined]);
   expect(result[2].action).toBe('skip');
+});
+
+describe('collection cleanup', () => {
+  const collection = {
+    id: 'parent',
+    modes: [{ modeId: 'light', name: 'Light' }, { modeId: 'dark', name: 'Dark' }],
+  };
+  const unused = { ...variable, key: 'unused' };
+  const variables = [
+    variable, { ...variable, key: 'dark-only' }, unused,
+    { ...variable, key: 'library', remote: true },
+    { ...variable, key: 'foreign', variableCollectionId: 'other' },
+  ];
+
+  it('only removes variables unused across every mode and protects extension parents', () => {
+    const plan = new VariableCleanup<typeof variable>();
+    plan.record(collection, 'light', variables, ['key'], true);
+    expect(plan.removals()).toEqual([]);
+    plan.record(collection, 'dark', variables, ['dark-only'], true);
+    expect(plan.removals()).toEqual([unused]);
+    expect(plan.removals(new Set(['parent']))).toEqual([]);
+  });
+
+  it('does not delete anything from a collection with an incomplete mode', () => {
+    const plan = new VariableCleanup<typeof variable>();
+    plan.record(collection, 'light', variables, [], false);
+    plan.record(collection, 'dark', variables, ['dark-only'], true);
+    expect(plan.removals()).toEqual([]);
+  });
 });

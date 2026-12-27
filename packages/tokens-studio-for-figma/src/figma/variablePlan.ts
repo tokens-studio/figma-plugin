@@ -45,3 +45,40 @@ export function planVariables<V extends VariableIdentity>(
     return { action: 'create', path };
   });
 }
+
+type CleanupTarget = Pick<VariableCollection, 'id' | 'modes'>;
+type CleanupVariable = Pick<Variable, 'key' | 'remote' | 'variableCollectionId'>;
+
+// Variables belong to a collection, not an individual mode. Keep the union
+// of connections and only the latest list of live handles for each collection.
+export class VariableCleanup<V extends CleanupVariable = Variable> {
+  private collections = new Map<string, {
+    modes: Set<string>;
+    handled: Set<string>;
+    candidates: readonly V[];
+    complete: boolean;
+    collection: CleanupTarget;
+  }>();
+
+  record(collection: CleanupTarget, mode: string, variables: readonly V[], keys: string[], complete: boolean) {
+    const plan = this.collections.get(collection.id) ?? {
+      modes: new Set<string>(), handled: new Set<string>(), candidates: [], complete: true, collection,
+    };
+    plan.modes.add(mode);
+    keys.forEach((key) => plan.handled.add(key));
+    plan.candidates = variables;
+    plan.complete = plan.complete && complete;
+    this.collections.set(collection.id, plan);
+  }
+
+  removals(protectedParents = new Set<string>()): V[] {
+    const obsolete: V[] = [];
+    this.collections.forEach((plan, id) => {
+      if (!plan.complete || protectedParents.has(id) || plan.collection.modes?.some(({ modeId }) => !plan.modes.has(modeId))) return;
+      plan.candidates.forEach((variable) => {
+        if (!variable.remote && variable.variableCollectionId === id && !plan.handled.has(variable.key)) obsolete.push(variable);
+      });
+    });
+    return obsolete;
+  }
+}

@@ -1,3 +1,4 @@
+import { VariableCleanup } from '@/figma/variablePlan';
 import { AnyTokenList, CodeSyntax, FigmaExtensions } from '@/types/tokens';
 import { SettingsState } from '@/app/store/models/settings';
 import updateVariables from './updateVariables';
@@ -103,9 +104,18 @@ export async function createVariablesForThemes({
 
     // Scan once for both progress and code syntax. A missing platform must be retained
     // when another mode supplies syntax for the same variable.
+    // Bound retained results on large exports. Overflow themes are resolved
+    // again when written, then released immediately.
+    const prepared = new Map<VariableTarget, ReturnType<typeof generateTokensToCreate>>();
+    let remainingCapacity = 20000;
     let totalTasks = 0;
     for (const target of targets) {
-      const { tokensToCreate } = generateTokensToCreate({ ...target, tokens, overallConfig });
+      const result = generateTokensToCreate({ ...target, tokens, overallConfig });
+      if (result.resolvedTokens.length <= remainingCapacity) {
+        prepared.set(target, result);
+        remainingCapacity -= result.resolvedTokens.length;
+      }
+      const { tokensToCreate } = result;
       for (const token of tokensToCreate) {
         if (checkIfTokenCanCreateVariable(token, settings)) totalTasks += 1;
         const figmaExtensions = token.$extensions?.['com.figma'] as FigmaExtensions;
@@ -126,11 +136,15 @@ export async function createVariablesForThemes({
 
     // Extensions inherit variables from their parent collections.
     const ordered = [...targets].sort((a, b) => Number(!!a.theme.$figmaIsExtension) - Number(!!b.theme.$figmaIsExtension));
-    for (const { resultKey, ...target } of ordered) {
+    const cleanup = settings.removeStylesAndVariablesWithoutConnection ? new VariableCleanup() : undefined;
+    for (const original of ordered) {
+      const { resultKey, ...target } = original;
       const { collection, modeId } = findMode(target.theme, collections);
       if (collection && modeId) {
         const result = await updateVariables({
           ...target,
+          prepared: prepared.get(original),
+          cleanup,
           collection,
           mode: modeId,
           tokens,
@@ -139,12 +153,25 @@ export async function createVariablesForThemes({
           progressTracker,
           ...(withModes && { metadataUpdateTracker, providedPlatformsByVariable }),
         });
+        prepared.delete(original);
         removed += result.removedVariables.length;
         if (Object.keys(result.variableIds).length) {
           allVariableCollectionIds[resultKey] = { collectionId: collection.id, modeId, variableIds: result.variableIds };
           referenceVariableCandidates = referenceVariableCandidates.concat(result.referenceVariableCandidate);
         }
       }
+    }
+
+    if (cleanup) {
+      // Unselected extensions can still inherit from an exported collection.
+      const parents = new Set<string>();
+      figma.variables.getLocalVariableCollections().forEach((collection) => {
+        if ('parentVariableCollectionId' in collection) parents.add((collection as unknown as ExtendedVariableCollection).parentVariableCollectionId);
+      });
+      cleanup.removals(parents).forEach((variable) => {
+        variable.remove();
+        removed += 1;
+      });
     }
 
     // References can only be linked once every collection has been populated.

@@ -24,9 +24,9 @@ export function generateTokensToCreate({
   preResolvedTokens,
   serverResolvedTokens,
 }: GenerateTokensToCreatePayload): { tokensToCreate: ResolveTokenValuesResult[]; resolvedTokens: ResolveTokenValuesResult[] } {
-  const enabledTokenSets = Object.entries(theme.selectedTokenSets)
+  const enabledTokenSets = new Set(Object.entries(theme.selectedTokenSets)
     .filter(([name, status]) => status === TokenSetStatus.ENABLED && (!filterByTokenSet || name === filterByTokenSet))
-    .map(([tokenSet]) => tokenSet);
+    .map(([tokenSet]) => tokenSet));
 
   // Use server-resolved tokens when available to guarantee consistency with the Studio app.
   // Otherwise fall back to local resolution.
@@ -39,7 +39,7 @@ export function generateTokensToCreate({
 
   // Big O(resolveTokenValues * mergeTokenGroups) — only applies for local resolution path
   const tokensToCreate = resolved.filter(
-    (token) => ((!token.internal__Parent || enabledTokenSets.includes(token.internal__Parent)) && tokenTypesToCreateVariable.includes(token.type)), // filter out SOURCE tokens
+    (token) => ((!token.internal__Parent || enabledTokenSets.has(token.internal__Parent)) && tokenTypesToCreateVariable.includes(token.type)), // filter out SOURCE tokens
   );
   return { tokensToCreate, resolvedTokens: resolved };
 }
