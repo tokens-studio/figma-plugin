@@ -159,9 +159,10 @@ export default function useTokens() {
       track('Update JSON');
       dispatch.tokenState.setJSONData(newTokens);
       // @ts-ignore
-      dispatch.tokenState.updateDocument({ shouldUpdateNodes: settings.updateOnChange });
+      // Updating every layer in the document waits for Apply
+      dispatch.tokenState.updateDocument({ shouldUpdateNodes: settings.updateOnChange && updateMode !== UpdateMode.DOCUMENT });
     },
-    [dispatch.tokenState, settings.updateOnChange],
+    [dispatch.tokenState, settings.updateOnChange, updateMode],
   );
 
   // Handles the update operation

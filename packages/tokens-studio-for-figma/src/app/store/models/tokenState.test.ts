@@ -228,6 +228,30 @@ describe('editToken', () => {
     expect(tokens !== null).toBe(updatesLayers);
   });
 
+  describe.each([
+    [UpdateMode.SELECTION, true],
+    [UpdateMode.PAGE, true],
+    [UpdateMode.DOCUMENT, false],
+  ])('when applying to the %s (updates layers %s)', (updateMode, updatesLayers) => {
+    beforeEach(() => {
+      store.dispatch.settings.setUpdateMode(updateMode);
+      mockedUpdateTokensOnSources.mockClear();
+    });
+
+    it.each([
+      ['turning a token set on', () => store.dispatch.tokenState.toggleUsedTokenSet('global')],
+      ['turning many token sets on', () => store.dispatch.tokenState.toggleManyTokenSets({ sets: ['global'], shouldCheck: true })],
+      ['treating a token set as source', () => store.dispatch.tokenState.toggleTreatAsSource('global')],
+      ['loading token data', () => store.dispatch.tokenState.setTokenData({ values: {}, shouldUpdate: true })],
+    ])('saves after %s', (_name, action) => {
+      action();
+
+      expect(mockedUpdateTokensOnSources).toHaveBeenCalledTimes(1);
+      // Layers are only updated when the resolved tokens are sent along
+      expect(mockedUpdateTokensOnSources.mock.calls[0][0].tokens !== null).toBe(updatesLayers);
+    });
+  });
+
   it('calls updateAliases if old name differs from new name', async () => {
     await store.dispatch.tokenState.editToken({
       parent: 'global',
