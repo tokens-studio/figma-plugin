@@ -1,9 +1,12 @@
 import type {
   Reducer, StoreEnhancerStoreCreator, PreloadedState, StoreEnhancer,
 } from 'redux';
+import { documentHistory } from '@/app/commands/documentHistory';
+import { isEqual } from '@/utils/isEqual';
+import type { SingleToken } from '@/types/tokens';
 import type { AnyAction } from '@/types/redux';
 import type { RootState } from '../../store';
-import { applyTokenChanges, tokenChanges, TokenChange } from '@/core/commands/tokenCommands';
+import { applyTokenChanges, tokenChanges } from '@/core/commands/tokenCommands';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 import { UndoableEnhancerState as history } from './UndoableEnhancerState';
 
@@ -17,27 +20,42 @@ const labels: Partial<Record<AnyAction<true>['type'], string>> = {
   'tokenState/renameTokenAcrossSets': 'Rename across sets',
 };
 
-type StoreCreator = StoreEnhancerStoreCreator<RootState, AnyAction<true>>;
-type AppReducer = Reducer<RootState, AnyAction<true>>;
+const structural: typeof labels = {
+  'tokenState/setJSONData': 'Edit JSON',
+  'tokenState/createMultipleTokens': 'Import tokens',
+  'tokenState/editMultipleTokens': 'Update tokens',
+  'tokenState/deleteTokenGroup': 'Delete group',
+  'tokenState/deleteDuplicateTokens': 'Remove duplicates',
+  'tokenState/addTokenSet': 'Add set',
+  'tokenState/duplicateTokenSet': 'Duplicate set',
+  'tokenState/deleteTokenSet': 'Delete set',
+  'tokenState/renameTokenSet': 'Rename set',
+  'tokenState/renameTokenSetFolder': 'Rename folder',
+  'tokenState/setTokenSetOrder': 'Reorder sets',
+  'tokenState/saveTheme': 'Save theme',
+  'tokenState/deleteTheme': 'Delete theme',
+  'tokenState/deleteThemeGroup': 'Delete theme group',
+  'tokenState/updateThemeGroupName': 'Rename theme group',
+};
+
+function source(api: RootState['uiState']['api']) {
+  return Object.entries(api ?? {}).filter(([key]) => key !== 'commitSha' && key !== 'commitDate');
+}
+
+type StudioEffect = { type: 'tokenState/syncRenamedRows'; payload: SingleToken[] };
+type StoreCreator = StoreEnhancerStoreCreator<RootState, AnyAction<true> | StudioEffect>;
+type AppReducer = Reducer<RootState, AnyAction<true> | StudioEffect>;
 
 export const undoableEnhancer = ((next: StoreCreator) => (reducer: AppReducer, initial?: PreloadedState<RootState>) => {
   const store = next(reducer, initial);
-  const replay = (changes: TokenChange[], groups: RootState['tokenState']['groups'], duplicateParent?: string) => {
-    const { tokens } = store.getState().tokenState;
-    const updated = applyTokenChanges(tokens, changes);
-    if (updated === tokens) return false;
-    // A multi-set duplicate is local in every set but the source. Only that set was sent to Studio.
-    const writes = duplicateParent === undefined ? changes : changes.filter((change) => change.set === duplicateParent);
-    store.dispatch({ type: 'tokenState/replayTokenChanges', payload: { tokens: updated, changes: writes, groups } });
-    return true;
-  };
-
   // Capture synchronous effects too. Renaming a token also rewrites aliases in other sets.
   function dispatch(action: AnyAction<true>) {
     // Never replay an edit into another branch, provider, or a fresh remote snapshot.
     if (action.type === 'RESET_APP' || action.type === 'tokenState/setTokenData'
-      || action.type === 'tokenState/setJSONData' || action.type === 'tokenState/setTokens' || action.type === 'uiState/setStorage'
-      || action.type === 'uiState/setApiData' || action.type === 'tokenState/removeStudioToken') {
+      || action.type === 'tokenState/setNewTokenData' || action.type === 'tokenState/setTokens' || action.type === 'uiState/setStorage'
+      || (action.type === 'uiState/setApiData'
+        && !isEqual(source(store.getState().uiState.api), source(action.payload)))
+      || action.type === 'tokenState/removeStudioToken') {
       history.clear();
     }
     if (action.type === 'tokenState/setStudioTokenId') {
@@ -47,35 +65,43 @@ export const undoableEnhancer = ((next: StoreCreator) => (reducer: AppReducer, i
       if (previous) history.confirmId(parent, previous, id);
       return result;
     }
-    const label = labels[action.type];
+    const snapshot = structural[action.type];
+    const label = snapshot ?? labels[action.type];
     if (!label || ('meta' in action && action.meta?.silent)) return store.dispatch(action);
-    const { tokenState, uiState } = store.getState();
-    // Studio has no matching group write. A group copy can even carry the original token's
-    // remote ID. Never turn its local undo into a delete of the original in Studio.
-    if (uiState.api?.provider === StorageProviderType.TOKENS_STUDIO_OAUTH
-      && (action.type === 'tokenState/duplicateTokenGroup' || action.type === 'tokenState/renameTokenGroup'
-        || action.type === 'tokenState/renameTokenAcrossSets')) {
-      history.clear();
-      return store.dispatch(action);
-    }
-    const before = tokenState.tokens;
+    const { tokenState: previous, uiState } = store.getState();
     const result = store.dispatch(action);
-    const { tokens, groups } = store.getState().tokenState;
-    const changes = tokenChanges(before, tokens);
-    const parent = action.type === 'tokenState/duplicateToken' ? action.payload.parent : undefined;
-    const originalGroups = tokenState.groups;
-    if (changes.length) {
-      history.push({
-        label,
-        changes,
-        replay: (rows, undo) => {
-          const current = store.getState().tokenState.groups;
-          if (originalGroups === groups) return replay(rows, current, parent);
-          if (current !== (undo ? groups : originalGroups)) return false;
-          return replay(rows, undo ? originalGroups : groups, parent);
-        },
-      });
+    const current = store.getState().tokenState;
+    const changes = snapshot ? [] : tokenChanges(previous.tokens, current.tokens);
+    const metadata = documentHistory(previous, current, !!snapshot);
+    if (!changes.length && !metadata) return result;
+    if (uiState.api?.provider === StorageProviderType.TOKENS_STUDIO_OAUTH) {
+      if (changes.some(({ before, after }) => before && after && before.name !== after.name)) {
+        const aliases = changes.flatMap(({ before, after }) => (after && before?.name === after.name ? [after] : []));
+        store.dispatch({ type: 'tokenState/syncRenamedRows', payload: aliases });
+      }
+      // Only replay operations that have corresponding ordered Studio writes.
+      if (snapshot || action.type === 'tokenState/duplicateTokenGroup' || action.type === 'tokenState/renameTokenGroup'
+        || action.type === 'tokenState/renameTokenAcrossSets') {
+        history.clear();
+        return result;
+      }
     }
+    const parent = action.type === 'tokenState/duplicateToken' ? action.payload.parent : undefined;
+    history.push({
+      label,
+      changes,
+      replay: (rows, undo) => {
+        const state = store.getState().tokenState;
+        const patch = metadata ? metadata(state, undo) : {};
+        if (!patch) return false;
+        const tokens = applyTokenChanges(state.tokens, rows);
+        if (rows.length && tokens === state.tokens) return false;
+        // A multi-set duplicate only creates a remote token in the source set.
+        const writes = parent === undefined ? rows : rows.filter((change) => change.set === parent);
+        store.dispatch({ type: 'tokenState/replayTokenChanges', payload: { tokens, changes: writes, patch } });
+        return true;
+      },
+    });
     return result;
   }
 

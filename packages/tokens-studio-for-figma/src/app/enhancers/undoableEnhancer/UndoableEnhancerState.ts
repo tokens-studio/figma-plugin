@@ -50,7 +50,7 @@ class TokenHistory {
   }
 
   push(entry: HistoryEntry) {
-    this.actionsHistory = [...this.actionsHistory.slice(0, this.actionsHistory.length - this.actionsHistoryPointer), entry];
+    this.actionsHistory = [...this.actionsHistory.slice(0, this.actionsHistory.length - this.actionsHistoryPointer), entry].slice(-100);
     this.actionsHistoryPointer = 0;
     this.$e.emit('actionsHistoryChanged', this.actionsHistory);
   }

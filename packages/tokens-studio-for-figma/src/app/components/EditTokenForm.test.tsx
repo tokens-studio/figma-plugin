@@ -46,6 +46,35 @@ describe('EditTokenForm', () => {
     result.unmount();
   });
 
+  it('warns about an existing token path while editing a dimension', () => {
+    const mockStore = createMockStore({
+      uiState: {
+        showEditForm: true,
+        editToken: {
+          name: 'size',
+          type: TokenTypes.DIMENSION,
+          value: '12',
+          status: EditTokenFormStatus.CREATE,
+          schema: { type: TokenTypes.DIMENSION, value: { type: 'string' } },
+        } as unknown as EditTokenObject,
+      },
+      tokenState: { activeTokenSet: 'global' },
+    });
+    const form = render(
+      <Provider store={mockStore}>
+        <EditTokenForm resolvedTokens={[{
+          name: 'size', value: '2px', internal__Parent: 'global', type: TokenTypes.DIMENSION,
+        }]}
+        />
+      </Provider>,
+    );
+    const name = form.getByTestId('input-name');
+    fireEvent.change(name, { target: { value: 'size.child' } });
+    expect(form.getByText('create').closest('button')).toBeDisabled();
+    fireEvent.change(name, { target: { value: 'size..invalid' } });
+    expect(form.getByText('create').closest('button')).toBeDisabled();
+  });
+
   it('should create a new token', () => {
     const mockStore = createMockStore({
       uiState: {

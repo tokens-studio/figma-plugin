@@ -1,19 +1,19 @@
 import { Properties as P } from '@/constants/Properties';
 import { TokenTypes } from '@/constants/TokenTypes';
-import { borderSides, corners } from './fields';
+import { borderSides, numericProperties } from './fields';
 
 export const documentationFields = [P.tokenValue, P.value, P.tokenName, P.description] as const;
 export const sizeConstraints = [P.minWidth, P.maxWidth, P.minHeight, P.maxHeight] as const;
-export const spacingOverrides = [P.counterAxisSpacing, ...borderSides.map(({ padding }) => padding)] as const;
+export const spacingOverrides = numericProperties.spacing.map(({ name }) => name);
 
 // Order is significant. A side overrides a shorthand and text content follows typography.
 // Composition is expanded by mapValuesToTokens before the node is planned.
 export const propertyGroups = {
   border: [P.border, ...borderSides.map(({ border }) => border), P.borderColor],
-  radius: [P.borderRadius, ...corners.map(([, key]) => key)],
+  radius: [P.borderRadius, ...numericProperties.radius.map(({ name }) => name)],
   shadow: [P.boxShadow],
   blur: [P.backgroundBlur],
-  strokeWidth: [P.borderWidth, ...borderSides.map(({ width }) => width)],
+  strokeWidth: [P.borderWidth, ...numericProperties.strokeWidth.map(({ name }) => name)],
   opacity: [P.opacity],
   sizing: [P.sizing, P.width, P.height, ...sizeConstraints],
   spacing: [P.spacing, P.horizontalPadding, P.verticalPadding, P.itemSpacing, ...spacingOverrides],

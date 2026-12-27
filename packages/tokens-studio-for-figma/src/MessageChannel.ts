@@ -16,6 +16,12 @@ export type Envelope<T = AsyncMessages> = {
   error: unknown;
 };
 
+function requestTimeout(type: AsyncMessageTypes) {
+  if (type === AsyncMessageTypes.GET_THEME_INFO) return 30000;
+  if (type === AsyncMessageTypes.UPDATE || type === AsyncMessageTypes.UPDATE_PATCH) return 180000;
+  return undefined;
+}
+
 let nextId = 0;
 
 export class MessageChannel {
@@ -71,7 +77,7 @@ export class MessageChannel {
   protected discardPending?(id: string): void;
 
   public message<T extends AsyncMessages>(message: T, {
-    signal, timeoutMs = message.type === AsyncMessageTypes.GET_THEME_INFO ? 30000 : undefined,
+    signal, timeoutMs = requestTimeout(message.type),
   }: { signal?: AbortSignal; timeoutMs?: number } = {}) {
     nextId += 1;
     const id = `${this.inSandbox ? 'plugin' : 'ui'}-${Date.now()}-${nextId}`;

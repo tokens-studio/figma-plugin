@@ -1,3 +1,4 @@
+import { CanceledError } from '../CanceledError';
 import { AsyncMessageChannelHandlers } from '@/AsyncMessageChannel';
 import { AsyncMessageTypes } from '@/types/AsyncMessages';
 import updateStyles from '../updateStyles';
@@ -24,6 +25,7 @@ export const createStyles: AsyncMessageChannelHandlers[AsyncMessageTypes.CREATE_
       styleIds,
     };
   } catch (e) {
+    if (e instanceof CanceledError) throw e;
     console.error(e);
   }
 

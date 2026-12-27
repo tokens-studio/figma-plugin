@@ -1,8 +1,10 @@
 /* eslint-disable import/prefer-default-export */
-import { compressToUTF16 } from 'lz-string';
 import omit from 'just-omit';
 import { createModel } from '@rematch/core';
 import extend from 'just-extend';
+import { encodeDocumentPart } from '@/figmaStorage/documentCodec';
+import { getUTF8StringSize } from '@/utils/getUTF8StringSize';
+import { isGitProvider } from '@/utils/is';
 import type { DocumentSettings } from '@/core/formats/document';
 import { ReplayPayload, tokenReducers } from '@/app/commands/tokenReducers';
 import * as tokenStateReducers from './reducers/tokenState';
@@ -14,7 +16,7 @@ import parseJson from '@/utils/parseJson';
 import { TokenData } from '@/types/SecondScreen';
 import updateTokensOnSources from '../updateSources';
 import {
-  AnyTokenList, ImportToken, SingleToken, TokenStore, TokenToRename,
+  AnyTokenList, ImportToken, SingleToken, TokenStore,
 } from '@/types/tokens';
 import { updateCheckForChangesAtomic } from './effects/updateCheckForChangesAtomic';
 import {
@@ -23,9 +25,7 @@ import {
   SetTokensFromStylesPayload,
   UpdateDocumentPayload,
   UpdateTokenPayload,
-  RenameTokenGroupPayload,
   DuplicateTokenPayload,
-  DeleteTokenGroupPayload,
   StyleToCreateToken,
   VariableToCreateToken,
   SetTokensFromVariablesPayload,
@@ -41,10 +41,10 @@ import { updateTokenSetsInState } from '@/utils/tokenset/updateTokenSetsInState'
 import { TokenTypes } from '@/constants/TokenTypes';
 import tokenTypes from '@/config/tokenType.defs.json';
 import { CompareStateType, findDifferentState } from '@/utils/findDifferentState';
-import { RenameTokensAcrossSetsPayload } from '@/types/payloads/RenameTokensAcrossSets';
+import { importRows } from '@/core/commands/document';
 import { wrapTransaction } from '@/profiling/transaction';
 import addIdPropertyToTokens from '@/utils/addIdPropertyToTokens';
-import { TokenFormatOptions, setFormat } from '@/plugin/TokenFormatStoreClass';
+import { TokenFormatOptions } from '@/plugin/TokenFormatStoreClass';
 import { pushToTokensStudioOAuth } from '../providers/tokens-studio';
 import type { StudioSimpleView } from '@/types/StudioSimpleView';
 import { getStudioSimpleView } from '@/selectors/studioSimpleViewSelector';
@@ -59,9 +59,8 @@ import {
 import {
   StorageType, StorageTypeCredential, StorageTypeCredentials, TokensStudioOAuthStorageType,
 } from '@/types/StorageType';
-import { updateAliasesInState } from '../utils/updateAliasesInState';
+
 import { CreateSingleTokenData, EditSingleTokenData } from '../useManageTokens';
-import { checkStorageSize } from '@/utils/checkStorageSize';
 import { compareLastSyncedState } from '@/utils/compareLastSyncedState';
 import { RemoteTokenStorageMetadata } from '@/storage/RemoteTokenStorage';
 
@@ -195,6 +194,10 @@ function findImportedTheme(themes: ThemeObjectsList, theme: ThemeObject): ThemeO
   });
 }
 
+function importRow(data: CreateSingleTokenData | EditSingleTokenData) {
+  return { parent: data.parent, token: updateTokenPayloadToSingleToken(data as UpdateTokenPayload) };
+}
+
 function keepsStudioSimpleView(view: StudioSimpleView | null, api: StorageTypeCredentials | undefined) {
   if (!view) return true;
   return api?.provider === StorageProviderType.TOKENS_STUDIO_OAUTH && api.id === view.projectId;
@@ -307,7 +310,7 @@ export const tokenState = createModel<RootModel>()({
       usedTokenSet: data.usedTokenSets || state.usedTokenSet,
       themes: data.themes || state.themes,
       activeTheme: data.activeTheme || state.activeTheme,
-      tokens: addIdPropertyToTokens(data.sets ?? {}) || addIdPropertyToTokens(state.tokens),
+      tokens: data.sets ? addIdPropertyToTokens(data.sets) : state.tokens,
     }),
     addTokenSet: (state, name: string): TokenState => {
       if (name in state.tokens) {
@@ -415,45 +418,12 @@ export const tokenState = createModel<RootModel>()({
       tokens: addIdPropertyToTokens(newTokens),
     }),
     ...tokenReducers,
-    createMultipleTokens: (state, data: CreateSingleTokenData[]) => {
-      // This is a deep clone of the tokens so that we force an update in the UI even if just the value changes
-      const newTokens: TokenStore['values'] = JSON.parse(JSON.stringify(state.tokens));
-      data.forEach((token) => {
-        if (!newTokens[token.parent]) {
-          newTokens[token.parent] = [];
-        }
-        const existingTokenIndex = newTokens[token.parent].findIndex((n) => n.name === token.name);
-        if (existingTokenIndex === -1) {
-          newTokens[token.parent].push(updateTokenPayloadToSingleToken(token as UpdateTokenPayload));
-        }
-      });
-
-      return {
-        ...state,
-        tokens: newTokens,
-      };
-    },
-    editMultipleTokens: (state, data: EditSingleTokenData[]) => {
-      // This is a deep clone of the tokens so that we force an update in the UI even if just the value changes
-      const newTokens: TokenStore['values'] = JSON.parse(JSON.stringify(state.tokens));
-      data.forEach((token) => {
-        // A set can be gone after renamed collections are applied
-        const existingTokenIndex = newTokens[token.parent]?.findIndex((n) => n.name === token.name) ?? -1;
-        if (existingTokenIndex > -1) {
-          newTokens[token.parent] = [
-            ...newTokens[token.parent].slice(0, existingTokenIndex),
-            updateTokenPayloadToSingleToken(token as UpdateTokenPayload),
-            ...newTokens[token.parent].slice(existingTokenIndex + 1),
-          ];
-        }
-      });
-
-      return {
-        ...state,
-        tokens: newTokens,
-      };
-    },
-    // Imports received styles as tokens, if needed
+    createMultipleTokens: (state, data: CreateSingleTokenData[]) => ({
+      ...state, tokens: importRows(state.tokens, data.map(importRow), true),
+    }),
+    editMultipleTokens: (state, data: EditSingleTokenData[]) => ({
+      ...state, tokens: importRows(state.tokens, data.map(importRow), false),
+    }),
     setTokensFromStyles: (state, receivedStyles: SetTokensFromStylesPayload): TokenState => {
       const newTokens: StyleToCreateToken[] = [];
       const existingTokens: StyleToCreateToken[] = [];
@@ -557,24 +527,6 @@ export const tokenState = createModel<RootModel>()({
         },
       } as TokenState;
     },
-    deleteTokenGroup: (state, data: DeleteTokenGroupPayload) => {
-      const newState = {
-        ...state,
-        tokens: {
-          ...state.tokens,
-          [data.parent]: state.tokens[data.parent].filter(
-            (token) => !(token.name.startsWith(`${data.path}.`) && token.type === data.type),
-          ),
-        },
-      };
-
-      return newState;
-    },
-
-    setUpdatedAliases: (state, newTokens: TokenStore['values']) => ({
-      ...state,
-      tokens: newTokens,
-    }),
     setCollapsedTokenSets: (state, data: string[]) => ({
       ...state,
       collapsedTokenSets: data,
@@ -751,15 +703,11 @@ export const tokenState = createModel<RootModel>()({
         await pushThemesToStudio(dispatch)(themeIds);
       }
     },
-    replayTokenChanges({ changes }: ReplayPayload, rootState) {
+    replayTokenChanges({ changes, patch }: ReplayPayload, rootState) {
+      if (patch.themes) dispatch.tokenState.pushThemesToStudio(patch.themes.map(({ id }) => id));
       dispatch.tokenState.updateDocument({ shouldUpdateNodes: false });
       for (const { set, before, after } of changes) {
         if (before && after) {
-          if (before.name !== after.name) {
-            const renamed = [{ oldName: before.name, newName: after.name }];
-            dispatch.tokenState.renameStyleNamesToCurrentTheme(renamed);
-            dispatch.tokenState.renameVariableNamesToThemes(renamed);
-          }
           editStudioToken(dispatch, rootState, set, after.name, before.name);
         } else if (after) {
           createStudioToken(dispatch, rootState, set, after.name);
@@ -769,13 +717,10 @@ export const tokenState = createModel<RootModel>()({
       }
     },
     editToken(payload: UpdateTokenPayload, rootState) {
-      if (payload.oldName && payload.oldName !== payload.name) {
-        dispatch.tokenState.updateAliases({ oldName: payload.oldName, newName: payload.name });
-      }
-
       if (payload.shouldUpdate) {
         // Always save the edit. Updating every layer in the document on each edit is too slow, so that waits for Apply.
         dispatch.tokenState.updateDocument({
+          ...(payload.oldName === payload.name && { editedToken: payload.name }),
           shouldUpdateNodes: rootState.settings.updateOnChange && rootState.settings.updateMode !== UpdateMode.DOCUMENT,
         });
       }
@@ -856,12 +801,7 @@ export const tokenState = createModel<RootModel>()({
 
       reorderStudioTokenSets(dispatch, rootState, data);
     },
-    setJSONData(_payload: string, rootState) {
-      setFormat(rootState.tokenState.tokenFormat);
-    },
-    setTokenData(payload: SetTokenDataPayload, rootState) {
-      setFormat(rootState.tokenState.tokenFormat);
-
+    setTokenData(payload: SetTokenDataPayload) {
       if (payload.shouldUpdate) {
         dispatch.tokenState.updateDocument();
       }
@@ -889,68 +829,37 @@ export const tokenState = createModel<RootModel>()({
 
       createStudioToken(dispatch, rootState, payload.parent, payload.name);
     },
-    setTokenFormat(payload: TokenFormatOptions) {
-      setFormat(payload);
-    },
-    renameTokenGroup(data: RenameTokenGroupPayload, rootState) {
-      const {
-        oldName, newName, type, parent,
-      } = data;
-
-      const tokensInParent = rootState.tokenState.tokens[parent] ?? [];
-      tokensInParent
-        .filter((token) => token.name.startsWith(`${newName}.`) && token.type === type)
-        .forEach((updatedToken) => {
-          dispatch.tokenState.updateAliases({
-            oldName: updatedToken.name.replace(`${newName}`, `${oldName}`),
-            newName: updatedToken.name,
-          });
-        });
+    renameTokenGroup() {
+      dispatch.tokenState.updateDocument({ shouldUpdateNodes: false });
     },
     updateCheckForChanges(checkForChanges: boolean, rootState) {
       if (rootState.uiState.storageType.provider !== StorageProviderType.LOCAL) {
         updateCheckForChangesAtomic(checkForChanges);
       }
     },
-    renameTokenAcrossSets(data: RenameTokensAcrossSetsPayload) {
-      const { oldName, newName } = data;
-
-      dispatch.tokenState.updateAliases({ oldName, newName });
+    renameTokenAcrossSets() {
+      dispatch.tokenState.updateDocument({ shouldUpdateNodes: false });
     },
     updateDocument(options?: UpdateDocumentPayload, rootState?) {
       const defaults = { shouldUpdateNodes: true, updateRemote: true };
       const params = { ...defaults, ...options };
       if (!rootState) return;
       try {
-        const tokensSize = checkStorageSize(rootState.tokenState.tokens);
-        const themesSize = checkStorageSize(rootState.tokenState.themes);
+        const {
+          tokens, themes, groups, formats, remoteData, lastSyncedState, tokenFormat,
+        } = rootState.tokenState;
+        const compressedTokens = encodeDocumentPart(tokens);
+        const compressedThemes = encodeDocumentPart(themes);
+        const tokensSize = Number((getUTF8StringSize(compressedTokens) / 1024).toFixed(1));
+        const themesSize = Number((getUTF8StringSize(compressedThemes) / 1024).toFixed(1));
+        if (rootState.tokenState.tokensSize !== tokensSize) dispatch.tokenState.setTokensSize(tokensSize);
+        if (rootState.tokenState.themesSize !== themesSize) dispatch.tokenState.setThemesSize(themesSize);
 
-        // Update the tokensSize in state if it has changed
-        if (rootState.tokenState.tokensSize !== tokensSize) {
-          dispatch.tokenState.setTokensSize(tokensSize);
-        }
-
-        // Update the themesSize in state if it has changed
-        if (rootState.tokenState.themesSize !== themesSize) {
-          dispatch.tokenState.setThemesSize(Number(themesSize.toFixed(1)));
-        }
-
-        // Check if there are unsaved changes before updating
-        // Tokens Studio OAuth pushes every change immediately via REST — skip local-change tracking
-        if (rootState.uiState.storageType.provider !== StorageProviderType.TOKENS_STUDIO_OAUTH) {
-          const { lastSyncedState } = rootState.tokenState;
-          const hasChanges = !compareLastSyncedState(
-            rootState.tokenState.tokens,
-            rootState.tokenState.themes,
-            lastSyncedState,
-            rootState.tokenState.tokenFormat,
-          );
-
-          // Update checkForChanges flag before proceeding with updates
-          if (hasChanges !== rootState.tokenState.checkForChanges) {
-            dispatch.tokenState.updateCheckForChanges(hasChanges);
-          }
-        }
+        const { storageType } = rootState.uiState;
+        const checkForChanges = storageType.provider !== StorageProviderType.TOKENS_STUDIO_OAUTH
+          && (!compareLastSyncedState(tokens, themes, lastSyncedState, tokenFormat)
+            || (isGitProvider(storageType) && (!isEqual(groups ?? {}, remoteData.groups ?? {}) || !isEqual(formats ?? {}, remoteData.formats ?? {}))));
+        if (checkForChanges !== rootState.tokenState.checkForChanges) dispatch.tokenState.updateCheckForChanges(checkForChanges);
 
         wrapTransaction(
           {
@@ -971,17 +880,13 @@ export const tokenState = createModel<RootModel>()({
             },
           },
           () => {
-            // Compress tokens and themes
-            const compressedTokens = compressToUTF16(JSON.stringify(rootState.tokenState.tokens));
-            const compressedThemes = compressToUTF16(JSON.stringify(rootState.tokenState.themes));
-
-            // Update the compressed values in state
             dispatch.tokenState.setCompressedData({
               compressedTokens,
               compressedThemes,
             });
 
             updateTokensOnSources({
+              ...(params.editedToken && { editedToken: params.editedToken }),
               tokens: params.shouldUpdateNodes ? rootState.tokenState.tokens : null,
               compressedTokens,
               tokenValues: rootState.tokenState.tokens,
@@ -999,14 +904,14 @@ export const tokenState = createModel<RootModel>()({
               api: rootState.uiState.api,
               storageType: rootState.uiState.storageType,
               shouldUpdateRemote: params.updateRemote && rootState.settings.updateRemote,
-              checkForChanges: rootState.tokenState.checkForChanges,
+              checkForChanges,
               shouldSwapStyles: rootState.settings.shouldSwapStyles,
               collapsedTokenSets: rootState.tokenState.collapsedTokenSets,
               storeTokenIdInJsonEditor: rootState.settings.storeTokenIdInJsonEditor,
               dispatch,
               tokenFormat: rootState.tokenState.tokenFormat,
-              tokensSize: rootState.tokenState.tokensSize,
-              themesSize: rootState.tokenState.themesSize,
+              tokensSize,
+              themesSize,
               serverResolvedTokens: rootState.tokenState.serverResolvedTokens,
             });
           },
@@ -1015,28 +920,18 @@ export const tokenState = createModel<RootModel>()({
         console.error('Error updating document', e);
       }
     },
-    async updateAliases(data: TokenToRename, rootState) {
-      const { updatedTokens, updatedSets } = updateAliasesInState(rootState.tokenState.tokens, data);
-
-      dispatch.tokenState.setUpdatedAliases(updatedTokens);
-
-      if (rootState.uiState.api?.provider === StorageProviderType.TOKENS_STUDIO_OAUTH) {
-        for (const set of updatedSets) {
-          const content = updatedTokens[set];
-          content.forEach((token) => {
-            if (token.$extensions?.id) {
-              pushToTokensStudioOAuth({
-                context: rootState.uiState.api as StorageTypeCredential<TokensStudioOAuthStorageType, false>,
-                action: 'EDIT_TOKEN',
-                data: {
-                  id: token.$extensions.id,
-                  value: token.value,
-                },
-              });
-            }
+    syncRenamedRows(rows: SingleToken[], rootState) {
+      if (rootState.uiState.api?.provider !== StorageProviderType.TOKENS_STUDIO_OAUTH) return;
+      for (const token of rows) {
+        if (token.$extensions?.id) {
+          pushToTokensStudioOAuth({
+            context: rootState.uiState.api as StorageTypeCredential<TokensStudioOAuthStorageType, false>,
+            action: 'EDIT_TOKEN',
+            data: { id: token.$extensions.id, value: token.value },
           });
         }
       }
+      dispatch.tokenState.pushThemesToStudio(rootState.tokenState.themes.map(({ id }) => id));
     },
     handleRenamedCollections(renamedCollections: [string, string][], rootState) {
       // Create a copy of the current state to accumulate all changes

@@ -1,9 +1,10 @@
+import { nodeUpdates } from '@/figma/nodeUpdates';
 import { documentSettings } from '@/core/formats/document';
-import { AsyncMessageChannelHandlers } from '@/AsyncMessageChannel';
-import { AsyncMessageTypes } from '@/types/AsyncMessages';
+import { documentReceiver } from '@/protocol/documentUpdates';
+
 import { updateLocalTokensData } from '@/utils/figma';
 import { updateNodes } from '../updateNodes';
-import { NodeManagerNode, defaultNodeManager } from '../NodeManager';
+import { defaultNodeManager } from '../NodeManager';
 import { swapStyles } from './swapStyles';
 import { swapFigmaModes } from './swapFigmaModes';
 import { getThemeReferences } from './getThemeReferences';
@@ -12,8 +13,10 @@ import { TokenFormatOptions } from '../TokenFormatStoreClass';
 import { ApplyVariablesStylesOrRawValues } from '@/constants/ApplyVariablesStyleOrder';
 import updateStyles from '../updateStyles';
 
-export const update: AsyncMessageChannelHandlers[AsyncMessageTypes.UPDATE] = async (msg) => {
-  let allWithData: NodeManagerNode[] = [];
+const updateBindings = nodeUpdates();
+
+export const update = documentReceiver(async (msg, affected) => {
+  let nodes = 0;
   if (msg.tokenValues && msg.updatedAt) {
     await updateLocalTokensData({
       tokens: msg.tokenValues,
@@ -50,11 +53,11 @@ export const update: AsyncMessageChannelHandlers[AsyncMessageTypes.UPDATE] = asy
       await updateStyles(msg.tokens, msg.settings, false);
     }
 
-    allWithData = await defaultNodeManager.findBaseNodesWithData({
+    const allWithData = await defaultNodeManager.findBaseNodesWithData({
       updateMode: msg.settings.updateMode,
     });
 
-    await updateNodes(allWithData, String(msg.settings.baseFontSize || 16));
+    nodes = await updateBindings(allWithData, affected, (batch) => updateNodes(batch, String(msg.settings.baseFontSize || 16)));
     const shouldApplyStyles = msg.settings.applyVariablesStylesOrRawValue === ApplyVariablesStylesOrRawValues.VARIABLES_STYLES;
     if (msg.activeTheme && msg.themes && msg.settings.shouldSwapStyles && shouldApplyStyles) {
       await swapStyles(msg.activeTheme, msg.themes, msg.settings.updateMode);
@@ -66,7 +69,5 @@ export const update: AsyncMessageChannelHandlers[AsyncMessageTypes.UPDATE] = asy
     }
   }
 
-  return {
-    nodes: allWithData.length,
-  };
-};
+  return { nodes };
+});

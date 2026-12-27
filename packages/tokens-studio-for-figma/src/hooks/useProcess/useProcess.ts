@@ -61,6 +61,10 @@ export function useProcess<T extends string = string>(steps: ProcessStep<T>[]) {
     const index = steps.findIndex(({ key }) => key === active.current.currentStep);
     if (index >= 0) await perform(steps[index + 1]);
   }, [steps, perform]);
+  const retry = useCallback(async () => {
+    if (active.current.currentStatus !== ProcessStepStatus.FAILED) return;
+    await perform(steps.find(({ key }) => key === active.current.currentStep));
+  }, [steps, perform]);
   const reset = useCallback(() => {
     active.current.cancelToken.cancel();
     transition(initialState<T>());
@@ -71,6 +75,7 @@ export function useProcess<T extends string = string>(steps: ProcessStep<T>[]) {
     isComplete: state.currentStatus === ProcessStepStatus.DONE && state.currentStep === steps[steps.length - 1]?.key,
     start,
     next,
+    retry,
     reset,
   };
 }

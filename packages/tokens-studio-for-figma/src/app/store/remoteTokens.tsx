@@ -22,7 +22,8 @@ import { StorageProviderType } from '@/constants/StorageProviderType';
 import { StorageTypeCredentials, StorageTypeFormValues } from '@/types/StorageType';
 import { useGenericVersionedStorage } from './providers/generic/versionedStorage';
 import { RemoteResponseData, RemoteResponseStatus } from '@/types/RemoteResponseData';
-import { getFormat, TokenFormatOptions } from '@/plugin/TokenFormatStoreClass';
+import { tokenFormatSelector } from '@/selectors/tokenFormatSelector';
+import { TokenFormatOptions } from '@/plugin/TokenFormatStoreClass';
 import { ErrorMessages } from '@/constants/ErrorMessages';
 import { applyTokenSetOrder } from '@/utils/tokenset';
 import { isEqual } from '@/utils/isEqual';
@@ -52,6 +53,7 @@ type PullTokensOptions = {
 export default function useRemoteTokens() {
   const dispatch = useDispatch<Dispatch>();
   const api = useSelector(apiSelector);
+  const documentFormat = useSelector(tokenFormatSelector);
   const previousRemote = useSelector(remoteDataSelector);
   const tokens = useSelector(tokensSelector);
   const themes = useSelector(themesListSelector);
@@ -96,7 +98,7 @@ export default function useRemoteTokens() {
       signal,
     }: PullTokensOptions) => {
       if (signal?.aborted) return null;
-      const previousFormat = getFormat();
+      const previousFormat = documentFormat;
       let remoteData: RemoteResponseData<unknown> | null = null;
 
       try {
@@ -173,7 +175,7 @@ export default function useRemoteTokens() {
           ...documentSettings(remoteData),
           ...(remoteData.tokenFormat && { tokenFormat: remoteData.tokenFormat }),
         });
-        const detectedFormat = remoteData.tokenFormat ?? getFormat();
+        const detectedFormat = remoteData.tokenFormat ?? documentFormat;
         const { tokens: remoteTokens, themes: syncedThemes, formats } = remoteData;
         const markSynced = () => {
           dispatch.uiState.setHasRemoteChange(false);
@@ -283,7 +285,7 @@ export default function useRemoteTokens() {
           const setCount = Object.keys(remoteData.tokens).length;
           const tokensCount = Object.values(remoteData.tokens).reduce((acc, set) => acc + set.length, 0);
           const themeCount = Object.keys(remoteData.themes).length;
-          const tokenFormat = getFormat();
+          const tokenFormat = remoteData.tokenFormat ?? documentFormat;
           track('pullTokens', {
             provider: context.provider,
             setCount,
@@ -313,6 +315,7 @@ export default function useRemoteTokens() {
       pullTokensFromGenericVersionedStorage,
       pullGit,
       previousRemote,
+      documentFormat,
       pullTokensFromJSONBin,
       pullTokensFromURL,
       showPullDialog,
@@ -405,7 +408,7 @@ export default function useRemoteTokens() {
           const setCount = Object.keys(tokens).length;
           const tokensCount = Object.values(tokens).reduce((acc, set) => acc + set.length, 0);
           const themeCount = Object.keys(themes).length;
-          const tokenFormat = getFormat();
+          const tokenFormat = format ?? documentFormat;
           track('pushTokens', {
             provider: context.provider,
             isFolder,
@@ -427,6 +430,7 @@ export default function useRemoteTokens() {
     [
       api,
       pushGit,
+      documentFormat,
       pushTokensToSupernova,
       pushTokensToTokensStudioOAuth,
       tokens,

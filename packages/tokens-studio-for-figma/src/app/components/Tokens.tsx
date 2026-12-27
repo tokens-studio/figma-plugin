@@ -1,6 +1,6 @@
 /* eslint-disable jsx-a11y/label-has-associated-control */
 import React from 'react';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch, useSelector, useStore } from 'react-redux';
 import { useTranslation } from 'react-i18next';
 import { Check, Filter } from 'iconoir-react';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -28,7 +28,7 @@ import { activeTokensTabSelector } from '@/selectors/activeTokensTabSelector';
 import { stringTokensSelector } from '@/selectors/stringTokensSelector';
 import { getAliasValue } from '@/utils/alias';
 import SidebarIcon from '@/icons/sidebar.svg';
-import { useResolvedTokens } from '@/app/hooks/useResolvedTokens';
+import { editorQuery } from '@/app/commands/documentQueries';
 import { tokenFormatSelector } from '@/selectors/tokenFormatSelector';
 import { IconJson } from '@/icons';
 import { storageTypeSelector } from '@/selectors/fields';
@@ -118,9 +118,10 @@ function Tokens({ isActive }: { isActive: boolean }) {
     }
   }, [activeTokenSet]);
 
-  const resolvedTokens = useResolvedTokens(tokens, {
-    usedSets: usedTokenSet, serverValues: serverResolvedTokens, activeSet: activeTokenSet,
-  });
+  const query = editorQuery(useStore());
+  const resolvedTokens = React.useMemo(() => query({
+    tokens, usedTokenSet, serverResolvedTokens, activeTokenSet,
+  }), [query, tokens, usedTokenSet, serverResolvedTokens, activeTokenSet]);
 
   const tokenType = useSelector(tokenTypeSelector);
 

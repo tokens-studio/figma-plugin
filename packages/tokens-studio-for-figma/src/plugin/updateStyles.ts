@@ -1,3 +1,4 @@
+import { exportCheckpoint } from './CanceledError';
 import { SettingsState } from '@/app/store/models/settings';
 import { AsyncMessageChannel } from '@/AsyncMessageChannel';
 import { AsyncMessageTypes } from '@/types/AsyncMessages';
@@ -17,9 +18,11 @@ export default async function updateStyles(
   shouldCreate = false,
   selectedTheme?: ThemeObject,
 ): Promise<Record<string, string>> {
+  const checkActive = exportCheckpoint();
   const themeInfo = await AsyncMessageChannel.PluginInstance.message({
     type: AsyncMessageTypes.GET_THEME_INFO,
   });
+  checkActive();
   const activeIds = new Set(Object.values(themeInfo.activeTheme));
   const activeThemes = themeInfo.themes.filter((theme) => activeIds.has(theme.id));
   const {
@@ -57,12 +60,15 @@ export default async function updateStyles(
   const { baseFontSize, renameExistingStylesAndVariables: shouldRename } = settings;
   try {
     if (colorTokens.length) styleResults.push(await updateColorStyles(colorTokens, shouldCreate, shouldRename, reportProgress));
+    checkActive();
     if (textTokens.length) styleResults.push(await updateTextStyles(textTokens, baseFontSize, shouldCreate, shouldRename, reportProgress));
+    checkActive();
     if (effectTokens.length) {
       styleResults.push(await updateEffectStyles({
         effectTokens, baseFontSize, shouldCreate, shouldRename, onProgress: reportProgress,
       }));
     }
+    checkActive();
   } finally {
     if (reportProgress) postToUI({ type: MessageFromPluginTypes.COMPLETE_JOB, name: BackgroundJobs.UI_CREATE_STYLES });
   }

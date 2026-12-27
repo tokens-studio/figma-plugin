@@ -2,18 +2,18 @@ import { Properties } from '@/constants/Properties';
 import { TokenTypes } from '@/constants/TokenTypes';
 import { PropertyObject } from '@/types/properties';
 import { isPropertyType } from '@/utils/is/isPropertyType';
-import { borderSides, corners } from './fields';
+import { borderSides, numericProperties } from './fields';
 
 function withAll(name: Properties, parts: PropertyObject[]): PropertyObject[] {
   return [{ label: 'All', name, clear: parts.map((part) => part.name) }, ...parts];
 }
 
 function radiusProperties(disabled?: boolean) {
-  return withAll(Properties.borderRadius, corners.map(([, name, label]) => ({ label, name, disabled })));
+  return withAll(Properties.borderRadius, numericProperties.radius.map(({ name, label }) => ({ label, name, disabled })));
 }
 
 function widthProperties() {
-  return withAll(Properties.borderWidth, borderSides.map(({ label, width }) => ({ label, name: width })));
+  return withAll(Properties.borderWidth, numericProperties.strokeWidth.map(({ label, name }) => ({ label, name })));
 }
 
 function spacingProperties(disabled: boolean): PropertyObject[] {
@@ -33,8 +33,7 @@ function spacingProperties(disabled: boolean): PropertyObject[] {
     {
       label: 'Vertical padding', name: Properties.verticalPadding, clear: vertical, disabled,
     },
-    { label: 'Row gap', name: Properties.counterAxisSpacing, disabled },
-    ...borderSides.map(({ label, padding }) => ({ label, name: padding, disabled })),
+    ...numericProperties.spacing.map(({ label, name }) => ({ label, name, disabled })),
   ];
 }
 

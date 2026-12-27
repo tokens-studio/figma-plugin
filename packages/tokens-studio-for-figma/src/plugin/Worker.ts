@@ -1,99 +1,80 @@
-import EventEmitter from 'eventemitter3';
 import { CanceledError } from './CanceledError';
 
-type PoolFn = {
-  id: number
-  fn: () => Promise<any>
-};
+type Job = { run: () => Promise<void>; cancel: () => void };
 
 export class Worker {
-  private schedulerId = 0;
+  private queue = new Set<Job>();
 
-  private pool: Set<PoolFn> = new Set();
+  private running = new Set<Job>();
 
-  private emitter = new EventEmitter();
+  private timer: ReturnType<typeof setTimeout> | null = null;
 
-  private timeoutId: ReturnType<typeof setTimeout> | null = null;
+  private started = false;
 
-  private batchSize: number;
-
-  constructor(batchSize = 30) {
-    this.batchSize = batchSize;
-  }
+  constructor(private batchSize = 30) {}
 
   public setBatchSize(size: number) {
-    this.batchSize = size;
+    this.batchSize = Math.max(1, size);
   }
 
-  private tick = async () => {
-    let numberOfJobs = 0;
+  private wake() {
+    if (!this.started || !this.queue.size || this.timer !== null) return;
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      this.batch();
+      this.wake();
+    }, 0);
+  }
 
-    const promises: Set<Promise<void>> = new Set();
-
-    // eslint-disable-next-line
-    for (const item of this.pool) {
-      this.pool.delete(item);
-      promises.add(new Promise((resolve) => {
-        item.fn().then((result) => {
-          this.emitter.emit(`completed/${item.id}`, result);
-          resolve();
-        });
-      }));
-
-      numberOfJobs += 1;
-      if (numberOfJobs >= this.batchSize) {
-        break;
-      }
+  private batch() {
+    const active: Promise<void>[] = [];
+    for (const job of this.queue) {
+      this.queue.delete(job);
+      this.running.add(job);
+      active.push(job.run().finally(() => this.running.delete(job)));
+      if (active.length >= this.batchSize) break;
     }
+    return active;
+  }
 
-    if (this.timeoutId !== null) {
-      this.timeoutId = setTimeout(this.tick, 0);
-    }
-
-    await Promise.all(promises);
-  };
-
-  public schedule = <R extends any>(fn: () => Promise<R>) => {
-    this.schedulerId += 1;
-    const id = this.schedulerId;
-    const promise = new Promise<R>((res, rej) => {
-      this.emitter.once('canceled', () => {
-        rej(new CanceledError());
-      });
-      this.emitter.once(`completed/${id}`, res);
+  public schedule = <R>(fn: () => Promise<R>) => new Promise<R>((resolve, reject) => {
+    this.queue.add({
+      run: async () => {
+        try {
+          resolve(await fn());
+        } catch (error) {
+          reject(error);
+        }
+      },
+      cancel: () => reject(new CanceledError()),
     });
-    this.pool.add({ id, fn });
-    return promise;
-  };
+    this.wake();
+  });
 
   public cancel = () => {
-    this.pool.clear();
-    this.emitter.emit('canceled', Date.now());
-    this.emitter.removeAllListeners();
+    this.queue.forEach((job) => job.cancel());
+    this.queue.clear();
+    this.running.forEach((job) => job.cancel());
   };
 
   public start = () => {
-    this.timeoutId = setTimeout(this.tick, 0);
+    this.started = true;
+    this.wake();
   };
 
   public stop = () => {
-    if (this.timeoutId) {
-      clearTimeout(this.timeoutId);
-      this.timeoutId = null;
-    }
+    this.started = false;
+    if (this.timer !== null) clearTimeout(this.timer);
+    this.timer = null;
   };
 
   public async flush(): Promise<void> {
-    // Process all remaining jobs until queue is empty
-    while (this.pool.size > 0) {
-      await this.tick();
-    }
+    while (this.queue.size) await Promise.all(this.batch());
   }
 }
 
 export const defaultWorker = new Worker();
 defaultWorker.start();
 
-// Create a specialized worker for variable creation with higher batch size
 export const variableWorker = new Worker(100);
 variableWorker.start();

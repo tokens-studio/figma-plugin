@@ -146,3 +146,22 @@ it('will not restart a canceled process until reset', async () => {
   await act(async () => result.current.start());
   expect(fn).toHaveBeenCalledTimes(1);
 });
+
+it('retries only the failed step and ignores retries before or after failure', async () => {
+  const first = jest.fn(async () => {});
+  const second = jest.fn(async () => {}).mockRejectedValueOnce(new Error('offline'));
+  const { result } = renderHook(() => useProcess([{ key: 'first', fn: first }, { key: 'second', fn: second }]));
+  await act(async () => {
+    await result.current.retry();
+    await result.current.start();
+    await expect(result.current.next()).rejects.toThrow('offline');
+  });
+  expect(result.current.currentStatus).toBe(ProcessStepStatus.FAILED);
+  await act(async () => {
+    await result.current.retry();
+    await result.current.retry();
+  });
+  expect(result.current.isComplete).toBe(true);
+  expect(first).toHaveBeenCalledTimes(1);
+  expect(second).toHaveBeenCalledTimes(2);
+});

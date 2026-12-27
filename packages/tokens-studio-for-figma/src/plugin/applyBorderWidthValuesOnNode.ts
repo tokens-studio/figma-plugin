@@ -1,9 +1,8 @@
 import { MapValuesToTokensResult } from '@/types';
 import { NodeTokenRefMap } from '@/types/NodeTokenRefMap';
 import { isPrimitiveValue } from '@/utils/is';
-import { tryApplyVariableId } from '@/utils/tryApplyVariableId';
 import { transformValue } from './helpers';
-import { bindAll, hasNumericField } from './applyNumericFields';
+import { applyNumericProperties, bindAll } from './applyNumericFields';
 import { borderSides } from '@/core/properties/fields';
 
 const strokeFields = borderSides.map(({ field }) => field);
@@ -28,12 +27,5 @@ export async function applyBorderWidthValuesOnNode(
     }
   }
 
-  for (const { field, width: key } of borderSides) {
-    const token = data[key];
-    const value = values[key];
-    if (hasNumericField(node, field) && token !== undefined && value !== undefined
-      && !(await tryApplyVariableId(node, field, token))) {
-      node[field] = transformValue(String(value), key, baseFontSize);
-    }
-  }
+  await applyNumericProperties('strokeWidth', node, data, values, baseFontSize);
 }

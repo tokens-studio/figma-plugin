@@ -7,6 +7,8 @@ import {
   ChevronLeftIcon, SlidersIcon,
 } from '@primer/octicons-react';
 import { useSelector, useDispatch } from 'react-redux';
+import { notifyToUI } from '@/plugin/notifiers';
+import ExportPreview from './ExportPreview';
 import { StyledProBadge } from '../ProBadge';
 import Modal from '../Modal';
 import { useCanUseThemes } from '@/app/hooks/useCanUseThemes';
@@ -131,12 +133,16 @@ export default function ManageStylesAndVariables({ showModal, setShowModal }: { 
     }
 
     setShowModal(false);
-    if (activeTab === 'useSets') {
-      await createVariablesFromSets(selectedSets);
-      await createStylesFromSelectedTokenSets(selectedSets);
-    } else if (activeTab === 'useThemes') {
-      await createVariablesFromThemes(selectedThemes);
-      await createStylesFromSelectedThemes(selectedThemes);
+    try {
+      if (activeTab === 'useSets') {
+        await createVariablesFromSets(selectedSets);
+        await createStylesFromSelectedTokenSets(selectedSets);
+      } else if (activeTab === 'useThemes') {
+        await createVariablesFromThemes(selectedThemes);
+        await createStylesFromSelectedThemes(selectedThemes);
+      }
+    } catch (error) {
+      notifyToUI('Export stopped. Review the changes already applied in Figma before retrying.', { error: true });
     }
   }, [
     setShowModal, activeTab, selectedThemes, selectedSets,
@@ -180,6 +186,7 @@ export default function ManageStylesAndVariables({ showModal, setShowModal }: { 
               <Button variant="secondary" icon={<SlidersIcon />} id="manageStyles-button-options" onClick={handleShowOptions}>
                 {t('actions.options')}
               </Button>
+              <ExportPreview sets={activeTab === 'useSets' ? selectedSets : undefined} themes={selectedThemes} disabled={!canExportToFigma} />
               <Button variant="primary" id="pullDialog-button-override" onClick={handleExportToFigma} disabled={!canExportToFigma}>
                 {t('actions.export')}
               </Button>

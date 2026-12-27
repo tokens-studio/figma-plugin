@@ -4,7 +4,7 @@ import { AnyTokenList, SingleToken, TokenToRename } from '@/types/tokens';
 import stringifyTokens from '@/utils/stringifyTokens';
 import formatTokens from '@/utils/formatTokens';
 import {
-  getEnabledTokenSets, getOverallConfig, mergeTokenGroups, mergeServerResolvedTokens,
+  getEnabledTokenSets, getOverallConfig,
 } from '@/utils/tokenHelpers';
 import useConfirm from '../hooks/useConfirm';
 import { Properties } from '@/constants/Properties';
@@ -40,20 +40,21 @@ import { notifyToUI } from '@/plugin/notifiers';
 import { UpdateTokenVariablePayload } from '@/types/payloads/UpdateTokenVariablePayload';
 import { wrapTransaction } from '@/profiling/transaction';
 import { BackgroundJobs } from '@/constants/BackgroundJobs';
-import { defaultTokenResolver } from '@/utils/TokenResolver';
+import { styleExport } from '@/figma/styleExport';
+import { TokenEngine } from '@/core';
 import { tokenFormatSelector } from '@/selectors/tokenFormatSelector';
 import { ExportTokenSet } from '@/types/ExportTokenSet';
 
 type ConfirmResult = ('textStyles' | 'colorStyles' | 'effectStyles' | string)[] | string;
 
-type GetFormattedTokensOptions = {
+type GetFormattedTokensOptions = Partial<{
   includeAllTokens: boolean;
   includeParent: boolean;
   expandTypography: boolean;
   expandShadow: boolean;
   expandComposition: boolean;
   expandBorder: boolean;
-};
+}>;
 
 type RemoveTokensByValueData = { property: Properties; nodes: NodeInfo[] }[];
 
@@ -96,14 +97,6 @@ export default function useTokens() {
   const tokenFormat = useSelector(tokenFormatSelector);
   const groups = useSelector((state: RootState) => state.tokenState.groups);
   const formats = useSelector((state: RootState) => state.tokenState.formats);
-
-  // Helper function to detect if a token value is a gradient
-  const isGradientValue = useCallback((value: any): boolean => {
-    if (typeof value !== 'string') return false;
-    return value.startsWith('linear-gradient')
-      || value.startsWith('radial-gradient')
-      || value.startsWith('conic-gradient');
-  }, []);
 
   // Gets value of token
   const getTokenValue = useCallback(
@@ -276,7 +269,6 @@ export default function useTokens() {
     async ({
       oldGroupName,
       newGroupName,
-      type,
       tokensToRename,
     }: {
       oldGroupName: string;
@@ -329,18 +321,6 @@ export default function useTokens() {
         }
         if (confirmData.data.includes('rename-variable-token-group')) {
           track('renameVariablesInTokenGroup', { newGroupName, oldGroupName });
-          const tokensInParent = tokens[activeTokenSet] ?? [];
-          const tokensToRename: TokenToRename[] = [];
-          tokensInParent.map((token) => {
-            if (token.name.startsWith(oldGroupName) && token.type === type) {
-              tokensToRename.push({
-                oldName: token.name,
-                newName: token.name.replace(`${oldGroupName}`, `${newGroupName}`),
-              });
-            }
-            return token;
-          }) as AnyTokenList;
-
           const result = await AsyncMessageChannel.ReactInstance.message({
             type: AsyncMessageTypes.RENAME_VARIABLES,
             tokens: tokensToRename,
@@ -350,14 +330,6 @@ export default function useTokens() {
 
         if (confirmData.data.includes('rename-style-token-group')) {
           track('renameStylesInTokenGroup', { newGroupName, oldGroupName });
-          const tokensInParent = tokens[activeTokenSet] ?? [];
-          const tokensToRename = tokensInParent
-            .filter((token) => token.name.startsWith(oldGroupName) && token.type === type)
-            .map((filteredToken) => ({
-              oldName: filteredToken.name,
-              newName: filteredToken.name.replace(oldGroupName, newGroupName),
-            }));
-
           const renameStylesResult = await AsyncMessageChannel.ReactInstance.message({
             type: AsyncMessageTypes.RENAME_STYLES,
             tokensToRename,
@@ -368,7 +340,7 @@ export default function useTokens() {
         }
       }
     },
-    [activeTokenSet, tokens, confirm, handleBulkRemap, dispatch.tokenState, settings],
+    [activeTokenSet, confirm, handleBulkRemap, dispatch.tokenState, settings],
   );
 
   const serverResolvedTokens = useSelector((state: RootState) => state.tokenState.serverResolvedTokens);
@@ -390,6 +362,7 @@ export default function useTokens() {
         .map((tokenSet) => tokenSet.set);
 
       if (enabledTokenSets.length === 0) {
+        dispatch.uiState.completeJob(BackgroundJobs.UI_CREATE_STYLES);
         notifyToUI('No styles created. Make sure token sets are active.', { error: true });
         return;
       }
@@ -399,30 +372,9 @@ export default function useTokens() {
         return acc;
       }, {});
 
-      const tokensToResolve = mergeTokenGroups(tokens, selectedSetsMap);
-
-      const resolved = mergeServerResolvedTokens(
-        defaultTokenResolver.setTokens(tokensToResolve),
-        serverResolvedTokens,
-      );
-      const withoutSourceTokens = resolved.filter(
-        (token) => !token.internal__Parent || enabledTokenSets.includes(token.internal__Parent), // filter out SOURCE tokens
-      );
-
-      const tokensToCreate = withoutSourceTokens.reduce((acc: SingleToken[], curr) => {
-        const isGradient = curr.type === TokenTypes.GRADIENT || (curr.type === TokenTypes.COLOR && isGradientValue(curr.value));
-
-        const shouldCreate = [
-          settings.stylesTypography && curr.type === TokenTypes.TYPOGRAPHY,
-          settings.stylesColor && curr.type === TokenTypes.COLOR && !isGradient,
-          settings.stylesGradient && isGradient,
-          settings.stylesEffect && curr.type === TokenTypes.BOX_SHADOW,
-        ].some((isEnabled) => isEnabled);
-        if (shouldCreate) {
-          acc.push(curr);
-        }
-        return acc;
-      }, []);
+      const { resolved, targets: tokensToCreate } = styleExport(tokens, {
+        usedSets: selectedSetsMap, serverValues: serverResolvedTokens,
+      }, settings);
 
       await wrapTransaction({ name: 'createStyles' }, async () => AsyncMessageChannel.ReactInstance.message({
         type: AsyncMessageTypes.CREATE_STYLES,
@@ -466,17 +418,9 @@ export default function useTokens() {
 
       const allStyleIds: Record<string, string[]> = {};
 
-      const allExistingStyleReferences: string[] = themes.reduce((acc, theme) => {
-        if (theme.$figmaStyleReferences) {
-          Object.keys(theme.$figmaStyleReferences).forEach((key) => {
-            if (theme.$figmaStyleReferences && theme.$figmaStyleReferences[key]) {
-              acc.push(theme.$figmaStyleReferences[key]);
-            }
-          });
-        }
-        return acc;
-      }, [] as string[]);
+      const allExistingStyleReferences = themes.flatMap((theme) => Object.values(theme.$figmaStyleReferences ?? {}).filter(Boolean));
 
+      const engine = new TokenEngine();
       let stylesAssigned = false;
       try {
         for (const themeId of selectedThemes) {
@@ -487,31 +431,9 @@ export default function useTokens() {
             const enabledTokenSets = getEnabledTokenSets(selectedSets);
 
             if (enabledTokenSets.length > 0) {
-              const tokensToResolve = mergeTokenGroups(tokens, selectedSets, overallConfig);
-              const allTokens = mergeServerResolvedTokens(
-                defaultTokenResolver.setTokens(tokensToResolve),
-                serverResolvedTokens,
-              );
-
-              const tokensFromEnabledSets = allTokens.filter(
-                (token) => !token.internal__Parent || enabledTokenSets.includes(token.internal__Parent), // only use enabled sets
-              );
-
-              const tokensToCreate = tokensFromEnabledSets.reduce((acc: SingleToken[], curr) => {
-                const isGradient = curr.type === TokenTypes.GRADIENT || (curr.type === TokenTypes.COLOR && isGradientValue(curr.value));
-
-                const shouldCreate = [
-                  settings.stylesTypography && curr.type === TokenTypes.TYPOGRAPHY,
-                  settings.stylesColor && curr.type === TokenTypes.COLOR && !isGradient,
-                  settings.stylesGradient && isGradient,
-                  settings.stylesEffect && curr.type === TokenTypes.BOX_SHADOW,
-                ].some((isEnabled) => isEnabled);
-                if (shouldCreate && !acc.find((token) => curr.name === token.name)) {
-                  acc.push(curr);
-                }
-
-                return acc;
-              }, []);
+              const { resolved: allTokens, targets: tokensToCreate } = styleExport(tokens, {
+                usedSets: selectedSets, overallConfig, serverValues: serverResolvedTokens,
+              }, settings, engine);
 
               totalTokensToCreate += tokensToCreate.length;
 

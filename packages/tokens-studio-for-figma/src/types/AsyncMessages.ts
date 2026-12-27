@@ -30,6 +30,7 @@ import { OAuthTokens } from './oauth';
 export enum AsyncMessageTypes {
   // the below messages are going from UI to plugin
   CREATE_STYLES = 'async/create-styles',
+  PREVIEW_EXPORT = 'async/preview-export',
   RENAME_STYLES = 'async/rename-styles',
   REMOVE_STYLES = 'async/remove-styles',
   CREDENTIALS = 'async/credentials',
@@ -56,6 +57,7 @@ export enum AsyncMessageTypes {
   SET_UI = 'async/set-ui',
   CREATE_ANNOTATION = 'async/create-annotation',
   UPDATE = 'async/update',
+  UPDATE_PATCH = 'async/update-patch',
   UPDATE_CHECK_FOR_CHANGES = 'async/update-check-for-changes',
   SET_LICENSE_KEY = 'async/set-license-key',
   ATTACH_LOCAL_STYLES_TO_THEME = 'async/attach-local-styles-to-theme',
@@ -207,6 +209,21 @@ export type CreateLivingDocumentationAsyncMessage = AsyncMessage<AsyncMessageTyp
 }>;
 export type CreateLivingDocumentationAsyncMessageResult = AsyncMessage<AsyncMessageTypes.CREATE_LIVING_DOCUMENTATION>;
 
+export type PreviewExport = AsyncMessage<AsyncMessageTypes.PREVIEW_EXPORT, {
+  tokens: Record<string, AnyTokenList>;
+  settings: SettingsState;
+  themes: ThemeObject[];
+  activeTheme: Record<string, string>;
+  selectedThemes: string[];
+  selectedSets?: ExportTokenSet[];
+  serverValues?: Record<string, string> | null;
+}>;
+export type ExportSummary = { create: number; rename: number; matched: number; skipped: number; conflicts: string[] };
+export type PreviewExportResult = AsyncMessage<AsyncMessageTypes.PREVIEW_EXPORT, {
+  styles: ExportSummary;
+  variables: ExportSummary;
+}>;
+
 export type CreateStylesAsyncMessage = AsyncMessage<AsyncMessageTypes.CREATE_STYLES, {
   tokens: AnyTokenList;
   sourceTokens: AnyTokenList;
@@ -235,6 +252,7 @@ export type RemoveStylesAsyncMessageResult = AsyncMessage<AsyncMessageTypes.REMO
 }>;
 
 export type UpdateAsyncMessage = AsyncMessage<AsyncMessageTypes.UPDATE, {
+  affectedNames?: string[];
   tokenValues: Record<string, AnyTokenList>;
   tokens: AnyTokenList | null;
   themes: ThemeObjectsList
@@ -253,9 +271,17 @@ export type UpdateAsyncMessage = AsyncMessage<AsyncMessageTypes.UPDATE, {
   storageProvider: StorageProviderType;
   storageSize: number;
 }>;
-export type UpdateAsyncMessageResult = AsyncMessage<AsyncMessageTypes.UPDATE, {
-  nodes: number
-}>;
+type Replacements = [number, AnyTokenList[number]][];
+export type UpdatePatch = Omit<UpdateAsyncMessage, 'type' | 'tokenValues' | 'tokens' | 'themes' | 'compressedTokens' | 'compressedThemes'> & {
+  type: AsyncMessageTypes.UPDATE_PATCH;
+  baseId: string;
+  rows: Record<string, Replacements>;
+  resolved: Replacements | null;
+  themes?: ThemeObjectsList;
+};
+export type UpdateResult = { nodes: number; acceptedId?: string; needsFull?: boolean };
+export type UpdateAsyncMessageResult = AsyncMessage<AsyncMessageTypes.UPDATE, UpdateResult>;
+export type UpdatePatchResult = AsyncMessage<AsyncMessageTypes.UPDATE_PATCH, UpdateResult>;
 
 export type UpdateCheckForChangesAsyncMessage = AsyncMessage<AsyncMessageTypes.UPDATE_CHECK_FOR_CHANGES, {
   checkForChanges: boolean;
@@ -436,6 +462,7 @@ export type PreviewRequestStartupAsyncMessageResult = AsyncMessage<AsyncMessageT
 
 export type AsyncMessages =
   CreateStylesAsyncMessage
+  | PreviewExport
   | RenameStylesAsyncMessage
   | RemoveStylesAsyncMessage
   | CredentialsAsyncMessage
@@ -463,6 +490,7 @@ export type AsyncMessages =
   | CreateAnnotationAsyncMessage
   | CreateLivingDocumentationAsyncMessage
   | UpdateAsyncMessage
+  | UpdatePatch
   | UpdateCheckForChangesAsyncMessage
   | GetThemeInfoMessage
   | SetLicenseKeyMessage
@@ -494,6 +522,7 @@ export type AsyncMessages =
 
 export type AsyncMessageResults =
   CreateStylesAsyncMessageResult
+  | PreviewExportResult
   | RenameStylesAsyncMessageResult
   | RemoveStylesAsyncMessageResult
   | CredentialsAsyncMessageResult
@@ -521,6 +550,7 @@ export type AsyncMessageResults =
   | CreateAnnotationAsyncMessageResult
   | CreateLivingDocumentationAsyncMessageResult
   | UpdateAsyncMessageResult
+  | UpdatePatchResult
   | UpdateCheckForChangesAsyncMessageResult
   | GetThemeInfoMessageResult
   | SetLicenseKeyMessageResult

@@ -1,20 +1,15 @@
 import { v4 as uuid } from 'uuid';
+import type { DocumentPatch } from './documentHistory';
 import type {
-  DeleteTokenPayload, DuplicateTokenPayload, DuplicateTokenGroupPayload, RenameTokenGroupPayload, UpdateTokenPayload,
+  DeleteTokenGroupPayload, DeleteTokenPayload, DuplicateTokenPayload, DuplicateTokenGroupPayload, RenameTokenGroupPayload, UpdateTokenPayload,
 } from '@/types/payloads';
 import type { RenameTokensAcrossSetsPayload } from '@/types/payloads/RenameTokensAcrossSets';
 import { updateTokenPayloadToSingleToken } from '@/utils/updateTokenPayloadToSingleToken';
 import type { TokenState } from '@/app/store/models/tokenState';
-import {
-  executeTokenCommand, TokenChange, TokenCommand, TokenSets, updateGroupFields,
-} from '@/core/commands/tokenCommands';
+import type { TokenChange, TokenSets } from '@/core/commands/tokenCommands';
+import { applyCommand as run } from '@/core/commands/document';
 
-function run(state: TokenState, command: TokenCommand): TokenState {
-  const tokens = executeTokenCommand(state.tokens, command);
-  return tokens === state.tokens ? state : { ...state, tokens, groups: updateGroupFields(state.groups, command, tokens) };
-}
-
-export type ReplayPayload = { groups?: TokenState['groups']; tokens: TokenSets; changes: TokenChange[] };
+export type ReplayPayload = { patch: DocumentPatch; tokens: TokenSets; changes: TokenChange[] };
 
 export const tokenReducers = {
   createToken: (state: TokenState, data: UpdateTokenPayload) => run(state, {
@@ -22,6 +17,9 @@ export const tokenReducers = {
   }),
   editToken: (state: TokenState, data: UpdateTokenPayload) => run(state, {
     kind: 'edit', parent: data.parent, oldName: data.oldName, token: updateTokenPayloadToSingleToken(data),
+  }),
+  deleteTokenGroup: (state: TokenState, { parent, path, type }: DeleteTokenGroupPayload) => run(state, {
+    kind: 'deleteGroup', parent, oldName: path, type,
   }),
   deleteToken: (state: TokenState, { parent, path }: DeleteTokenPayload) => run(state, { kind: 'delete', parent, path }),
   deleteDuplicateTokens: (state: TokenState, { parent, path, index }: DeleteTokenPayload) => run(state, {
@@ -41,5 +39,5 @@ export const tokenReducers = {
   renameTokenGroup: (state: TokenState, data: RenameTokenGroupPayload) => run(state, { ...data, kind: 'renameGroup' }),
   duplicateTokenGroup: (state: TokenState, data: DuplicateTokenGroupPayload) => run(state, { ...data, kind: 'duplicateGroup' }),
   renameTokenAcrossSets: (state: TokenState, data: RenameTokensAcrossSetsPayload) => run(state, { ...data, kind: 'rename' }),
-  replayTokenChanges: (state: TokenState, { tokens, groups }: ReplayPayload): TokenState => ({ ...state, tokens, groups }),
+  replayTokenChanges: (state: TokenState, { tokens, patch }: ReplayPayload): TokenState => ({ ...state, tokens, ...patch }),
 };

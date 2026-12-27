@@ -8,7 +8,7 @@ import { Dispatch } from '@/app/store';
 import { notifyToUI } from '../../../../plugin/notifiers';
 import pjs from '../../../../../package.json';
 import useStorage from '../../useStorage';
-import { compareUpdatedAt } from '@/utils/date';
+import { compareVersion, syncSnapshot } from '@/sync/engine';
 import {
   activeThemeSelector,
   storeTokenIdInJsonEditorSelector,
@@ -29,7 +29,6 @@ import {
 } from '@/types/StorageType';
 import { RemoteResponseData } from '@/types/RemoteResponseData';
 import { ErrorMessages } from '@/constants/ErrorMessages';
-import { TokenFormat } from '@/plugin/TokenFormatStoreClass';
 
 export async function updateGenericVersionedTokens({
   tokens,
@@ -61,49 +60,23 @@ export async function updateGenericVersionedTokens({
       },
     };
 
-    if (oldUpdatedAt) {
-      const remoteTokens = await storage.retrieve({ preserveFormat: true });
-
-      if (remoteTokens?.status === 'failure') {
-        // eslint-disable-next-line no-console
-        const errorMessage = remoteTokens?.errorMessage || ErrorMessages.GENERAL_CONNECTION_ERROR;
-        notifyToUI('Error updating Generic Storage, check console (F12) ', { error: true });
-        console.error('Error updating Generic storage', errorMessage);
-        return {
-          status: 'failure',
-          errorMessage,
-        };
-      }
-
-      const comparison = await compareUpdatedAt(oldUpdatedAt, remoteTokens?.metadata?.updatedAt ?? '');
-
-      if (comparison === 'remote_newer') {
-        notifyToUI('Error updating tokens as remote is newer, please update first', { error: true });
-        return {
-          status: 'failure',
-          errorMessage: ErrorMessages.REMOTE_VERSION_NEWER,
-        };
-      }
-    }
-
-    // If the oldUpdatedAt doesn't exist, we still save the tokens
-    // This happens in createNewGenericVersionedStorage
-    const success = await storage.save(payload, { storeTokenIdInJsonEditor, format: tokenFormat });
-
-    if (success) {
-      return {
-        status: 'success',
-        ...payload,
-      };
-    }
-
-    // eslint-disable-next-line no-console
-    notifyToUI('Error updating Generic Storage, check console (F12) ', { error: true });
-    console.error('Error updating Generic storage');
-    return {
-      status: 'failure',
-      errorMessage: ErrorMessages.REMOTE_CREDENTIAL_ERROR,
-    };
+    const result = await syncSnapshot({
+      read: () => compareVersion(
+        oldUpdatedAt,
+        () => storage.retrieve({ preserveFormat: true }),
+        { ...payload, tokenFormat },
+        true,
+        ErrorMessages.REMOTE_VERSION_NEWER,
+      ),
+      write: () => storage.save(payload, { storeTokenIdInJsonEditor, format: tokenFormat }),
+      confirm: async () => payload.metadata.updatedAt,
+      failure: ErrorMessages.REMOTE_CREDENTIAL_ERROR,
+    });
+    if (result.status === 'success') return { status: 'success', ...payload };
+    notifyToUI(result.errorMessage === ErrorMessages.REMOTE_VERSION_NEWER
+      ? 'Error updating tokens as remote is newer, please update first'
+      : 'Error updating Generic Storage, check console (F12) ', { error: true });
+    return { ...result, errorMessage: result.errorMessage || ErrorMessages.GENERAL_CONNECTION_ERROR };
   } catch (e) {
     // eslint-disable-next-line no-console
     notifyToUI('Error updating Generic Storage, check console (F12) ', { error: true });
@@ -293,7 +266,7 @@ export function useGenericVersionedStorage() {
           },
         });
         const stringifiedRemoteTokens = JSON.stringify(
-          compact([content.tokens, content.themes, content.tokenFormat ?? TokenFormat.format]),
+          compact([content.tokens, content.themes, content.tokenFormat ?? tokenFormat]),
           null,
           2,
         );
@@ -303,7 +276,7 @@ export function useGenericVersionedStorage() {
 
       return content;
     },
-    [dispatch, pullTokensFromGenericVersionedStorage, setStorageType, usedTokenSets, activeTheme],
+    [dispatch, tokenFormat, pullTokensFromGenericVersionedStorage, setStorageType, usedTokenSets, activeTheme],
   );
 
   return useMemo(

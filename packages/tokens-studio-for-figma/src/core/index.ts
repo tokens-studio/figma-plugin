@@ -8,3 +8,6 @@ export { writeTokenSet } from './formats/write';
 export { getOverallConfig } from './themes';
 export { executeTokenCommand } from './commands/tokenCommands';
 export type { TokenCommand } from './commands/tokenCommands';
+export { TokenDocumentStore } from './model';
+export type { Token, TokenId, ResolvedToken } from './model';
+export { applyCommand, importRows } from './commands/document';

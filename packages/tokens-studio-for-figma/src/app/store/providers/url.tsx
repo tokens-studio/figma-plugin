@@ -1,6 +1,7 @@
 import { useDispatch, useSelector } from 'react-redux';
 import { useCallback, useMemo } from 'react';
 import compact from 'just-compact';
+import { tokenFormatSelector } from '@/selectors/tokenFormatSelector';
 import { documentSettings } from '@/core/formats/document';
 import { Dispatch } from '@/app/store';
 import { notifyToUI } from '../../../plugin/notifiers';
@@ -13,13 +14,13 @@ import { ErrorMessages } from '@/constants/ErrorMessages';
 import { activeThemeSelector, usedTokenSetSelector } from '@/selectors';
 import { RemoteResponseData } from '@/types/RemoteResponseData';
 import { applyTokenSetOrder } from '@/utils/tokenset';
-import { TokenFormat } from '@/plugin/TokenFormatStoreClass';
 import { categorizeError } from '@/utils/error/categorizeError';
 
 type UrlCredentials = Extract<StorageTypeCredentials, { provider: StorageProviderType.URL; }>;
 
 export default function useURL() {
   const dispatch = useDispatch<Dispatch>();
+  const tokenFormat = useSelector(tokenFormatSelector);
   const activeTheme = useSelector(activeThemeSelector);
   const usedTokenSets = useSelector(usedTokenSetSelector);
 
@@ -74,7 +75,7 @@ export default function useURL() {
             themes: content.themes,
             metadata: content.metadata,
           });
-          const stringifiedRemoteTokens = JSON.stringify(compact([tokens, content.themes, content.tokenFormat ?? TokenFormat.format]), null, 2);
+          const stringifiedRemoteTokens = JSON.stringify(compact([tokens, content.themes, content.tokenFormat ?? tokenFormat]), null, 2);
           dispatch.tokenState.setLastSyncedState(stringifiedRemoteTokens);
           dispatch.tokenState.setEditProhibited(true);
           return content;
@@ -110,6 +111,7 @@ export default function useURL() {
     storageClientFactory,
     activeTheme,
     usedTokenSets,
+    tokenFormat,
   ]);
 
   return useMemo(() => ({

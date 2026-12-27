@@ -66,6 +66,7 @@ export async function reconcileStyles<Style extends StyleIdentity>(
     create: () => Style;
     write: (style: Style, token: string) => Promise<void>;
     onProgress?: (completed: number) => void;
+    checkActive?: () => void;
   },
 ) {
   const operations = planStyles(tokens, styles, options);
@@ -73,6 +74,7 @@ export async function reconcileStyles<Style extends StyleIdentity>(
   const references = new Map<string, string>();
   let completed = 0;
   await processBatches(operations, 50, async (operation) => {
+    options.checkActive?.();
     completed += operation.tokens.length;
     if (operation.action === 'skip') return;
     const style = operation.action === 'create' ? options.create() : byId.get(operation.styleId!)!;
@@ -80,6 +82,7 @@ export async function reconcileStyles<Style extends StyleIdentity>(
 
     // Different tokens can contribute different fields, so serialize writes within a style.
     for (const name of operation.tokens) {
+      options.checkActive?.();
       references.set(name, style.id);
       await options.write(style, name);
     }

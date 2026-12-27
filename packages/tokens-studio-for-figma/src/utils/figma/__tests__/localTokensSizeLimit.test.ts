@@ -81,6 +81,14 @@ describe('local tokens around the size limit of Figma', () => {
     mockRootSetSharedPluginData.mockReset();
   });
 
+  it('skips all shared plugin writes on a repeated save of a healthy document', async () => {
+    const tokens = createTokens(7);
+    await save(tokens);
+    mockRootSetSharedPluginData.mockClear();
+    await save(tokens);
+    expect(mockRootSetSharedPluginData).not.toHaveBeenCalled();
+  });
+
   it('reopens a mixed-format project and clears overrides after an explicit conversion', async () => {
     const tokens = { ...createTokens(1), other: [] };
     const formats = { primitives: TokenFormatOptions.DTCG, other: TokenFormatOptions.Legacy };

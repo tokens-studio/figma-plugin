@@ -125,3 +125,89 @@ describe('token commands', () => {
     assert.deepEqual(restored, { ...sets, shared: remote });
   });
 });
+
+describe('document commands', () => {
+  beforeEach(() => history.clear());
+  afterEach(() => history.clear());
+
+  it('replays a JSON edit with its format, group fields and generated IDs', () => {
+    const store = createMockStore({ tokenState: { tokens: initial, activeTokenSet: 'base' } });
+    store.dispatch.tokenState.setJSONData(JSON.stringify({
+      palette: { $type: 'color', $description: 'Colours', accent: { $value: '#fff', $extensions: { 'studio.tokens': { flag: false } } } },
+    }));
+    const saved = store.getState().tokenState;
+    assert.equal(saved.tokens.base[0].$extensions?.['studio.tokens']?.flag, false);
+    assert.equal(saved.tokens.base[0].name, 'palette.accent');
+    assert.equal(history.current.label, 'Edit JSON');
+    history.undo();
+    assert.deepEqual(store.getState().tokenState.tokens, initial);
+    history.redo();
+    assert.deepEqual(store.getState().tokenState.tokens, saved.tokens);
+    assert.deepEqual(store.getState().tokenState.groups, saved.groups);
+  });
+
+  it('replays changes of set order and rejects stale snapshots', () => {
+    const store = createMockStore({ tokenState: { tokens: initial } });
+    store.dispatch.tokenState.setTokenSetOrder(['shared', 'base']);
+    assert.deepEqual(Object.keys(store.getState().tokenState.tokens), ['shared', 'base']);
+    history.undo();
+    assert.deepEqual(Object.keys(store.getState().tokenState.tokens), ['base', 'shared']);
+    history.redo();
+    store.dispatch.tokenState.setTokens({ updated: [red] });
+    assert.equal(history.undo(), 0);
+    assert.deepEqual(store.getState().tokenState.tokens, { updated: [red] });
+  });
+
+  it('renames group aliases simultaneously with both Figma connections and restores them on undo', () => {
+    const item = { ...red, name: 'brand.red' };
+    const tokens = { base: [item, { ...red, name: 'brandAlt.red' }, { ...alias, value: '{brand.red}' }] };
+    const themes = [{
+      id: 'one',
+      name: 'A',
+      selectedTokenSets: {},
+      $figmaStyleReferences: { 'brand.red': 'S:1' },
+      $figmaVariableReferences: { 'brand.red': 'key' },
+    }];
+    const store = createMockStore({ tokenState: { tokens, themes } });
+    store.dispatch.tokenState.renameTokenGroup({
+      parent: 'base', oldName: 'brand', newName: 'brand.new', type: TokenTypes.COLOR,
+    });
+    const updated = store.getState().tokenState;
+    assert.deepEqual(updated.themes[0].$figmaStyleReferences, { 'brand.new.red': 'S:1' });
+    assert.deepEqual(updated.themes[0].$figmaVariableReferences, { 'brand.new.red': 'key' });
+    assert.equal(updated.tokens.base[1].name, 'brandAlt.red');
+    assert.equal(updated.tokens.base[2].value, '{brand.new.red}');
+    history.undo();
+    assert.deepEqual(store.getState().tokenState.themes, themes);
+    history.redo();
+    assert.deepEqual(store.getState().tokenState.themes, updated.themes);
+    store.dispatch.tokenState.deleteTokenGroup({ parent: 'base', path: 'brand.new', type: TokenTypes.COLOR });
+    assert.equal(store.getState().tokenState.tokens.base.length, 2);
+    history.undo();
+    assert.deepEqual(store.getState().tokenState.tokens, updated.tokens);
+  });
+});
+
+it('matches imported modes by collection and mode first and falls back to grouped theme names', () => {
+  const theme = {
+    id: 'one', name: 'Light', selectedTokenSets: {}, group: 'Brand',
+  };
+  const existing = { ...theme, $figmaCollectionId: 'C', $figmaModeId: 'M' };
+  const second = { ...theme, id: 'two', name: 'Dark' };
+  const renamed = { ...existing, name: 'New light' };
+  const imported = { ...second, id: 'three' };
+  const store = createMockStore({
+    tokenState: {
+      tokens: initial,
+      themes: [existing, second],
+      importedThemes: { newThemes: [], updatedThemes: [{ ...renamed, $figmaModeId: 'M2' }, renamed, imported] },
+    },
+  });
+  store.dispatch.tokenState.setThemes([]);
+  assert.deepEqual(store.getState().tokenState.themes, [renamed, imported]);
+  store.dispatch.tokenState.setNewTokenData({
+    sets: null, themes: [], usedTokenSets: {}, activeTheme: {},
+  });
+  assert.equal(store.getState().tokenState.tokens, initial);
+  history.clear();
+});

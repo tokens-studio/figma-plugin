@@ -1,29 +1,7 @@
-import { TokensToRenamePayload } from '@/app/store/useTokens';
+import { renameConnections } from '@/core/references';
+import type { TokenToRename } from '@/types/tokens';
 import type { TokenState } from '../../tokenState';
 
-export function renameStyleNamesToCurrentTheme(state: TokenState, tokensToRename: TokensToRenamePayload[]): TokenState {
-  const updatedThemes = [...state.themes];
-  const oldToNewNameMap = tokensToRename.reduce<Record<string, string>>((acc, curr) => {
-    acc[curr.oldName] = curr.newName;
-    return acc;
-  }, {});
-  updatedThemes.forEach((theme) => {
-    const updatedTokens = { ...theme.$figmaStyleReferences };
-    if (updatedTokens) {
-      Object.entries(updatedTokens).forEach(([key]) => {
-        if (oldToNewNameMap[key]) {
-          updatedTokens[oldToNewNameMap[key]] = updatedTokens[key];
-          delete updatedTokens[key];
-        }
-      });
-    }
-    theme = {
-      ...theme,
-      $figmaStyleReferences: updatedTokens,
-    };
-  });
-  return {
-    ...state,
-    themes: updatedThemes,
-  };
+export function renameStyleNamesToCurrentTheme(state: TokenState, names: TokenToRename[]): TokenState {
+  return { ...state, themes: renameConnections(state.themes, names, ['$figmaStyleReferences']) };
 }

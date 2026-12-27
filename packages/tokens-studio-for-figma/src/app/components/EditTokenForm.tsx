@@ -42,7 +42,7 @@ import BorderTokenForm from './BorderTokenForm';
 import GradientTokenForm from './GradientTokenForm';
 import Box from './Box';
 import ColorTokenForm from './ColorTokenForm';
-import { ColorModifierTypes } from '@/constants/ColorModifierTypes';
+import { validateEditor } from '@/core/editor';
 import { ColorModifier } from '@/types/Modifier';
 import { SearchableMultiSelect } from './SearchableMultiSelect';
 import { tokenTypesToCreateVariable } from '@/constants/VariableTypes';
@@ -82,49 +82,10 @@ function EditTokenForm({ resolvedTokens }: Props) {
       : editToken
   ));
   const { confirm } = useConfirm();
-  const isValidDimensionToken = React.useMemo(
-    () => internalEditToken.type === TokenTypes.DIMENSION
-      && (internalEditToken.value?.endsWith('px')
-        || internalEditToken.value?.endsWith('rem')
-        || checkIfAlias(internalEditToken as SingleDimensionToken, resolvedTokens)),
-    [internalEditToken, resolvedTokens],
+  const { valid: isValid, needsUnit } = React.useMemo(
+    () => validateEditor(internalEditToken, error, () => checkIfAlias(internalEditToken as SingleDimensionToken, resolvedTokens)),
+    [internalEditToken, error, resolvedTokens],
   );
-  const isValidColorToken = React.useMemo(() => {
-    if (internalEditToken?.$extensions?.['studio.tokens']?.modify?.type === ColorModifierTypes.MIX) {
-      return !!internalEditToken?.$extensions?.['studio.tokens']?.modify?.color;
-    }
-    return true;
-  }, [internalEditToken]);
-
-  const isValid = React.useMemo(() => {
-    if (
-      internalEditToken?.type === TokenTypes.COMPOSITION
-      && internalEditToken.value
-      && (internalEditToken.value.hasOwnProperty('') || Object.keys(internalEditToken.value).length === 0)
-    ) {
-      return false;
-    }
-    if (internalEditToken.type === TokenTypes.DIMENSION) {
-      return true;
-    }
-    if (internalEditToken.type === TokenTypes.COLOR) {
-      return isValidColorToken;
-    }
-    if (internalEditToken.type === TokenTypes.GRADIENT) {
-      const { value } = internalEditToken;
-      // Alias reference is valid; a structured value needs at least 2 non-empty stops.
-      if (typeof value === 'string') return Boolean(value) && Boolean(internalEditToken.name) && !error;
-      if (!value || typeof value !== 'object') return false;
-      const stops = Array.isArray((value as TokenGradientValue).stops) ? (value as TokenGradientValue).stops : [];
-      if (stops.length < 2) return false;
-      const stopsValid = stops.every((s) => {
-        if (typeof s.color === 'string') return s.color.trim().length > 0;
-        return s.color != null && typeof s.color === 'object';
-      });
-      return stopsValid && Boolean(internalEditToken.name) && !error;
-    }
-    return internalEditToken?.value && internalEditToken.name && !error;
-  }, [internalEditToken, error, isValidColorToken]);
 
   const hasNameThatExistsAlready = React.useMemo(() => {
     const existingToken = resolvedTokens
@@ -176,10 +137,10 @@ function EditTokenForm({ resolvedTokens }: Props) {
   );
 
   const handleBlur = React.useCallback(() => {
-    if (internalEditToken.type === TokenTypes.DIMENSION && !isValidDimensionToken) {
+    if (needsUnit) {
       setError(t('valueMustIncludePxOrRem', { ns: 'errors' }));
     }
-  }, [internalEditToken, isValidDimensionToken, t]);
+  }, [internalEditToken, needsUnit, t]);
 
   const handleBoxShadowValueChange = React.useCallback(
     (shadow: SingleBoxShadowToken['value']) => {
@@ -568,7 +529,7 @@ function EditTokenForm({ resolvedTokens }: Props) {
   ]);
 
   const checkAndSubmitTokenValue = React.useCallback(() => {
-    if (internalEditToken.type === TokenTypes.DIMENSION && !isValidDimensionToken) {
+    if (needsUnit) {
       setError(t('valueMustIncludePxOrRem', { ns: 'errors' }));
       return;
     }
@@ -576,7 +537,7 @@ function EditTokenForm({ resolvedTokens }: Props) {
       submitTokenValue(internalEditToken);
       dispatch.uiState.setShowEditForm(false);
     }
-  }, [dispatch, isValid, internalEditToken, submitTokenValue, isValidDimensionToken, t]);
+  }, [dispatch, isValid, internalEditToken, submitTokenValue, needsUnit, t]);
 
   const handleFormSubmit = React.useCallback((e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();

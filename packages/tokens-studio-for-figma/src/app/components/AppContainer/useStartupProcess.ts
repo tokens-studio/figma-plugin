@@ -2,6 +2,8 @@ import {
   useMemo,
 } from 'react';
 import { useDispatch, useStore } from 'react-redux';
+import { editorQuery } from '@/app/commands/documentQueries';
+import { Tabs } from '@/constants/Tabs';
 import { StartupMessage } from '@/types/AsyncMessages';
 import { useProcess } from '@/hooks';
 import { ApplicationInitSteps } from './ApplicationInitSteps';
@@ -36,6 +38,13 @@ export function useStartupProcess(params: StartupMessage) {
     {
       key: ApplicationInitSteps.PULL_TOKENS,
       fn: pullTokensFactory(store, dispatch, params, useConfirmResult, useRemoteTokensResult),
+    },
+    {
+      key: ApplicationInitSteps.RESOLVE_TOKENS,
+      fn: async ({ signal }) => {
+        const { tokenState, uiState } = store.getState();
+        if (!signal.aborted && uiState.activeTab === Tabs.TOKENS) editorQuery(store)(tokenState);
+      },
     },
   // disabling as we don't want some of those deps to trigger the process
   // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -2,7 +2,7 @@ import React from 'react';
 import { Provider } from 'react-redux';
 import type { StartupMessage } from '@/types/AsyncMessages';
 import {
-  createMockStore, render, waitFor,
+  createMockStore, fireEvent, render, waitFor,
 } from '../../../../../tests/config/setupTest';
 import { AppContainer } from '../AppContainer';
 import * as savePluginDataFactoryModule from '../startupProcessSteps/savePluginDataFactory';
@@ -38,7 +38,7 @@ describe('AppContainer', () => {
     pullTokensFactorySpy.mockReset();
   });
 
-  it('leaves the loading screen if the initial step fails', async () => {
+  it('offers retry on the failed step without exposing private error details', async () => {
     const mockStore = createMockStore({});
     savePluginDataFactorySpy.mockImplementationOnce(() => async () => { throw new Error('private data'); });
     const result = render(
@@ -49,6 +49,10 @@ describe('AppContainer', () => {
     await waitFor(() => expect(mockStore.getState().uiState.lastError?.header).toBe('Startup failed'));
     expect(result.queryByText('Receiving local data')).toBeNull();
     expect(result.queryByText('private data')).toBeNull();
+    fireEvent.click(result.getByText('Retry'));
+    await waitFor(() => expect(mockStore.getState().uiState.lastError?.header).toBe('Startup failed'));
+    fireEvent.click(result.getByText('cancel'));
+    await waitFor(() => expect(result.queryByTestId('figmaloading')).toBeNull());
     jest.clearAllMocks();
   });
 

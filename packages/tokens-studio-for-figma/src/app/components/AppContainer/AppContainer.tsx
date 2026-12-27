@@ -38,7 +38,8 @@ const applicationInitStepLabels = {
   [ApplicationInitSteps.SAVE_PLUGIN_DATA]: 'Receiving local data',
   [ApplicationInitSteps.ADD_LICENSE]: 'Verifying license',
   [ApplicationInitSteps.SAVE_STORAGE_INFORMATION]: 'Checking storage type',
-  [ApplicationInitSteps.PULL_TOKENS]: 'Fetching (remote) tokens',
+  [ApplicationInitSteps.PULL_TOKENS]: 'Loading tokens',
+  [ApplicationInitSteps.RESOLVE_TOKENS]: 'Resolving tokens',
 };
 
 export const AppContainer = (params: Props) => {
@@ -58,23 +59,26 @@ export const AppContainer = (params: Props) => {
     setShowLoadingScreen(false);
   }, [dispatch, startupProcess]);
 
+  const {
+    currentStatus, currentStep, isComplete, start, next,
+  } = startupProcess;
   useEffect(() => {
-    const {
-      currentStatus, isComplete, start, next,
-    } = startupProcess;
     if (isComplete || currentStatus === ProcessStepStatus.CANCELED) {
       setShowLoadingScreen(false);
     } else if (currentStatus === ProcessStepStatus.IDLE || currentStatus === ProcessStepStatus.DONE) {
       const advance = currentStatus === ProcessStepStatus.IDLE ? start : next;
-      advance().catch(() => {
-        dispatch.uiState.setLastError({
-          type: 'other', header: 'Startup failed', message: 'Could not finish loading Tokens Studio. Reopen the plugin to try again.',
-        });
-        dispatch.uiState.setActiveTab(Tabs.START);
-        setShowLoadingScreen(false);
+      advance().catch(() => undefined);
+    } else if (currentStatus === ProcessStepStatus.FAILED) {
+      dispatch.uiState.setLastError({
+        type: 'other', header: 'Startup failed', message: 'Could not finish loading Tokens Studio. Retry the failed step or cancel to return to the start screen.',
       });
     }
-  }, [dispatch, startupProcess]);
+  }, [dispatch, currentStatus, currentStep, isComplete, start, next]);
+
+  const retryStartup = () => {
+    dispatch.uiState.setLastError(null);
+    startupProcess.retry().catch(() => undefined);
+  };
 
   useEffect(() => {
     if (isDarkTheme) {
@@ -93,6 +97,7 @@ export const AppContainer = (params: Props) => {
       <FigmaLoading
         isLoading={showLoadingScreen}
         label={startupProcess.currentStep ? applicationInitStepLabels[startupProcess.currentStep] : undefined}
+        onRetry={startupProcess.currentStatus === ProcessStepStatus.FAILED ? retryStartup : undefined}
         onCancel={handleCancelLoadingScreen}
       >
         <App />

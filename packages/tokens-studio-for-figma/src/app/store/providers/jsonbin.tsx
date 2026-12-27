@@ -8,7 +8,7 @@ import { Dispatch } from '@/app/store';
 import { notifyToUI } from '../../../plugin/notifiers';
 import pjs from '../../../../package.json';
 import useStorage from '../useStorage';
-import { compareUpdatedAt } from '@/utils/date';
+import { compareVersion, syncSnapshot } from '@/sync/engine';
 import {
   activeThemeSelector, storeTokenIdInJsonEditorSelector, themesListSelector, tokensSelector, usedTokenSetSelector,
 } from '@/selectors';
@@ -21,7 +21,6 @@ import { StorageTypeCredentials, StorageTypeFormValues } from '@/types/StorageTy
 import { RemoteResponseData } from '@/types/RemoteResponseData';
 import { ErrorMessages } from '@/constants/ErrorMessages';
 import { applyTokenSetOrder } from '@/utils/tokenset';
-import { TokenFormat } from '@/plugin/TokenFormatStoreClass';
 import { categorizeError } from '@/utils/error/categorizeError';
 
 export async function updateJSONBinTokens({
@@ -45,31 +44,24 @@ export async function updateJSONBinTokens({
       },
     };
 
-    if (oldUpdatedAt) {
-      const remoteTokens = await storage.retrieve({ preserveFormat: true });
-      if (remoteTokens?.status === 'failure') {
-        notifyToUI('Error updating JSONBin, check console (F12)', { error: true });
-        console.log('Error updating jsonbin', remoteTokens?.errorMessage);
-        return {
-          status: 'failure',
-          errorMessage: remoteTokens?.errorMessage,
-        };
-      }
-
-      const comparison = await compareUpdatedAt(oldUpdatedAt, remoteTokens?.metadata?.updatedAt ?? '');
-      if (comparison === 'remote_older') {
-        if (await storage.save(payload, { storeTokenIdInJsonEditor, format: tokenFormat })) {
-          return payload;
-        }
-      } else {
-        // Tell the user to choose between:
-        // A) Pull Remote values and replace local changes
-        // B) Overwrite Remote changes
-        notifyToUI('Error updating tokens as remote is newer, please update first', { error: true });
-      }
-    } else if (await storage.save(payload, { storeTokenIdInJsonEditor, format: tokenFormat })) {
-      return payload;
-    }
+    const result = await syncSnapshot({
+      read: () => compareVersion(
+        oldUpdatedAt,
+        () => storage.retrieve({ preserveFormat: true }),
+        { ...payload, tokenFormat },
+        false,
+        ErrorMessages.REMOTE_VERSION_NEWER,
+      ),
+      write: () => storage.save(payload, { storeTokenIdInJsonEditor, format: tokenFormat }),
+      confirm: async () => payload.metadata.updatedAt,
+      failure: ErrorMessages.REMOTE_CREDENTIAL_ERROR,
+    });
+    if (result.status === 'success') return payload;
+    notifyToUI(result.errorMessage === ErrorMessages.REMOTE_VERSION_NEWER
+      ? 'Error updating tokens as remote is newer, please update first'
+      : 'Error updating JSONBin, check console (F12)', { error: true });
+    if (result.errorMessage === ErrorMessages.REMOTE_VERSION_NEWER || result.errorMessage === ErrorMessages.REMOTE_CREDENTIAL_ERROR) return null;
+    return result;
   } catch (e) {
     notifyToUI('Error updating JSONBin, check console (F12)', { error: true });
     console.log('Error updating jsonbin', e);
@@ -239,7 +231,7 @@ export function useJSONbin() {
         themes: content.themes,
         metadata: { tokenSetOrder: content.metadata?.tokenSetOrder ?? Object.keys(content.tokens) },
       });
-      const stringifiedRemoteTokens = JSON.stringify(compact([applyTokenSetOrder(content.tokens, content.metadata?.tokenSetOrder), content.themes, content.tokenFormat ?? TokenFormat.format]), null, 2);
+      const stringifiedRemoteTokens = JSON.stringify(compact([applyTokenSetOrder(content.tokens, content.metadata?.tokenSetOrder), content.themes, content.tokenFormat ?? tokenFormat]), null, 2);
       dispatch.tokenState.setLastSyncedState(stringifiedRemoteTokens);
       return content;
     }
@@ -250,6 +242,7 @@ export function useJSONbin() {
     setStorageType,
     activeTheme,
     usedTokenSets,
+    tokenFormat,
   ]);
 
   return useMemo(() => ({

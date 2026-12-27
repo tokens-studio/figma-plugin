@@ -1,3 +1,4 @@
+import { capabilities, syncSnapshot } from './engine';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 import type { GitStorageSaveOption, GitTokenStorage } from '@/storage/GitTokenStorage';
 import type { GithubTokenStorage } from '@/storage/GithubTokenStorage';
@@ -17,16 +18,16 @@ type Client = Pick<GitTokenStorage, 'retrieve' | 'save' | 'selectBranch'>
 
 export const gitCapabilities = {
   [StorageProviderType.GITHUB]: {
-    name: 'GitHub', revision: 'sha', incremental: true, previousBranch: false,
+    name: 'GitHub', revision: 'sha', previousBranch: false,
   },
   [StorageProviderType.GITLAB]: {
-    name: 'GitLab', revision: 'date', incremental: false, previousBranch: true,
+    name: 'GitLab', revision: 'date', previousBranch: true,
   },
   [StorageProviderType.ADO]: {
-    name: 'ADO', revision: null, incremental: false, previousBranch: true,
+    name: 'ADO', revision: null, previousBranch: true,
   },
   [StorageProviderType.BITBUCKET]: {
-    name: 'Bitbucket', revision: null, incremental: false, previousBranch: false,
+    name: 'Bitbucket', revision: null, previousBranch: false,
   },
 } as const;
 
@@ -100,10 +101,6 @@ type PushRequest = {
   options: GitStorageSaveOption;
 };
 
-function failure(errorMessage: string) {
-  return { status: 'failure', errorMessage } as const;
-}
-
 // Only skip the content read if the provider can prove the accepted revision is current.
 // A missing revision, a failed poll or a provider without a revision API requires a fresh read.
 async function needsComparison(client: Client, {
@@ -143,25 +140,33 @@ export async function pushGit(client: Client, request: PushRequest) {
 
   // The revision poll describes the current branch only. A push to a new branch
   // is also how the user can preserve local work before reconciling changes.
-  if (await needsComparison(client, request)) {
-    const remote = await client.retrieve({ preserveFormat: true });
-    if (!remote) return failure('The remote token files are missing. Check the branch and path before pushing.');
-    if (remote.status === 'failure') return failure(remote.errorMessage);
-    const { conflicts, incoming } = compareGitSnapshots(base, local, remote);
-    if (conflicts.length || incoming.length) {
-      // Saving the whole local snapshot would also discard remote-only changes.
-      const files = [...conflicts, ...incoming].join(', ');
-      return failure(`Remote changes in ${files}. Push to a new branch or review the remote changes before pushing.`);
-    }
-  }
-
-  const incremental = gitCapabilities[context.provider].incremental && multiFileEnabled && context.filePath
+  const incremental = capabilities[context.provider].incrementalWrites && multiFileEnabled && context.filePath
     && !context.filePath.endsWith('.json');
-  const extraSets = incremental ? extraChangedSets(request) : [];
-  const hasChanges = extraSets.length || Object.keys(changes.tokens).length || changes.themes.length || changes.metadata || changes.tokenSetChanges;
-  const saved = incremental && client.saveOptimized && hasChanges
-    ? await client.saveOptimized(local, options, extraSets.length ? { ...changes, extraSets } : changes)
-    : await client.save(local, options);
-  if (saved === false) return failure('The Git provider did not save the token files. Check the branch and try again.');
-  return { status: 'success', revision: await readRevision(client, context.provider) } as const;
+  return syncSnapshot({
+    async read() {
+      if (!(await needsComparison(client, request))) {
+        if (request.verifyBase && (!branch || branch === context.branch)
+          && !request.conversion && !compareGitSnapshots(base, local, base).outgoing.length) return { action: 'keep' };
+        return { action: 'write' };
+      }
+      const remote = await client.retrieve({ preserveFormat: true });
+      if (!remote) return { action: 'stop', errorMessage: 'The remote token files are missing. Check the branch and path before pushing.' };
+      if (remote.status === 'failure') return { action: 'stop', errorMessage: remote.errorMessage };
+      const { conflicts, incoming, outgoing } = compareGitSnapshots(base, local, remote);
+      if (conflicts.length || incoming.length) {
+        const files = [...conflicts, ...incoming].join(', ');
+        return { action: 'stop', errorMessage: `Remote changes in ${files}. Push to a new branch or review the remote changes before pushing.` };
+      }
+      return { action: outgoing.length || request.conversion ? 'write' : 'keep' };
+    },
+    async write() {
+      const extraSets = incremental ? extraChangedSets(request) : [];
+      const hasChanges = extraSets.length || Object.keys(changes.tokens).length || changes.themes.length || changes.metadata || changes.tokenSetChanges;
+      return incremental && client.saveOptimized && hasChanges
+        ? client.saveOptimized(local, options, extraSets.length ? { ...changes, extraSets } : changes)
+        : client.save(local, options);
+    },
+    failure: 'The Git provider did not save the token files. Check the branch and try again.',
+    confirm: () => readRevision(client, context.provider),
+  });
 }

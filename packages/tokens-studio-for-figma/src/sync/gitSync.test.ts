@@ -156,3 +156,11 @@ describe('Git reconciliation', () => {
     expect(storage.getLatestCommitDate).toHaveBeenCalledTimes(1);
   });
 });
+
+it('acknowledges identical files without creating a commit', async () => {
+  const storage = client();
+  storage.retrieve.mockResolvedValue({ ...local, status: 'success' });
+  expect((await pushGit(storage, request)).status).toBe('success');
+  expect(storage.save).not.toHaveBeenCalled();
+  expect(storage.saveOptimized).not.toHaveBeenCalled();
+});

@@ -11,24 +11,26 @@ export type TokenCommand =
   | { kind: 'delete'; parent: string; path: string; keepIndex?: number }
   | { kind: 'duplicate'; parent: string; oldName?: string; copies: Record<string, SingleToken> }
   | { kind: 'rename'; oldName: string; newName: string; type: string; tokenSets: string[] }
+  | { kind: 'deleteGroup'; parent: string; oldName: string; type: string }
   | { kind: 'renameGroup'; parent: string; oldName: string; newName: string; type: string }
   | { kind: 'duplicateGroup'; parent: string; oldName: string; newName: string; type: string; tokenSets: string[] };
 
 export function updateGroupFields(groups: DocumentGroups | undefined, command: TokenCommand, tokens: TokenSets) {
-  if (!groups || (command.kind !== 'renameGroup' && command.kind !== 'duplicateGroup')) return groups;
-  const { parent, oldName, newName } = command;
+  if (!groups || (command.kind !== 'deleteGroup' && command.kind !== 'renameGroup' && command.kind !== 'duplicateGroup')) return groups;
+  const { parent, oldName } = command;
   const source = groups[parent];
   if (!source) return groups;
   const moved = source.filter(({ path }) => path === oldName || path.startsWith(`${oldName}.`));
   if (!moved.length) return groups;
   const next = { ...groups };
-  const copies = moved.map(({ path, fields }) => ({ path: newName + path.slice(oldName.length), fields }));
-  const destinations = command.kind === 'renameGroup' ? [parent] : command.tokenSets;
-  if (command.kind === 'renameGroup') {
+  if (command.kind !== 'duplicateGroup') {
     // A group can contain several types. Keep its fields while another type still uses it.
     next[parent] = source.filter((entry) => !moved.includes(entry)
       || tokens[parent].some((token) => token.name.startsWith(`${entry.path}.`)));
   }
+  if (command.kind === 'deleteGroup') return next;
+  const copies = moved.map(({ path, fields }) => ({ path: command.newName + path.slice(oldName.length), fields }));
+  const destinations = command.kind === 'renameGroup' ? [parent] : command.tokenSets;
   for (const set of destinations) {
     if (tokens[set]) {
       const current = next[set] ?? [];
@@ -97,11 +99,15 @@ export function executeTokenCommand(sets: TokenSets, command: TokenCommand): Tok
         next[set][index] = { ...list[index], name: command.newName };
       });
       break;
+    case 'deleteGroup':
+      if (!source) return sets;
+      next[command.parent] = source.filter((item) => item.type !== command.type || !item.name.startsWith(`${command.oldName}.`));
+      break;
     case 'renameGroup':
     case 'duplicateGroup': {
       if (!source) return sets;
       const matches = (item: SingleToken) => item.type === command.type && item.name.startsWith(`${command.oldName}.`);
-      const rename = (item: SingleToken) => ({ ...item, name: item.name.replace(command.oldName, command.newName) });
+      const rename = (item: SingleToken) => ({ ...item, name: command.newName + item.name.slice(command.oldName.length) });
       if (command.kind === 'renameGroup') {
         next[command.parent] = source.map((item) => (matches(item) ? rename(item) : item));
       } else {
@@ -115,6 +121,7 @@ export function executeTokenCommand(sets: TokenSets, command: TokenCommand): Tok
     default:
       throw new Error('Unknown token command');
   }
+  if (Object.keys(next).every((set) => next[set] === sets[set])) return sets;
   return next;
 }
 

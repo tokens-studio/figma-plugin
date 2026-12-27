@@ -1,4 +1,5 @@
 import { startTransaction } from '@sentry/react';
+import { documentSender } from '@/protocol/documentUpdates';
 import { documentSettings, DocumentSettings } from '@/core/formats/document';
 import { TokenEngine } from '@/core';
 
@@ -17,8 +18,10 @@ import { StorageType, StorageTypeCredentials } from '@/types/StorageType';
 import { TokenFormatOptions } from '@/plugin/TokenFormatStoreClass';
 
 const documentEngine = new TokenEngine();
+const sendDocument = documentSender((message) => AsyncMessageChannel.ReactInstance.message(message));
 
 type UpdateTokensOnSourcesPayload = {
+  editedToken?: string;
   tokens: Record<string, AnyTokenList> | null;
   groups?: DocumentSettings['groups'];
   formats?: DocumentSettings['formats'];
@@ -54,6 +57,7 @@ const versionedProviders = {
 };
 
 export default async function updateTokensOnSources({
+  editedToken,
   tokens,
   tokenValues,
   usedTokenSet,
@@ -115,8 +119,9 @@ export default async function updateTokensOnSources({
     op: 'transaction',
     name: 'Update Tokens',
   });
-  AsyncMessageChannel.ReactInstance.message({
+  await sendDocument({
     type: AsyncMessageTypes.UPDATE,
+    ...(editedToken && mergedTokens && { affectedNames: Array.from(documentEngine.affectedBy([editedToken])) }),
     tokenValues,
     ...documentSettings({ groups, formats }),
     tokens: mergedTokens,
@@ -134,9 +139,9 @@ export default async function updateTokensOnSources({
     compressedTokens,
     compressedThemes,
   }).then((result) => {
-    if (transaction) {
-      transaction.setMeasurement('nodes', result.nodes, '');
-      transaction.finish();
-    }
-  });
+    transaction?.setMeasurement('nodes', result.nodes, '');
+  }).catch((error) => {
+    console.error('Document update failed', error);
+    notifyToUI('Could not confirm the document update. Check your changes before closing.', { error: true });
+  }).finally(() => transaction?.finish());
 }

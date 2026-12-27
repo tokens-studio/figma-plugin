@@ -1,3 +1,5 @@
+import { isEqual } from '@/utils/isEqual';
+import type { FigmaStorageProperty } from '@/figmaStorage/FigmaStorageProperty';
 import { documentSettings, DocumentSettings } from '@/core/formats/document';
 import pjs from '../../../package.json';
 import { ThemeObjectsList, UsedTokenSetsMap } from '@/types';
@@ -31,33 +33,37 @@ type Payload = {
   storageSize: number
 };
 
+async function writeChanged<T>(property: FigmaStorageProperty<T>, value: T) {
+  if (isEqual(await property.read(), value)) return false;
+  await property.write(value);
+  return true;
+}
+
 export async function updateLocalTokensData(payload: Payload) {
-  await VersionProperty.write(pjs.version);
   const settings = documentSettings(payload);
   const sidecar = Object.keys(settings).length ? settings : null;
-  // Check storage size and storage method
+  let changed = false;
   if (payload.storageProvider === StorageProviderType.LOCAL) {
-    await IsCompressedProperty.write(true);
-
-    // Only write themes if they've changed
-    const currentThemes = await ThemesProperty.read(figma.root, true);
-    const themesChanged = !currentThemes || JSON.stringify(currentThemes) !== JSON.stringify(payload.themes);
-    if (themesChanged) {
-      await ThemesProperty.write(payload.themes);
+    // The existing compression flag is the format version for BOTH payloads.
+    // A save also repairs plain data left by an interrupted legacy write.
+    const compressed = !!await IsCompressedProperty.read();
+    const [themes, tokens, groups] = await Promise.all([
+      ThemesProperty.read(figma.root, compressed), ValuesProperty.read(figma.root, compressed), GroupsProperty.read(),
+    ]);
+    const themesChanged = !isEqual(themes, payload.themes);
+    const valuesChanged = !isEqual(tokens, payload.tokens);
+    if (!compressed || themesChanged || valuesChanged) {
+      if (!compressed || themesChanged) await ThemesProperty.write(payload.themes);
+      if (!compressed || valuesChanged) await ValuesProperty.write(payload.tokens);
+      if (!compressed) await IsCompressedProperty.write(true);
+      changed = true;
     }
-
-    const currentGroups = await GroupsProperty.read();
-    if (JSON.stringify(sidecar) !== JSON.stringify(currentGroups)) await GroupsProperty.write(sidecar);
-
-    // Only write values if they've changed
-    const currentValues = await ValuesProperty.read(figma.root, true);
-    const valuesChanged = !currentValues || JSON.stringify(currentValues) !== JSON.stringify(payload.tokens);
-    if (valuesChanged) {
-      await ValuesProperty.write(payload.tokens);
+    if (!isEqual(sidecar, groups)) {
+      await GroupsProperty.write(sidecar);
+      changed = true;
     }
   } else {
     const fileKey = await getFileKey();
-
     // Keep unsaved group edits in the same private cache as remote token values.
     if (sidecar || await ClientStorageProperty.read(`${fileKey}/tokens/groups`)) {
       await ClientStorageProperty.write('groups', fileKey, sidecar ? encodeDocumentPart(sidecar) : '');
@@ -65,10 +71,14 @@ export async function updateLocalTokensData(payload: Payload) {
     await ClientStorageProperty.write('themes', fileKey, payload.compressedThemes);
     await ClientStorageProperty.write('values', fileKey, payload.compressedTokens);
     await ClientStorageProperty.write('checkForChanges', fileKey, payload.checkForChanges as unknown as string);
+    changed = true;
   }
-  await UsedTokenSetProperty.write(payload.usedTokenSets);
-  await UpdatedAtProperty.write(payload.updatedAt);
-  await ActiveThemeProperty.write(payload.activeTheme);
-  await CollapsedTokenSetsProperty.write(payload.collapsedTokenSets);
-  await TokenFormatProperty.write(payload.tokenFormat);
+  const setsChanged = await writeChanged(UsedTokenSetProperty, payload.usedTokenSets);
+  const themeChanged = await writeChanged(ActiveThemeProperty, payload.activeTheme);
+  const collapsedChanged = await writeChanged(CollapsedTokenSetsProperty, payload.collapsedTokenSets);
+  const formatChanged = await writeChanged(TokenFormatProperty, payload.tokenFormat);
+  if (changed || setsChanged || themeChanged || collapsedChanged || formatChanged) {
+    await writeChanged(VersionProperty, pjs.version);
+    await UpdatedAtProperty.write(payload.updatedAt);
+  }
 }
