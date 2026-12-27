@@ -14,7 +14,7 @@ export function setTokenData(state: TokenState, payload: SetTokenDataPayload): T
   const { sets: values, groups } = document;
   const source = sourceSettings(document);
   const tokenFormat = payload.tokenFormat ?? source.tokenFormat ?? state.tokenFormat;
-  const tokensSize = payload.values ? checkStorageSize(payload.values) : state.tokensSize;
+  const tokensSize = checkStorageSize(payload.values);
   const themesSize = payload.themes ? checkStorageSize(payload.themes) : state.themesSize;
 
   const allAvailableTokenSets = Object.keys(values);
@@ -22,8 +22,8 @@ export function setTokenData(state: TokenState, payload: SetTokenDataPayload): T
     allAvailableTokenSets.map((tokenSet) => [tokenSet, payload.usedTokenSet?.[tokenSet] ?? TokenSetStatus.DISABLED]),
   );
   const newActiveTheme = { ...payload.activeTheme };
-  Object.entries(newActiveTheme ?? {}).forEach(([group, activeTheme]) => {
-    if (!payload.themes?.find((t) => t.id === activeTheme) && newActiveTheme) {
+  Object.entries(newActiveTheme).forEach(([group, activeTheme]) => {
+    if (!payload.themes?.find((t) => t.id === activeTheme)) {
       delete newActiveTheme[group];
     }
   });
@@ -50,7 +50,7 @@ export function setTokenData(state: TokenState, payload: SetTokenDataPayload): T
         ),
       ),
     })),
-    activeTheme: newActiveTheme ?? {},
+    activeTheme: newActiveTheme,
     ...(Object.keys(payload.values).includes(state.activeTokenSet)
       ? {}
       : {

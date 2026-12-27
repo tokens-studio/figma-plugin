@@ -10,7 +10,8 @@ import { tryApplyTypographyCompositeVariable } from './tryApplyTypographyComposi
 
 function formatValue(value: any): string | undefined {
   if (isPrimitiveValue(value)) {
-    return String(value.startsWith('{') ? value : `{${value}}`);
+    const name = String(value);
+    return name.startsWith('{') ? name : `{${name}}`;
   }
   return undefined;
 }

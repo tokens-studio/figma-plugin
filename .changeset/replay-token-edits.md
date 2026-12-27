@@ -7,3 +7,5 @@ You can now redo token edits after undoing them. Undoing a rename also restores 
 Projects mixing Legacy and DTCG sets keep each file's format until you choose to convert the project. Edits made during a Git push stay in the editor.
 
 Variable cleanup now checks every mode in a collection and skips partially exported collections and extension parents. If Figma rejects a motion variable replacement, the original stays in place.
+
+Text styles with numeric line heights now apply their other typography settings correctly.

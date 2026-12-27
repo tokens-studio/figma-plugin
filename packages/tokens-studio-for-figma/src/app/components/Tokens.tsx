@@ -286,7 +286,7 @@ function Tokens({ isActive }: { isActive: boolean }) {
               <ToggleGroup.Item value="list">
                 <IconListing />
               </ToggleGroup.Item>
-              <ToggleGroup.Item value="json">
+              <ToggleGroup.Item value="json" aria-label="JSON">
                 <IconJson />
               </ToggleGroup.Item>
             </ToggleGroup>

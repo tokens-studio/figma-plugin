@@ -1,4 +1,5 @@
 import { compressToUTF16 } from 'lz-string';
+import { ClientStorageProperty } from '@/figmaStorage/ClientStorageProperty';
 import type { DocumentGroups } from '@/core/formats/document';
 import { updateLocalTokensData } from '../updateLocalTokensData';
 import { getTokenData } from '@/plugin/node';
@@ -30,7 +31,7 @@ function createTokens(count: number, $extensions = {}): Record<string, AnyTokenL
 describe('local tokens around the size limit of Figma', () => {
   const file = new Map<string, string>();
 
-  const save = (tokens: Record<string, AnyTokenList>, groups?: DocumentGroups, formats?: Record<string, TokenFormatOptions>) => updateLocalTokensData({
+  const save = (tokens: Record<string, AnyTokenList>, groups?: DocumentGroups, formats?: Record<string, TokenFormatOptions>, storageProvider = StorageProviderType.LOCAL) => updateLocalTokensData({
     formats,
     groups,
     tokens,
@@ -43,8 +44,25 @@ describe('local tokens around the size limit of Figma', () => {
     checkForChanges: false,
     collapsedTokenSets: [],
     tokenFormat: TokenFormatOptions.Legacy,
-    storageProvider: StorageProviderType.LOCAL,
+    storageProvider,
     storageSize: 0,
+  });
+
+  it('stores mixed-format choices in private cache and clears them after conversion', async () => {
+    const formats = { first: TokenFormatOptions.Legacy, second: TokenFormatOptions.DTCG };
+    const write = jest.spyOn(ClientStorageProperty, 'write').mockResolvedValue(true);
+    const read = jest.spyOn(ClientStorageProperty, 'read').mockResolvedValueOnce({ formats }).mockResolvedValueOnce(null);
+    try {
+      await save({}, undefined, formats, StorageProviderType.GITHUB);
+      await save({}, undefined, undefined, StorageProviderType.GITHUB);
+      await save({}, undefined, undefined, StorageProviderType.GITHUB);
+      expect(write.mock.calls.filter(([key]) => key === 'groups').map((call) => call[2])).toEqual([
+        compressToUTF16(JSON.stringify({ formats })), '',
+      ]);
+    } finally {
+      write.mockRestore();
+      read.mockRestore();
+    }
   });
 
   beforeEach(() => {

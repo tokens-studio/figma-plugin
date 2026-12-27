@@ -3,7 +3,9 @@ import { Selector } from 'reselect';
 import { TokenFormatOptions } from '@/core/formats/keys';
 import useRemoteTokens from './remoteTokens';
 import { hasRemoteChangeSelector } from './providers/useGitProvider';
-import { StorageTypeCredentials, StorageTypeFormValues } from '@/types/StorageType';
+import {
+  GenericVersionedStorageFlow, StorageProviderType, StorageTypeCredentials, StorageTypeFormValues,
+} from '@/types/StorageType';
 import {
   apiSelector, themesListSelector,
   tokensSelector,
@@ -174,6 +176,9 @@ jest.mock('../../storage/BitbucketTokenStorage', () => ({
 jest.mock('../../storage/ADOTokenStorage', () => ({
   ADOTokenStorage: jest.fn(() => mockGitClient()),
 }));
+jest.mock('../../storage/GenericVersionedStorage', () => ({
+  GenericVersionedStorage: Object.assign(jest.fn(() => ({ retrieve: mockRetrieve })), { create: jest.fn(async () => true) }),
+}));
 jest.mock('../../storage/JSONBinTokenStorage', () => ({
   JSONBinTokenStorage: jest.fn().mockImplementation(() => (
     {
@@ -305,6 +310,31 @@ describe('remoteTokens', () => {
   afterEach(() => {
     jest.clearAllMocks();
     mockRemoteChanged = false;
+  });
+
+  it('keeps a matching Git connection as the accepted base without asking to replace the document', async () => {
+    mockRetrieve.mockResolvedValueOnce({
+      ...remoteContent(), tokens: mockSelector(tokensSelector), tokenFormat: TokenFormatOptions.Legacy, status: 'success',
+    });
+    mockFetchBranches.mockResolvedValueOnce(['main']);
+    await result.current.restoreStoredProvider(gitHubContext as StorageTypeCredentials);
+    expect(mockSetRemoteData).toHaveBeenCalledWith(expect.objectContaining(remoteContent()));
+    expect(mockConfirm).not.toHaveBeenCalled();
+    expect(mockSetTokenData).not.toHaveBeenCalled();
+  });
+
+  it.each([urlContext, jsonbinContext, {
+    name: 'Team',
+    id: 'https://example.com/tokens',
+    provider: StorageProviderType.GENERIC_VERSIONED_STORAGE,
+    flow: GenericVersionedStorageFlow.READ_ONLY,
+    additionalHeaders: [],
+  }])('loads the detected format from $provider', async (context) => {
+    mockRetrieve.mockResolvedValueOnce({
+      ...remoteContent(), metadata: { tokenSetOrder: ['global'] }, tokenFormat: TokenFormatOptions.DTCG, status: 'success',
+    });
+    await result.current.addNewProviderItem(context as StorageTypeFormValues);
+    expect(mockSetTokenData).toHaveBeenCalledWith(expect.objectContaining({ tokenFormat: TokenFormatOptions.DTCG }));
   });
 
   it('uses the conversion format even if the current render still has the old selector value', async () => {

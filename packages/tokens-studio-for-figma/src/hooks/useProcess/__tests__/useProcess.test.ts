@@ -135,3 +135,14 @@ describe('useProcess', () => {
     expect(next).not.toHaveBeenCalled();
   });
 });
+
+it('will not restart a canceled process until reset', async () => {
+  const fn = jest.fn(async () => {});
+  const { result } = renderHook(() => useProcess([{ key: 'start', fn }]));
+  result.current.cancelToken.cancel();
+  await act(async () => result.current.start());
+  expect(fn).not.toHaveBeenCalled();
+  act(() => result.current.reset());
+  await act(async () => result.current.start());
+  expect(fn).toHaveBeenCalledTimes(1);
+});
