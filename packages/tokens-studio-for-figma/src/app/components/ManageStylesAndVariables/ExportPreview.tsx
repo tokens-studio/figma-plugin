@@ -10,10 +10,10 @@ import { notifyToUI } from '@/plugin/notifiers';
 
 function describe(kind: string, report: ExportSummary) {
   const {
-    create, rename, matched, skipped, conflicts,
+    create, rename, matched, skipped, conflicts, remove,
   } = report;
   const warning = conflicts.length ? ` Shared destinations include ${conflicts.slice(0, 3).join(', ')}.` : '';
-  return `${kind} · ${create} new, ${rename} to rename, ${matched} existing, ${skipped} skipped.${warning}`;
+  return `${kind} · ${create} new, ${rename} to rename, ${matched} existing, ${skipped} skipped, ${remove} eligible for cleanup.${warning}`;
 }
 
 export default function ExportPreview({ sets, themes, disabled }: { sets?: ExportTokenSet[]; themes: string[]; disabled: boolean }) {

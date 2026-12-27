@@ -1,5 +1,5 @@
 import React from 'react';
-import { act } from '@testing-library/react';
+import { act, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import userEvent from '@testing-library/user-event';
 import { createMockStore, render } from '../../../tests/config/setupTest';
@@ -101,7 +101,7 @@ describe('TokenSetSelector for a Tokens Studio project in Simple view', () => {
     expect(result.queryByText('sets.treatAsSource')).not.toBeInTheDocument();
     await user.click(await result.findByText('rename'));
     const input = result.getByTestId('simple-rename-input');
-    expect(input).toHaveValue('Dark');
+    await waitFor(() => expect(input).toHaveValue('Dark'));
     await user.clear(input);
     await user.type(input, 'Night');
     await user.click(result.getByTestId('simple-rename-submit'));
@@ -122,7 +122,7 @@ describe('TokenSetSelector renames and adds in a Simple project', () => {
     await user.pointer({ keys: '[MouseRight]', target: result.getByTestId('tokensetitem-Color-mode') });
     await user.click(await result.findByText('rename'));
     const input = result.getByTestId('simple-rename-input');
-    expect(input).toHaveValue('Color-mode');
+    await waitFor(() => expect(input).toHaveValue('Color-mode'));
     await user.clear(input);
     await user.type(input, 'Appearance');
     await user.click(result.getByTestId('simple-rename-submit'));
@@ -188,6 +188,7 @@ describe('TokenSetSelector renames and adds in a Simple project', () => {
     await user.pointer({ keys: '[MouseRight]', target: result.getByTestId('tokensetitem-Color-mode/Dark') });
     await user.click(await result.findByText('rename'));
     const input = result.getByTestId('simple-rename-input');
+    await waitFor(() => expect(input).toHaveValue('Dark'));
     await user.clear(input);
     await user.type(input, 'Night');
     pullSameView(result.store);
@@ -222,12 +223,13 @@ describe('TokenSetSelector renames and adds in a Simple project', () => {
 
     await user.pointer({ keys: '[MouseRight]', target: result.getByTestId('tokensetitem-Color-mode/Dark') });
     await user.click(await result.findByText('rename'));
+    await waitFor(() => expect(result.getByTestId('simple-rename-input')).toHaveValue('Dark'));
     await user.type(result.getByTestId('simple-rename-input'), '-edited');
     await user.click(result.getByText('cancel'));
     await user.pointer({ keys: '[MouseRight]', target: result.getByTestId('tokensetitem-Color-mode') });
     await user.click(await result.findByText('rename'));
 
-    expect(result.getByTestId('simple-rename-input')).toHaveValue('Color-mode');
+    await waitFor(() => expect(result.getByTestId('simple-rename-input')).toHaveValue('Color-mode'));
   });
 
   it('cancels adding without a call', async () => {

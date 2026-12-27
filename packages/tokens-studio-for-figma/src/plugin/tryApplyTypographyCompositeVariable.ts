@@ -1,3 +1,4 @@
+import { isEqual } from '@/utils/isEqual';
 import { transformValue } from './helpers';
 import { defaultTokenValueRetriever } from './TokenValueRetriever';
 import { setFontStyleOnTarget } from './setFontStyleOnTarget';
@@ -69,7 +70,8 @@ export async function tryApplyTypographyCompositeVariable({
             console.error('error loading font', e);
           }
           try {
-            target.setBoundVariable(key, variableToApply);
+            const binding = target.boundVariables?.[key];
+            if (!binding || !('id' in binding) || binding.id !== variableToApply.id) target.setBoundVariable(key, variableToApply);
             successfullyAppliedVariable = true;
           } catch (e) {
             // eslint-disable-next-line no-console
@@ -90,7 +92,8 @@ export async function tryApplyTypographyCompositeVariable({
             if (target.fontName !== figma.mixed) await figma.loadFontAsync(target.fontName);
             const transformedValue = transformValue(normalizedValue[originalKey], originalKey, baseFontSize);
             if (transformedValue !== null && !(typeof transformedValue === 'number' && Number.isNaN(transformedValue))) {
-              target[originalKey] = transformedValue;
+              // Assigning a raw value also clears a previous binding, even when its value matches.
+              if (target.boundVariables?.[originalKey] || !isEqual(target[originalKey], transformedValue)) target[originalKey] = transformedValue;
             }
           }
         } catch (e) {

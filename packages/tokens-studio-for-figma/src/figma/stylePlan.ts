@@ -92,3 +92,9 @@ export async function reconcileStyles<Style extends StyleIdentity>(
   });
   return Object.fromEntries(references);
 }
+
+// A token name can map to a different style in each exported theme.
+export function planStyleRemovals<T extends { id: string }>(styles: readonly T[], used: Iterable<string>) {
+  const protectedIds = new Set(used);
+  return styles.filter((style) => !protectedIds.has(style.id));
+}

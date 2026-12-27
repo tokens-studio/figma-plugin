@@ -218,7 +218,7 @@ export type PreviewExport = AsyncMessage<AsyncMessageTypes.PREVIEW_EXPORT, {
   selectedSets?: ExportTokenSet[];
   serverValues?: Record<string, string> | null;
 }>;
-export type ExportSummary = { create: number; rename: number; matched: number; skipped: number; conflicts: string[] };
+export type ExportSummary = { remove: number; create: number; rename: number; matched: number; skipped: number; conflicts: string[] };
 export type PreviewExportResult = AsyncMessage<AsyncMessageTypes.PREVIEW_EXPORT, {
   styles: ExportSummary;
   variables: ExportSummary;

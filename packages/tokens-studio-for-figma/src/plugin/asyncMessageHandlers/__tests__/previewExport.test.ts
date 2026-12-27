@@ -13,10 +13,12 @@ it('previews set and theme destinations against read-only handles without probin
   const variable = Object.freeze({
     id: 'V', key: 'key', name: 'old', remote: false, variableCollectionId: 'C',
   });
-  mockGetLocalPaintStyles.mockReturnValue([Object.freeze({ id: 'S', name: 'old' })]);
+  mockGetLocalPaintStyles.mockReturnValue([Object.freeze({ id: 'S', name: 'old' }), { id: 'unused', name: 'unused' }]);
   mockGetLocalTextStyles.mockReturnValue([]);
   mockGetLocalEffectStyles.mockReturnValue([]);
-  mockGetLocalVariables.mockReturnValue([variable]);
+  mockGetLocalVariables.mockReturnValue([variable, {
+    ...variable, id: 'old', key: 'unused', name: 'unused',
+  }]);
   mockGetLocalVariableCollections.mockReturnValue([{ id: 'C', name: 'base', modes: [{ modeId: 'M', name: 'base' }] }]);
   const message: PreviewExport = {
     type: AsyncMessageTypes.PREVIEW_EXPORT,
@@ -33,9 +35,12 @@ it('previews set and theme destinations against read-only handles without probin
     }],
   };
   const expected = {
-    create: 1, rename: 1, skipped: 0, matched: 0, conflicts: [],
+    remove: 0, create: 1, rename: 1, skipped: 0, matched: 0, conflicts: [],
   };
   assert.deepEqual(await previewExport(message), { styles: expected, variables: expected });
+  const cleanup = await previewExport({ ...message, settings: { ...message.settings, removeStylesAndVariablesWithoutConnection: true } });
+  assert.equal(cleanup.styles.remove, 1);
+  assert.equal(cleanup.variables.remove, 1);
   const result = await previewExport({ ...message, selectedSets: [{ set: 'base', status: TokenSetStatus.ENABLED }] });
   assert.equal(result.styles.create, 2);
   assert.equal(result.variables.create, 2);

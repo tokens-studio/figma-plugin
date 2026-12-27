@@ -1,6 +1,7 @@
 import React from 'react';
 import { renderHook, act } from '@testing-library/react';
 import { Provider } from 'react-redux';
+import { TokenSetStatus } from '@/constants/TokenSetStatus';
 import { TokenTypes } from '@/constants/TokenTypes';
 import useTokens from './useTokens';
 import { AsyncMessageChannel } from '@/AsyncMessageChannel';
@@ -51,4 +52,34 @@ describe('editor workflows', () => {
     expect(spy).toHaveBeenCalled();
     spy.mockRestore();
   });
+});
+
+it.each([true, false])('tracks each theme sharing a source set and cleans up only complete exports (%s)', async (complete) => {
+  const local = createMockStore({
+    settings: { stylesColor: true, removeStylesAndVariablesWithoutConnection: true },
+    tokenState: {
+      tokens: { shared: [{ type: TokenTypes.COLOR, name: 'brand', value: '#123456' }] },
+      themes: ['light', 'dark'].map((id) => ({ id, name: id, selectedTokenSets: { shared: TokenSetStatus.ENABLED } })),
+    },
+  });
+  const hook = renderHook(() => useTokens(), {
+    wrapper: ({ children }: { children?: React.ReactNode }) => <Provider store={local}>{children}</Provider>,
+  });
+  const spy = jest.spyOn(AsyncMessageChannel.ReactInstance, 'message')
+    .mockResolvedValueOnce({ type: AsyncMessageTypes.CREATE_STYLES, styleIds: { brand: 'S1' } })
+    .mockResolvedValueOnce({ type: AsyncMessageTypes.CREATE_STYLES, styleIds: complete ? { brand: 'S2' } : {} })
+    .mockResolvedValueOnce({ type: AsyncMessageTypes.REMOVE_STYLES_WITHOUT_CONNECTION, countOfRemovedStyles: 0 });
+  try {
+    await act(async () => { await hook.result.current.createStylesFromSelectedThemes(['light', 'dark']); });
+    const [light, dark] = local.getState().tokenState.themes;
+    expect(light.$figmaStyleReferences?.brand).toBe('S1');
+    expect(dark.$figmaStyleReferences?.brand).toBe(complete ? 'S2' : undefined);
+    if (complete) {
+      expect(spy).toHaveBeenCalledWith({ type: AsyncMessageTypes.REMOVE_STYLES_WITHOUT_CONNECTION, usedStyleIds: ['S1', 'S2'] });
+    } else {
+      expect(spy).not.toHaveBeenCalledWith(expect.objectContaining({ type: AsyncMessageTypes.REMOVE_STYLES_WITHOUT_CONNECTION }));
+    }
+  } finally {
+    spy.mockRestore();
+  }
 });

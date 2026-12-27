@@ -10,4 +10,4 @@ Variable cleanup now checks every mode in a collection and skips partially expor
 
 Text styles with numeric line heights now apply their other typography settings correctly.
 
-Preview style and variable destinations before export, see which tokens depend on a token before deleting it, and retry a failed startup step. Local JSON edits, token imports, groups, sets and themes now participate in undo and redo. Repeated saves of unchanged compressed documents no longer update the file timestamp.
+Preview style and variable destinations and potential cleanup before export, see which tokens depend on a token before deleting it, and retry a failed startup step. Local JSON edits, token imports, groups, sets and themes now participate in undo and redo. Repeated saves of unchanged compressed documents no longer update the file timestamp.

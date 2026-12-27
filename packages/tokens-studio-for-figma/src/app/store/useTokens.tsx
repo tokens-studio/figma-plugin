@@ -416,9 +416,8 @@ export default function useTokens() {
       // Iterate over all given selectedThemes, and combine the selectedTokenSets.
       const overallConfig = getOverallConfig(themes, selectedThemes);
 
-      const allStyleIds: Record<string, string[]> = {};
-
-      const allExistingStyleReferences = themes.flatMap((theme) => Object.values(theme.$figmaStyleReferences ?? {}).filter(Boolean));
+      const usedStyleIds = new Set(themes.flatMap((theme) => Object.values(theme.$figmaStyleReferences ?? {}).filter(Boolean)));
+      let complete = true;
 
       const engine = new TokenEngine();
       let stylesAssigned = false;
@@ -445,17 +444,19 @@ export default function useTokens() {
                 selectedTheme,
               }));
 
-              Object.assign(allStyleIds, createStylesResult.styleIds);
+              Object.values(createStylesResult.styleIds).forEach((id) => usedStyleIds.add(id));
+              if (tokensToCreate.some(({ name }) => !createStylesResult.styleIds[name])) complete = false;
 
-              dispatch.tokenState.assignStyleIdsToCurrentTheme({ styleIds: createStylesResult.styleIds, tokens: tokensToCreate, selectedThemes });
+              dispatch.tokenState.assignStyleIdsToCurrentTheme({ styleIds: createStylesResult.styleIds, tokens: tokensToCreate, selectedThemes: [selectedTheme.id] });
               stylesAssigned = true;
             } else {
+              complete = false;
               notifyToUI(`No styles created for theme: ${selectedTheme.name}. Make sure some sets are enabled.`, { error: true });
             }
           }
         }
       } finally {
-        // A theme can receive references from any iteration, so push every selected theme.
+        // Persist all updated mappings in a single Studio operation.
         if (stylesAssigned) {
           await dispatch.tokenState.pushThemesToStudio(selectedThemes);
         }
@@ -475,14 +476,10 @@ export default function useTokens() {
         createStylesWithVariableReferences: settings.createStylesWithVariableReferences,
       });
       // Remove styles that aren't in the theme or in the exposed token object
-      if (settings.removeStylesAndVariablesWithoutConnection) {
-        const uniqueMergedStyleIds: string[] = Array.from(new Set([
-          ...Object.values(allExistingStyleReferences).flat(),
-          ...Object.values(allStyleIds).flat(),
-        ]));
+      if (complete && stylesAssigned && totalTokensToCreate && settings.removeStylesAndVariablesWithoutConnection) {
         const { countOfRemovedStyles } = await AsyncMessageChannel.ReactInstance.message({
           type: AsyncMessageTypes.REMOVE_STYLES_WITHOUT_CONNECTION,
-          usedStyleIds: uniqueMergedStyleIds,
+          usedStyleIds: Array.from(usedStyleIds),
         });
         if (countOfRemovedStyles > 0) {
           notifyToUI(`${countOfRemovedStyles} styles removed`);

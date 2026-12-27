@@ -1,9 +1,9 @@
 import { TokenEngine, getOverallConfig } from '@/core';
 import { TokenSetStatus } from '@/constants/TokenSetStatus';
-import { planStyles } from '@/figma/stylePlan';
+import { planStyles, planStyleRemovals } from '@/figma/stylePlan';
 import { styleExport } from '@/figma/styleExport';
 import { styleTargets } from '@/figma/styleTargets';
-import { planVariables } from '@/figma/variablePlan';
+import { planVariables, VariableCleanup } from '@/figma/variablePlan';
 import type { ThemeObject } from '@/types';
 import type { ExportSummary, PreviewExport } from '@/types/AsyncMessages';
 import checkIfTokenCanCreateVariable from '@/utils/checkIfTokenCanCreateVariable';
@@ -12,7 +12,7 @@ import { generateTokensToCreate } from '../generateTokensToCreate';
 
 function summary(): ExportSummary {
   return {
-    create: 0, matched: 0, rename: 0, skipped: 0, conflicts: [],
+    remove: 0, create: 0, matched: 0, rename: 0, skipped: 0, conflicts: [],
   };
 }
 
@@ -33,6 +33,10 @@ export async function previewExport({
   const engine = new TokenEngine();
   const rename = settings.renameExistingStylesAndVariables;
   const destinations = new Set<string>();
+  const paint = figma.getLocalPaintStyles();
+  const text = figma.getLocalTextStyles();
+  const effects = figma.getLocalEffectStyles();
+  const retained = new Set(themes.flatMap((theme) => Object.values(theme.$figmaStyleReferences ?? {})));
   const styleGroups = selectedSets ? [undefined] : selected;
   for (const theme of styleGroups) {
     const { targets } = styleExport(tokens, {
@@ -43,13 +47,14 @@ export async function previewExport({
     } = styleTargets(targets, settings, active, theme);
     styles.skipped += ignoredPaths;
     const kinds = [
-      ['paint', colorTokens, figma.getLocalPaintStyles()],
-      ['text', textTokens, figma.getLocalTextStyles()],
-      ['effect', effectTokens, figma.getLocalEffectStyles()],
+      ['paint', colorTokens, paint],
+      ['text', textTokens, text],
+      ['effect', effectTokens, effects],
     ] as const;
     for (const [kind, desired, actual] of kinds) {
       const operations = planStyles(desired, actual, { shouldCreate: true, shouldRename: rename });
       for (const op of operations) {
+        if (op.styleId) retained.add(op.styleId);
         const key = JSON.stringify([kind, op.styleId ?? op.path]);
         if (op.tokens.length > 1 || destinations.has(key)) styles.conflicts.push(op.path);
         if (!destinations.has(key)) {
@@ -61,12 +66,21 @@ export async function previewExport({
     }
   }
 
+  if (settings.removeStylesAndVariablesWithoutConnection && !selectedSets && destinations.size && !styles.skipped) {
+    styles.remove = planStyleRemovals([...paint, ...text, ...effects], retained).length;
+  }
+
   if (settings.variablesBoolean || settings.variablesColor || settings.variablesMotion || settings.variablesNumber || settings.variablesString) {
     const collections = figma.variables.getLocalVariableCollections();
     const actual = figma.variables.getLocalVariables();
+    const cleanup = new VariableCleanup();
+    const parents = new Set(collections.flatMap((collection) => {
+      const parent = (collection as unknown as ExtendedVariableCollection).parentVariableCollectionId;
+      return parent ? [parent] : [];
+    }));
     const seen = new Map<string, string>();
     for (const theme of selected) {
-      const { collection } = findMode(theme, collections);
+      const { collection, modeId } = findMode(theme, collections);
       const collectionId = collection?.id ?? JSON.stringify([theme.group ?? theme.name]);
       const parent = (collection as unknown as ExtendedVariableCollection | undefined)?.parentVariableCollectionId;
       const candidates = actual.filter((item) => item.variableCollectionId === collectionId || item.variableCollectionId === parent);
@@ -75,6 +89,10 @@ export async function previewExport({
         path: name.split('.').join('/'), variableId: theme.$figmaVariableReferences?.[name],
       }));
       const operations = planVariables(desired, candidates, { collectionId, extended: !!parent, rename });
+      if (collection && modeId && !parent && settings.removeStylesAndVariablesWithoutConnection) {
+        const kept = operations.flatMap((op) => (op.variable ? [op.variable.key] : []));
+        cleanup.record(collection, modeId, candidates, kept, !operations.some((op) => op.action === 'skip'));
+      }
       for (const op of operations) {
         const key = JSON.stringify([collectionId, op.variable?.id ?? op.path]);
         if (op.action === 'skip') variables.skipped += 1;
@@ -87,6 +105,7 @@ export async function previewExport({
         }
       }
     }
+    variables.remove = cleanup.removals(parents).length;
   }
   return { styles, variables };
 }

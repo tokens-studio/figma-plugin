@@ -1,3 +1,4 @@
+import { isEqual } from '@/utils/isEqual';
 /* eslint-disable no-param-reassign */
 import { convertBoxShadowTypeToFigma } from './figmaTransforms/boxShadow';
 import { convertToFigmaColor } from './figmaTransforms/colors';
@@ -72,13 +73,7 @@ async function tryApplyCompositeVariable({
           // shadow variant here; cast to it after copying boundVariables
           // from the API return value.
           if ('boundVariables' in updatedEffect) {
-            if ('boundVariables' in updatedEffect) {
-              effect = {
-                ...effect,
-                // @ts-ignore ShaderEffect (added in newer typings) lacks boundVariables; guarded above at runtime
-                boundVariables: updatedEffect.boundVariables,
-              } as typeof effect;
-            }
+            effect = { ...effect, boundVariables: updatedEffect.boundVariables } as typeof effect;
           } else {
             console.warn('setBoundVariableForEffect returned an effect without boundVariables; binding dropped', updatedEffect);
           }
@@ -105,32 +100,21 @@ export default async function setEffectValuesOnTarget(
     const resolvedValue: ResolvedShadowObject = normalizeShadowValue(defaultTokenValueRetriever.get(token)?.resolvedValueWithReferences);
     if (typeof resolvedValue === 'undefined') return;
 
-    if (Array.isArray(value)) {
-      const effectsArray = await Promise.all(value.map(async (v, i) => {
-        const newEffect = await tryApplyCompositeVariable({
-          target, value: v, baseFontSize, resolvedValue: resolvedValue[i],
-        });
-        return newEffect;
-      }));
-
-      if ('effects' in target && key === 'effects') target.effects = effectsArray.reverse();
-    } else if (typeof value !== 'string') {
-      if ('effects' in target && key === 'effects') {
-        const newEffect = await tryApplyCompositeVariable({
+    if ('effects' in target && key === 'effects' && typeof value !== 'string') {
+      const effects = Array.isArray(value)
+        ? (await Promise.all(value.map((item, index) => tryApplyCompositeVariable({
+          target, value: item, baseFontSize, resolvedValue: resolvedValue[index],
+        })))).reverse()
+        : [await tryApplyCompositeVariable({
           target, value, baseFontSize, resolvedValue,
-        });
-        target.effects = [
-          newEffect,
-        ];
-        Promise.resolve();
-      }
+        })];
+      if (!isEqual(target.effects, effects)) target.effects = effects;
     }
 
-    if (description && 'description' in target) {
+    if (description && 'description' in target && target.description !== description) {
       target.description = description;
     }
   } catch (e) {
     console.error('Error setting shadow', e);
-    Promise.reject();
   }
 }
