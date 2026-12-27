@@ -59,21 +59,4 @@ describe('Navbar', () => {
       expect(global.open).toHaveBeenCalledWith(`${process.env.TOKEN_FLOW_APP_URL}?id=test-id`);
     });
   });
-
-  it('displays the second screen icon if user has access to it via license key', async () => {
-    const mockStore = createMockStore({});
-    const result = render(
-      <Provider store={mockStore}>
-        <Navbar />
-      </Provider>,
-    );
-
-    expect(result.queryByLabelText('Second Screen')).not.toBeInTheDocument();
-
-    mockStore.dispatch.userState.setLicenseKey('test-key-123');
-    await waitFor(() => {
-      const secondScreenButton = result.getByLabelText('Second Screen');
-      expect(secondScreenButton).toBeInTheDocument();
-    });
-  });
 });

@@ -28,6 +28,7 @@ module.exports.mockCodegenOn = jest.fn((eventName, handler) => {
 module.exports.mockGetAsync = jest.fn(() => Promise.resolve());
 module.exports.mockSetAsync = jest.fn(() => Promise.resolve());
 module.exports.mockKeysAsync = jest.fn(() => Promise.resolve([]));
+module.exports.mockDeleteAsync = jest.fn(() => Promise.resolve());
 module.exports.mockNotify = jest.fn(() => Promise.resolve({}));
 module.exports.mockGetLocalPaintStyles = jest.fn(() => []);
 module.exports.mockGetLocalTextStyles = jest.fn(() => []);
@@ -100,6 +101,7 @@ module.exports.figma = {
     getAsync: module.exports.mockGetAsync,
     setAsync: module.exports.mockSetAsync,
     keysAsync: module.exports.mockKeysAsync,
+    deleteAsync: module.exports.mockDeleteAsync,
   },
   notify: module.exports.mockNotify,
   codegen: {

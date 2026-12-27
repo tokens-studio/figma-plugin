@@ -9,3 +9,14 @@ export async function cleanupOldTokenPrefixes(currentPrefix: string) {
     await figma.clientStorage.deleteAsync(key);
   }
 }
+
+// Left on the device by the retired Second Screen feature: its sign-in session and the email used for it
+const RETIRED_SECOND_SCREEN_KEYS = ['auth', 'usedEmail'];
+
+export async function removeSecondScreenData() {
+  try {
+    await Promise.all(RETIRED_SECOND_SCREEN_KEYS.map((key) => figma.clientStorage.deleteAsync(key)));
+  } catch (err) {
+    console.error('Could not remove Second Screen data', err);
+  }
+}

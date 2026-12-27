@@ -49,15 +49,12 @@ jobs:
           file_name: packages/tokens-studio-for-figma/.env.production
           envkey_ENVIRONMENT: ${{ inputs.environment }}
           envkey_LICENSE_API_URL: ${{ vars.LICENSE_API_URL }}
-          envkey_SECOND_SCREEN_APP_URL: ${{ vars.SECOND_SCREEN_APP_URL }}
           envkey_TOKEN_FLOW_APP_URL: ${{ vars.TOKEN_FLOW_APP_URL }}
           envkey_SENTRY_DSN: ${{ vars.SENTRY_DSN }}
           envkey_SENTRY_ORG: ${{ vars.SENTRY_ORG }}
           envkey_SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
-          envkey_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           envkey_MIXPANEL_ACCESS_TOKEN: ${{ secrets.MIXPANEL_ACCESS_TOKEN }} 
           envkey_STORYBLOK_ACCESS_TOKEN: ${{ secrets.STORYBLOK_ACCESS_TOKEN }} 
-          envkey_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }} 
           envkey_SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           envkey_TOKENS_STUDIO_API_HOST: ${{ secrets.TOKENS_STUDIO_API_HOST }}
           envkey_FIGMA_ID_HASH_SECRET: ${{ secrets.FIGMA_ID_HASH_SECRET }}

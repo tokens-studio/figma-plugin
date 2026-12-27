@@ -8,7 +8,7 @@ import pjs from '../../../../../package.json';
 
 export function savePluginDataFactory(dispatch: Dispatch, params: StartupMessage) {
   return async () => {
-    const { user, usedEmail } = params;
+    const { user } = params;
     if (user) {
       // initiate analytics
       if (user.userId) {
@@ -30,7 +30,6 @@ export function savePluginDataFactory(dispatch: Dispatch, params: StartupMessage
         ...rest,
       };
       dispatch.userState.setUserId(user.figmaId);
-      dispatch.userState.setUsedEmail(usedEmail ?? undefined);
       dispatch.uiState.setLastOpened(params.lastOpened);
       dispatch.uiState.setOnboardingExplainerSets(params.onboardingExplainer.sets);
       dispatch.uiState.setOnboardingExplainerExportSets(params.onboardingExplainer.exportSets);

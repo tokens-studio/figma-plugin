@@ -25,7 +25,6 @@ export interface UserState {
   licenseStatus: LicenseStatus;
   userName: string;
   licenseDetails: LicenseDetails;
-  usedEmail: string | undefined;
   tokensStudioPAT: string | null;
   isFigmaEnterprise: boolean;
   // MIGRATION: set when the last validation only passed on the legacy license host after Studio rejected the key.
@@ -47,7 +46,6 @@ export const userState = createModel<RootModel>()({
     licenseKey: undefined,
     licenseError: undefined,
     userName: '',
-    usedEmail: '',
     licenseDetails: {
       plan: '',
       clientEmail: undefined,
@@ -74,12 +72,6 @@ export const userState = createModel<RootModel>()({
       return {
         ...state,
         licenseKey: payload,
-      };
-    },
-    setUsedEmail(state, payload: string | undefined) {
-      return {
-        ...state,
-        usedEmail: payload,
       };
     },
     setLicenseError(state, payload: string | undefined) {

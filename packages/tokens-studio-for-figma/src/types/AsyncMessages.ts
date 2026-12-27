@@ -16,7 +16,6 @@ import type { startup } from '@/utils/plugin';
 import type { ThemeObject } from './ThemeObject';
 import { DeleteTokenPayload } from './payloads';
 import { TokensToRenamePayload } from '@/app/store/useTokens';
-import { AuthData } from './Auth';
 import { LocalVariableInfo } from '@/plugin/createLocalVariablesInPlugin';
 import { ResolvedVariableInfo } from '@/plugin/asyncMessageHandlers';
 import { RenameVariableToken } from '@/app/store/models/reducers/tokenState';
@@ -60,8 +59,6 @@ export enum AsyncMessageTypes {
   ATTACH_LOCAL_STYLES_TO_THEME = 'async/attach-local-styles-to-theme',
   RESOLVE_STYLE_INFO = 'async/resolve-style-info',
   SET_NONE_VALUES_ON_NODE = 'async/set-none-values-on-node',
-  SET_AUTH_DATA = 'async/set-auth-data',
-  SET_USED_EMAIL = 'async/set-used-email',
   REMOVE_RELAUNCH_DATA = 'async/remove-relaunch-data',
   SET_VARIABLE_EXPORT_SETTINGS = 'async/set-variable-export-settings',
   SET_SELECTED_EXPORT_THEMES = 'async/set-selected-export-themes',
@@ -323,10 +320,6 @@ export type RemoveStylesWithoutConnectionMessage = AsyncMessage<AsyncMessageType
 export type RemoveStylesWithoutConnectionResult = AsyncMessage<AsyncMessageTypes.REMOVE_STYLES_WITHOUT_CONNECTION, {
   countOfRemovedStyles: number
 }>;
-export type SetAuthDataMessage = AsyncMessage<AsyncMessageTypes.SET_AUTH_DATA, {
-  auth: AuthData | null
-}>;
-export type SetAuthDataMessageResult = AsyncMessage<AsyncMessageTypes.SET_AUTH_DATA>;
 
 export type SetOAuthTokensMessage = AsyncMessage<AsyncMessageTypes.SET_OAUTH_TOKENS, {
   oauthTokens: OAuthTokens | null;
@@ -342,12 +335,6 @@ export type SetActiveOrganizationIdMessage = AsyncMessage<AsyncMessageTypes.SET_
   activeOrganizationId: string | null;
 }>;
 export type SetActiveOrganizationIdMessageResult = AsyncMessage<AsyncMessageTypes.SET_ACTIVE_ORGANIZATION_ID>;
-
-export type SetUsedEmailMessage = AsyncMessage<AsyncMessageTypes.SET_USED_EMAIL, {
-  email: string | undefined
-}>;
-
-export type SetUsedEmailMessageResult = AsyncMessage<AsyncMessageTypes.SET_USED_EMAIL>;
 
 export type CreateLocalVariablesAsyncMessage = AsyncMessage<AsyncMessageTypes.CREATE_LOCAL_VARIABLES, {
   tokens: Record<string, AnyTokenList>;
@@ -471,8 +458,6 @@ export type AsyncMessages =
   | GetFigmaFontsMessage
   | GetAvailableVariableCollectionsMessage
   | CheckFigmaEnterpriseMessage
-  | SetAuthDataMessage
-  | SetUsedEmailMessage
   | CreateLocalVariablesAsyncMessage
   | CreateLocalVariablesWithoutModesAsyncMessage
   | ResolveVariableInfo
@@ -529,8 +514,6 @@ export type AsyncMessageResults =
   | GetFigmaFontsMessageResult
   | GetAvailableVariableCollectionsMessageResult
   | CheckFigmaEnterpriseMessageResult
-  | SetAuthDataMessageResult
-  | SetUsedEmailMessageResult
   | CreateLocalVariablesAsyncMessageResult
   | CreateLocalVariablesWithoutModesAsyncMessageResult
   | ResolveVariableInfoResult

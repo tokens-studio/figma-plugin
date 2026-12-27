@@ -60,8 +60,6 @@ const mockStartupParams: Omit<StartupMessage, 'licenseKey'> = {
   activeTheme: {},
   lastOpened: Date.now(),
   initialLoad: true,
-  usedEmail: null,
-  authData: null,
   onboardingExplainer: {
     sets: true,
     exportSets: true,

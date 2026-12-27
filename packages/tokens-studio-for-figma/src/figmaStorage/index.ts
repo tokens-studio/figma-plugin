@@ -15,7 +15,6 @@ export * from './OnboardingExplainerSyncProvidersProperty';
 export * from './OnboardingExplainerInspectProperty';
 export * from './UiSettingsProperty';
 export * from './LicenseKeyProperty';
-export * from './AuthDataProperty';
 export * from './CollapsedTokenSetsProperty';
 export * from './InitialLoadProperty';
 export * from './TokenFormatProperty';
