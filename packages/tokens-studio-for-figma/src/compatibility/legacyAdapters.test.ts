@@ -1,3 +1,4 @@
+import { detectFormat } from '@/utils/detectFormat';
 import { createGitClient } from '@/app/store/providers/gitClient';
 import type { GitCredentials } from '@/sync/gitSync';
 import { readEditorDocument } from '@/utils/parseTokenValues';
@@ -106,4 +107,13 @@ it('ignores an empty import and opens a flat legacy list as the global set', () 
   store.dispatch.tokenState.setTokenData({ values: [token] });
   store.dispatch.tokenState.setTokenData({ values: [] });
   expect(store.getState().tokenState.tokens).toEqual({ global: [token] });
+});
+
+it('only switches the legacy format store when a caller accepts the detected document', () => {
+  setFormat(TokenFormatOptions.Legacy);
+  const input = { palette: { red: { $type: TokenTypes.COLOR, $value: '#f00' } } };
+  expect(detectFormat(input, false)).toBe(TokenFormatOptions.DTCG);
+  expect(getFormat()).toBe(TokenFormatOptions.Legacy);
+  expect(detectFormat(input, true)).toBe(TokenFormatOptions.DTCG);
+  expect(getFormat()).toBe(TokenFormatOptions.DTCG);
 });
