@@ -10,7 +10,8 @@ import { tryApplyTypographyCompositeVariable } from './tryApplyTypographyComposi
 
 function formatValue(value: any): string | undefined {
   if (isPrimitiveValue(value)) {
-    return String(value.startsWith('{') ? value : `{${value}}`);
+    const name = String(value);
+    return name.startsWith('{') ? name : `{${name}}`;
   }
   return undefined;
 }
@@ -90,7 +91,7 @@ export async function applyTypographyTokenOnNode(
   if (matchingStyleId && (await trySetStyleId(node, 'text', matchingStyleId))) return;
   // Apply typography token directly if no other properties exist
   if (data.typography && resolvedToken && isSingleTypographyValue(resolvedToken.value) && !Object.keys(values).length) {
-    setTextValuesOnTarget(node, data.typography, baseFontSize);
+    await setTextValuesOnTarget(node, data.typography, baseFontSize);
     return;
   }
 

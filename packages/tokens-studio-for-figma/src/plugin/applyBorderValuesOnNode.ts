@@ -5,7 +5,7 @@ import { setBorderColorValuesOnTarget } from './setBorderColorValuesOnTarget';
 import { NodeTokenRefMap } from '@/types/NodeTokenRefMap';
 import { defaultTokenValueRetriever } from './TokenValueRetriever';
 import { getReferencedTokenName } from '@/utils/getReferencedTokenName';
-import { borderSides } from './borderFields';
+import { borderSides } from '@/core/properties/fields';
 
 // Returns the name of the token a border token's width references (e.g. `{border.width.sm}`),
 // so the width can be bound to that token's variable rather than set as a raw value.

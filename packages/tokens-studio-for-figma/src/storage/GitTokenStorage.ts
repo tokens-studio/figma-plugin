@@ -1,3 +1,4 @@
+import type { TokenFormatOptions } from '@/core/formats/keys';
 import { DeepTokensMap, ThemeObjectsList } from '@/types';
 import { AnyTokenSet, SingleToken } from '@/types/tokens';
 import { SystemFilenames } from '@/constants/SystemFilenames';
@@ -17,6 +18,7 @@ export type GitStorageSaveOptions = {
 
 export type GitStorageSaveOption = {
   commitMessage?: string,
+  format?: TokenFormatOptions,
   storeTokenIdInJsonEditor: boolean
 };
 

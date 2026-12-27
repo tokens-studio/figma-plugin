@@ -1,5 +1,6 @@
 import * as Sentry from '@sentry/react';
 import { Store } from 'redux';
+import type { ProcessCancelToken } from '@/hooks/useProcess/ProcessCancelToken';
 import { INTERNAL_THEMES_NO_GROUP } from '../../../../constants/InternalTokenGroup';
 import type { StartupMessage } from '@/types/AsyncMessages';
 import type { Dispatch, RootState } from '@/app/store';
@@ -25,14 +26,14 @@ export function pullTokensFactory(
 ) {
   const activeTheme = typeof params.activeTheme === 'string' ? { [INTERNAL_THEMES_NO_GROUP]: params.activeTheme } : params.activeTheme;
 
-  return async () => {
+  return async (cancelToken?: ProcessCancelToken) => {
     const storageType = storageTypeSelector(store.getState());
     const local = params.localTokenData;
     const hasLocalData = local && hasTokenValues(local.values);
     const loadLocal = () => {
       if (!local) return;
       if (local.tokenFormat) dispatch.tokenState.setTokenFormat(local.tokenFormat);
-      dispatch.tokenState.setTokenData({ ...local, activeTheme });
+      dispatch.tokenState.setTokenData({ ...local, tokenFormat: local.tokenFormat ?? undefined, activeTheme });
     };
 
     if (storageType.provider === StorageProviderType.LOCAL || !Object.values(StorageProviderType).includes(storageType.provider)) {
@@ -48,6 +49,7 @@ export function pullTokensFactory(
         text: 'Recover local changes?',
         description: 'You have local changes unsaved to the remote storage.',
       });
+    if (cancelToken?.signal.aborted) return;
     if (recover) loadLocal();
 
     let matchingSet = params.localApiProviders?.find((provider) => (
@@ -90,6 +92,7 @@ export function pullTokensFactory(
 
       if (isGitProvider(matchingSet) || isTokensStudioOAuthType(matchingSet)) {
         const branches = await useRemoteTokensResult.fetchBranches(matchingSet);
+        if (cancelToken?.signal.aborted) return;
         if (branches) dispatch.branchState.setBranches(branches);
       }
 
@@ -106,8 +109,10 @@ export function pullTokensFactory(
         usedTokenSet: params.localTokenData?.usedTokenSet,
         collapsedTokenSets: params.localTokenData?.collapsedTokenSets,
         updateLocalTokens: !recover,
+        signal: cancelToken?.signal,
       });
 
+      if (cancelToken?.signal.aborted) return;
       if (recover) {
         dispatch.uiState.setActiveTab(Tabs.TOKENS);
         return;
@@ -131,6 +136,7 @@ export function pullTokensFactory(
       dispatch.uiState.setLastError(null);
       dispatch.uiState.setActiveTab(Tabs.TOKENS);
     } catch (err) {
+      if (cancelToken?.signal.aborted) return;
       console.error(err);
       Sentry.captureException(err);
       dispatch.uiState.setActiveTab(Tabs.START);

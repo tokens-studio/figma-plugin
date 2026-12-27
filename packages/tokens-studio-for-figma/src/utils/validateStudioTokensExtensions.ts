@@ -6,7 +6,7 @@ export default function validateStudioTokensExtensions(payload: SingleToken): St
   if (typeof payload?.$extensions?.['studio.tokens'] !== 'undefined') {
     const studioTokensExtension = Object.keys(payload?.$extensions?.['studio.tokens']).reduce((accExt, k) => {
       const extension = (payload?.$extensions?.['studio.tokens'] || {})[k];
-      if (extension && Object.values(extension).length > 0) {
+      if (extension !== undefined && (k !== 'modify' || (extension && Object.keys(extension).length))) {
         accExt[k] = extension;
       }
 

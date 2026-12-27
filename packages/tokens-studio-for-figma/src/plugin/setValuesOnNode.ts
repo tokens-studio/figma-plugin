@@ -1,4 +1,5 @@
-import { Properties } from '@/constants/Properties';
+import { PropertyGroup } from '@/core/properties/registry';
+import { planNodeProperties } from '@/figma/nodePlan';
 import { defaultBaseFontSize } from '@/constants/defaultBaseFontSize';
 import { MapValuesToTokensResult } from '@/types';
 import { NodeTokenRefMap } from '@/types/NodeTokenRefMap';
@@ -19,15 +20,25 @@ import { applyTypographyTokenOnNode } from './applyTypographyTokenOnNode';
 import { applyShadowValuesOnNode } from './applyShadowValuesOnNode';
 import removeValuesFromNode from './removeValuesFromNode';
 
-// Documentation properties write the token's metadata as text, so a literal 'none' must be displayed rather than treated as a removal
-const documentationProperties = new Set<Properties>([
-  Properties.tokenValue,
-  Properties.value,
-  Properties.tokenName,
-  Properties.description,
-]);
+const handlers: Record<PropertyGroup, typeof applyBorderValuesOnNode> = {
+  border: applyBorderValuesOnNode,
+  radius: applyBorderRadiusValuesOnNode,
+  shadow: applyShadowValuesOnNode,
+  blur: applyBackgroundBlurValuesOnNode,
+  strokeWidth: applyBorderWidthValuesOnNode,
+  opacity: applyOpacityValuesOnNode,
+  sizing: applySizingValuesOnNode,
+  spacing: applySpacingValuesOnNode,
+  rotation: applyRotationValuesOnNode,
+  fill: applyColorTokenOnNode,
+  position: applyPositionTokenOnNode,
+  typography: applyTypographyTokenOnNode,
+  asset: applyAssetTokenValuesOnNode,
+  numeric: applyDimensionAndNumber,
+  boolean: applyBooleanTokenValuesOnNode,
+  characters: applyTextCharacterValuesOnNode,
+};
 
-// Various logic to apply token values to nodes
 export default async function setValuesOnNode({
   node,
   values,
@@ -40,34 +51,10 @@ export default async function setValuesOnNode({
   baseFontSize?: string; // The base font size to use, note that we should find a better way to pass this through
 }) {
   try {
-    if (
-      node.type !== 'CONNECTOR'
-      && node.type !== 'SHAPE_WITH_TEXT'
-      && node.type !== 'STICKY'
-      && node.type !== 'CODE_BLOCK'
-    ) {
-      Object.entries(values).forEach(([key, value]) => {
-        if (value === 'none' && !documentationProperties.has(key as Properties)) {
-          removeValuesFromNode(node, key as Properties);
-          delete values[key];
-        }
-      });
-      await applyBorderValuesOnNode(node, data, values, baseFontSize);
-      await applyBorderRadiusValuesOnNode(node, data, values, baseFontSize);
-      await applyShadowValuesOnNode(node, data, values, baseFontSize);
-      await applyBackgroundBlurValuesOnNode(node, data, values, baseFontSize);
-      await applyBorderWidthValuesOnNode(node, data, values, baseFontSize);
-      await applyOpacityValuesOnNode(node, data, values, baseFontSize);
-      await applySizingValuesOnNode(node, data, values, baseFontSize);
-      await applySpacingValuesOnNode(node, data, values, baseFontSize);
-      await applyRotationValuesOnNode(node, data, values, baseFontSize);
-      await applyColorTokenOnNode(node, data, values);
-      await applyPositionTokenOnNode(node, data, values, baseFontSize);
-      await applyTypographyTokenOnNode(node, data, values, baseFontSize);
-      await applyAssetTokenValuesOnNode(node, data, values);
-      await applyDimensionAndNumber(node, data, values, baseFontSize);
-      await applyBooleanTokenValuesOnNode(node, data, values);
-      await applyTextCharacterValuesOnNode(node, data, values);
+    const plan = planNodeProperties(node.type, values, data);
+    for (const key of plan.remove) removeValuesFromNode(node, key);
+    for (const group of plan.apply) {
+      await handlers[group](node, data, plan.values, baseFontSize);
     }
   } catch (e) {
     console.log('Error setting data on node', e);

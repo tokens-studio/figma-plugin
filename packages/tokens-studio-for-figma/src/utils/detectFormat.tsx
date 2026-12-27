@@ -1,12 +1,9 @@
-import { TokenFormat, TokenFormatOptions } from '@/plugin/TokenFormatStoreClass';
-import { Tokens } from './convertTokens';
+import { TokenFormat } from '@/plugin/TokenFormatStoreClass';
+import { detectTokenFormat } from '@/core/formats/keys';
+import type { Tokens } from './convertTokens';
 
 export function detectFormat(tokens: Tokens, shouldSet: boolean) {
-  const stringifiedTokens = JSON.stringify(tokens);
-  if (stringifiedTokens.includes('$value')) {
-    if (shouldSet) TokenFormat.setFormat(TokenFormatOptions.DTCG);
-    return TokenFormatOptions.DTCG;
-  }
-  if (shouldSet) TokenFormat.setFormat(TokenFormatOptions.Legacy);
-  return TokenFormatOptions.Legacy;
+  const format = detectTokenFormat(tokens);
+  if (shouldSet) TokenFormat.setFormat(format);
+  return format;
 }

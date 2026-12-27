@@ -5,7 +5,7 @@ import getFigmaDashPattern from './getFigmaDashPattern';
 import { tryApplyVariableId } from '@/utils/tryApplyVariableId';
 
 import { hasNumericField } from './applyNumericFields';
-import type { borderSides } from './borderFields';
+import type { borderSides } from '@/core/properties/fields';
 
 export default async function setBorderValuesOnTarget(
   target: BaseNode,

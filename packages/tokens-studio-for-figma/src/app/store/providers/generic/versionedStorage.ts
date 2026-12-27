@@ -1,11 +1,14 @@
 import { useDispatch, useSelector } from 'react-redux';
 import { useCallback, useMemo } from 'react';
 import compact from 'just-compact';
+import { tokenFormatSelector } from '@/selectors/tokenFormatSelector';
+import type { RootState } from '@/app/store';
+import { documentSettings } from '@/core/formats/document';
 import { Dispatch } from '@/app/store';
 import { notifyToUI } from '../../../../plugin/notifiers';
 import pjs from '../../../../../package.json';
 import useStorage from '../../useStorage';
-import { compareUpdatedAt } from '@/utils/date';
+import { compareVersion, syncSnapshot } from '@/sync/engine';
 import {
   activeThemeSelector,
   storeTokenIdInJsonEditorSelector,
@@ -26,7 +29,6 @@ import {
 } from '@/types/StorageType';
 import { RemoteResponseData } from '@/types/RemoteResponseData';
 import { ErrorMessages } from '@/constants/ErrorMessages';
-import { TokenFormat } from '@/plugin/TokenFormatStoreClass';
 
 export async function updateGenericVersionedTokens({
   tokens,
@@ -35,6 +37,7 @@ export async function updateGenericVersionedTokens({
   updatedAt,
   oldUpdatedAt = null,
   storeTokenIdInJsonEditor,
+  tokenFormat, groups, formats,
 }: UpdateRemoteFunctionPayload): Promise<RemoteResponseData<GenericVersionedMeta> | null> {
   const { id, additionalHeaders, flow } = context as GenericVersionedStorageType;
 
@@ -47,6 +50,7 @@ export async function updateGenericVersionedTokens({
     const storage = new GenericVersionedStorage(id, flow, additionalHeaders);
     const tokenSetOrder = Object.keys(tokens);
     const payload = {
+      ...documentSettings({ groups, formats }),
       tokens,
       themes,
       metadata: {
@@ -56,49 +60,23 @@ export async function updateGenericVersionedTokens({
       },
     };
 
-    if (oldUpdatedAt) {
-      const remoteTokens = await storage.retrieve();
-
-      if (remoteTokens?.status === 'failure') {
-        // eslint-disable-next-line no-console
-        const errorMessage = remoteTokens?.errorMessage || ErrorMessages.GENERAL_CONNECTION_ERROR;
-        notifyToUI('Error updating Generic Storage, check console (F12) ', { error: true });
-        console.error('Error updating Generic storage', errorMessage);
-        return {
-          status: 'failure',
-          errorMessage,
-        };
-      }
-
-      const comparison = await compareUpdatedAt(oldUpdatedAt, remoteTokens?.metadata?.updatedAt ?? '');
-
-      if (comparison === 'remote_newer') {
-        notifyToUI('Error updating tokens as remote is newer, please update first', { error: true });
-        return {
-          status: 'failure',
-          errorMessage: ErrorMessages.REMOTE_VERSION_NEWER,
-        };
-      }
-    }
-
-    // If the oldUpdatedAt doesn't exist, we still save the tokens
-    // This happens in createNewGenericVersionedStorage
-    const success = await storage.save(payload, { storeTokenIdInJsonEditor });
-
-    if (success) {
-      return {
-        status: 'success',
-        ...payload,
-      };
-    }
-
-    // eslint-disable-next-line no-console
-    notifyToUI('Error updating Generic Storage, check console (F12) ', { error: true });
-    console.error('Error updating Generic storage');
-    return {
-      status: 'failure',
-      errorMessage: ErrorMessages.REMOTE_CREDENTIAL_ERROR,
-    };
+    const result = await syncSnapshot({
+      read: () => compareVersion(
+        oldUpdatedAt,
+        () => storage.retrieve({ preserveFormat: true }),
+        { ...payload, tokenFormat },
+        true,
+        ErrorMessages.REMOTE_VERSION_NEWER,
+      ),
+      write: () => storage.save(payload, { storeTokenIdInJsonEditor, format: tokenFormat }),
+      confirm: async () => payload.metadata.updatedAt,
+      failure: ErrorMessages.REMOTE_CREDENTIAL_ERROR,
+    });
+    if (result.status === 'success') return { status: 'success', ...payload };
+    notifyToUI(result.errorMessage === ErrorMessages.REMOTE_VERSION_NEWER
+      ? 'Error updating tokens as remote is newer, please update first'
+      : 'Error updating Generic Storage, check console (F12) ', { error: true });
+    return { ...result, errorMessage: result.errorMessage || ErrorMessages.GENERAL_CONNECTION_ERROR };
   } catch (e) {
     // eslint-disable-next-line no-console
     notifyToUI('Error updating Generic Storage, check console (F12) ', { error: true });
@@ -114,6 +92,9 @@ export function useGenericVersionedStorage() {
   const dispatch = useDispatch<Dispatch>();
   const { setStorageType } = useStorage();
   const tokens = useSelector(tokensSelector);
+  const groups = useSelector((state: RootState) => state.tokenState.groups);
+  const formats = useSelector((state: RootState) => state.tokenState.formats);
+  const tokenFormat = useSelector(tokenFormatSelector);
   const themes = useSelector(themesListSelector);
   const activeTheme = useSelector(activeThemeSelector);
   const usedTokenSets = useSelector(usedTokenSetSelector);
@@ -129,7 +110,7 @@ export function useGenericVersionedStorage() {
       const updatedAt = new Date().toISOString();
       const result = await GenericVersionedStorage.create(id, updatedAt, flow, additionalHeaders);
       if (result) {
-        updateGenericVersionedTokens({
+        await updateGenericVersionedTokens({
           tokens,
           context: {
             id,
@@ -139,6 +120,8 @@ export function useGenericVersionedStorage() {
           themes,
           updatedAt,
           storeTokenIdInJsonEditor,
+          tokenFormat,
+          ...documentSettings({ groups, formats }),
           dispatch,
         });
         AsyncMessageChannel.ReactInstance.message({
@@ -159,7 +142,7 @@ export function useGenericVersionedStorage() {
       notifyToUI('Something went wrong. See console for details', { error: true });
       return null;
     },
-    [dispatch, themes, tokens],
+    [dispatch, themes, tokens, tokenFormat, groups, formats, storeTokenIdInJsonEditor],
   );
 
   // Read tokens from endpoint
@@ -173,7 +156,7 @@ export function useGenericVersionedStorage() {
       if (!id) return null;
       try {
         const storage = new GenericVersionedStorage(id, flow, additionalHeaders);
-        const data = await storage.retrieve();
+        const data = await storage.retrieve({ preserveFormat: true });
         dispatch.uiState.setProjectURL(id);
 
         AsyncMessageChannel.ReactInstance.message({
@@ -266,6 +249,8 @@ export function useGenericVersionedStorage() {
           shouldSetInDocument: true,
         });
         dispatch.tokenState.setTokenData({
+          ...documentSettings(content),
+          ...(content.tokenFormat && { tokenFormat: content.tokenFormat }),
           values: content.tokens,
           themes: content.themes,
           usedTokenSet: usedTokenSets,
@@ -273,6 +258,7 @@ export function useGenericVersionedStorage() {
           hasChangedRemote: true,
         });
         dispatch.tokenState.setRemoteData({
+          ...documentSettings(content),
           tokens: content.tokens,
           themes: content.themes,
           metadata: {
@@ -280,7 +266,7 @@ export function useGenericVersionedStorage() {
           },
         });
         const stringifiedRemoteTokens = JSON.stringify(
-          compact([content.tokens, content.themes, TokenFormat.format]),
+          compact([content.tokens, content.themes, content.tokenFormat ?? tokenFormat]),
           null,
           2,
         );
@@ -290,7 +276,7 @@ export function useGenericVersionedStorage() {
 
       return content;
     },
-    [dispatch, pullTokensFromGenericVersionedStorage, setStorageType, usedTokenSets, activeTheme],
+    [dispatch, tokenFormat, pullTokensFromGenericVersionedStorage, setStorageType, usedTokenSets, activeTheme],
   );
 
   return useMemo(

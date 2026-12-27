@@ -1,5 +1,7 @@
 import { startTransaction } from '@sentry/react';
-import { mergeTokenGroups, mergeServerResolvedTokens } from '@/utils/tokenHelpers';
+import { documentSender } from '@/protocol/documentUpdates';
+import { documentSettings, DocumentSettings } from '@/core/formats/document';
+import { TokenEngine } from '@/core';
 
 import { Dispatch } from '@/app/store';
 import { notifyToUI } from '../../plugin/notifiers';
@@ -13,22 +15,16 @@ import { AsyncMessageTypes } from '@/types/AsyncMessages';
 import { AsyncMessageChannel } from '@/AsyncMessageChannel';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 import { StorageType, StorageTypeCredentials } from '@/types/StorageType';
-import { defaultTokenResolver } from '@/utils/TokenResolver';
-import { getFormat, TokenFormatOptions } from '@/plugin/TokenFormatStoreClass';
+import { TokenFormatOptions } from '@/plugin/TokenFormatStoreClass';
 
-type UpdateRemoteTokensPayload = {
-  provider: StorageProviderType;
-  tokens: Record<string, AnyTokenList>;
-  themes: ThemeObjectsList;
-  context: StorageTypeCredentials;
-  updatedAt: string;
-  oldUpdatedAt?: string;
-  storeTokenIdInJsonEditor: boolean;
-  dispatch: Dispatch
-};
+const documentEngine = new TokenEngine();
+const sendDocument = documentSender((message) => AsyncMessageChannel.ReactInstance.message(message));
 
 type UpdateTokensOnSourcesPayload = {
+  editedToken?: string;
   tokens: Record<string, AnyTokenList> | null;
+  groups?: DocumentSettings['groups'];
+  formats?: DocumentSettings['formats'];
   compressedTokens: string;
   tokenValues: Record<string, AnyTokenList>;
   usedTokenSet: UsedTokenSetsMap;
@@ -55,81 +51,13 @@ type UpdateTokensOnSourcesPayload = {
   serverResolvedTokens?: Record<string, string> | null;
 };
 
-async function updateRemoteTokens({
-  provider,
-  tokens,
-  themes,
-  context,
-  updatedAt,
-  oldUpdatedAt,
-  storeTokenIdInJsonEditor,
-  dispatch,
-}: UpdateRemoteTokensPayload) {
-  if (!context) return;
-  const setCount = Object.keys(tokens)?.length;
-  const tokensCount = Object.values(tokens).reduce((acc, set) => acc + set.length, 0);
-  const themeCount = Object.keys(themes).length;
-  const tokenFormat = getFormat();
-  switch (provider) {
-    case StorageProviderType.JSONBIN: {
-      notifyToUI('Updating JSONBin...');
-      await updateJSONBinTokens({
-        themes,
-        tokens,
-        context,
-        updatedAt,
-        oldUpdatedAt,
-        storeTokenIdInJsonEditor,
-        dispatch,
-      });
-      track('pushTokens', {
-        provider: StorageProviderType.JSONBIN, setCount, tokensCount, themeCount, tokenFormat,
-      });
-
-      break;
-    }
-    case StorageProviderType.GENERIC_VERSIONED_STORAGE: {
-      notifyToUI('Updating Generic Remote...');
-      await updateGenericVersionedTokens({
-        themes,
-        tokens,
-        context,
-        updatedAt,
-        oldUpdatedAt,
-        storeTokenIdInJsonEditor,
-        dispatch,
-      });
-
-      track('pushTokens', {
-        provider: StorageProviderType.GENERIC_VERSIONED_STORAGE, setCount, tokensCount, themeCount, tokenFormat,
-      });
-
-      break;
-    }
-    case StorageProviderType.GITHUB: {
-      break;
-    }
-    case StorageProviderType.GITLAB: {
-      break;
-    }
-    case StorageProviderType.BITBUCKET: {
-      break;
-    }
-    case StorageProviderType.ADO: {
-      break;
-    }
-    case StorageProviderType.SUPERNOVA: {
-      break;
-    }
-    case StorageProviderType.TOKENS_STUDIO_OAUTH: {
-      break;
-    }
-    default:
-      throw new Error(`Unimplemented storage provider for ${provider}`);
-  }
-}
+const versionedProviders = {
+  [StorageProviderType.JSONBIN]: { update: updateJSONBinTokens, message: 'Updating JSONBin...' },
+  [StorageProviderType.GENERIC_VERSIONED_STORAGE]: { update: updateGenericVersionedTokens, message: 'Updating Generic Remote...' },
+};
 
 export default async function updateTokensOnSources({
+  editedToken,
   tokens,
   tokenValues,
   usedTokenSet,
@@ -149,13 +77,20 @@ export default async function updateTokensOnSources({
   storeTokenIdInJsonEditor,
   dispatch,
   tokenFormat,
+  groups,
+  formats,
   compressedTokens,
   compressedThemes,
   serverResolvedTokens,
 }: UpdateTokensOnSourcesPayload) {
-  if (tokenValues && !isLocal && shouldUpdateRemote && !editProhibited) {
-    updateRemoteTokens({
-      provider: storageType.provider,
+  const { provider } = storageType;
+  if (tokenValues && !isLocal && shouldUpdateRemote && !editProhibited && api
+    && (provider === StorageProviderType.JSONBIN || provider === StorageProviderType.GENERIC_VERSIONED_STORAGE)) {
+    const { message, update } = versionedProviders[provider];
+    notifyToUI(message);
+    update({
+      tokenFormat,
+      ...documentSettings({ groups, formats }),
       tokens: tokenValues,
       themes,
       context: api,
@@ -163,19 +98,18 @@ export default async function updateTokensOnSources({
       oldUpdatedAt: lastUpdatedAt,
       storeTokenIdInJsonEditor,
       dispatch,
+    }).then((result) => {
+      if (result && !('errorMessage' in result)) {
+        const sets = Object.values(tokenValues);
+        track('pushTokens', {
+          provider, setCount: sets.length, tokensCount: sets.reduce((sum, set) => sum + set.length, 0), themeCount: themes.length, tokenFormat,
+        });
+      }
     });
   }
 
-  // Always run local resolution to get the complete token list.
-  const locallyResolved = tokens
-    ? defaultTokenResolver.setTokens(mergeTokenGroups(tokens, usedTokenSet))
-    : null;
-
-  // If the server returned theme-specific overrides, merge them on top.
-  // The server delta takes precedence for the tokens it resolved; all other
-  // tokens retain their locally-resolved values.
-  const mergedTokens = locallyResolved
-    ? mergeServerResolvedTokens(locallyResolved, serverResolvedTokens)
+  const mergedTokens = tokens
+    ? documentEngine.resolve(tokens, { usedSets: usedTokenSet, serverValues: serverResolvedTokens })
     : null;
 
   const tokensSize = (compressedTokens.length / 1024) * 2; // UTF-16 uses 2 bytes per character
@@ -185,9 +119,11 @@ export default async function updateTokensOnSources({
     op: 'transaction',
     name: 'Update Tokens',
   });
-  AsyncMessageChannel.ReactInstance.message({
+  await sendDocument({
     type: AsyncMessageTypes.UPDATE,
+    ...(editedToken && mergedTokens && { affectedNames: Array.from(documentEngine.affectedBy([editedToken])) }),
     tokenValues,
+    ...documentSettings({ groups, formats }),
     tokens: mergedTokens,
     themes,
     updatedAt,
@@ -203,9 +139,9 @@ export default async function updateTokensOnSources({
     compressedTokens,
     compressedThemes,
   }).then((result) => {
-    if (transaction) {
-      transaction.setMeasurement('nodes', result.nodes, '');
-      transaction.finish();
-    }
-  });
+    transaction?.setMeasurement('nodes', result.nodes, '');
+  }).catch((error) => {
+    console.error('Document update failed', error);
+    notifyToUI('Could not confirm the document update. Check your changes before closing.', { error: true });
+  }).finally(() => transaction?.finish());
 }

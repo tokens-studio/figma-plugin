@@ -1,10 +1,11 @@
-import { SingleToken, CodeSyntax, VariableScope } from '@/types/tokens';
-import { FIGMA_PLATFORMS, normalizeVariableScopes, getCodeSyntaxValue } from '@/utils/figma';
+import { planVariables } from '@/figma/variablePlan';
+import { SingleToken, VariableScope } from '@/types/tokens';
+import { planVariableMetadata, applyVariableMetadata } from '@/figma/variableMetadata';
 import setBooleanValuesOnVariable from './setBooleanValuesOnVariable';
 import setColorValuesOnVariable from './setColorValuesOnVariable';
 import setNumberValuesOnVariable from './setNumberValuesOnVariable';
 import setStringValuesOnVariable from './setStringValuesOnVariable';
-import { setEasingValueOnVariable, setTimingValueOnVariable } from './setMotionValuesOnVariable';
+import { migrateMotionVariable, setEasingValueOnVariable, setTimingValueOnVariable } from './setMotionValuesOnVariable';
 import { toFigmaEasing } from './figmaTransforms/motion';
 import { convertTokenTypeToVariableType } from '@/utils/convertTokenTypeToVariableType';
 import { checkCanReferenceVariable } from '@/utils/alias/checkCanReferenceVariable';
@@ -82,6 +83,7 @@ export default async function setValuesOnVariable(
   // Names of all live local variables, across collections
   localVariableNames?: Iterable<string>,
 ) {
+  let failed = false;
   const variableKeyMap: Record<string, string> = {};
   const referenceVariableCandidates: ReferenceVariableType[] = [];
   const renamedVariableKeys: string[] = [];
@@ -92,74 +94,43 @@ export default async function setValuesOnVariable(
   // Use the passed-in metadata tracker or a local one if not provided
   const codeSyntaxUpdateTracker = metadataUpdateTracker || {};
 
-  // Build indexes once so the hot loop can do O(1) lookups instead of scanning
-  // variablesInFigma with `.find()` for every token (mirrors the pattern used in
-  // consumer-plugins/create-variables/operateFromCollections.ts).
-  const variablesByKey = new Map<string, Variable>();
-  // Name index is deliberately collection-scoped: variable names are only unique within
-  // a collection, so we never map a token.path to a variable from a different collection.
-  const variablesByName = new Map<string, Variable>();
-  const variablesById = new Set<string>();
-  variablesInFigma.forEach((v) => {
-    if (!v.remote) variablesByKey.set(v.key, v);
-    if (v.variableCollectionId === collection.id) variablesByName.set(v.name, v);
-    variablesById.add(v.id);
+  // Legacy references can contain a Figma ID or a published key. Resolve missing
+  // IDs before planning so normal exports need no extra Figma reads.
+  const known = new Set(variablesInFigma.flatMap((variable) => [variable.id, variable.key]));
+  const missing = new Set(tokens.map((token) => token.variableId).filter((id) => id && !known.has(id)));
+  const fetched = await Promise.all(Array.from(missing, async (id) => {
+    try {
+      return await figma.variables.getVariableByIdAsync(id);
+    } catch {
+      return null;
+    }
+  }));
+  for (const variable of fetched) {
+    if (variable && !variable.remote && !known.has(variable.id)
+      && (isExtendedCollection || variable.variableCollectionId === collection.id)) {
+      variablesInFigma.push(variable);
+      known.add(variable.id);
+    }
+  }
+  const operations = planVariables(tokens, variablesInFigma, {
+    collectionId: collection.id, extended: isExtendedCollection, rename: shouldRename,
   });
-
-  // Names an alias can resolve to. Targets often live in another collection (e.g.
-  // primitives), so extended collections get every live local variable name from the
-  // caller, which must exclude zombies to match what the reference pass can link.
   const allVariableNames = new Set<string>(localVariableNames);
   variablesInFigma.forEach((v) => allVariableNames.add(v.name));
-
+  const created = new Map<string, Variable>();
+  const replacements = new Map<Variable, Variable>();
   const indexVariable = (v: Variable) => {
     allVariableNames.add(v.name);
-    if (!v.remote && !variablesByKey.has(v.key)) variablesByKey.set(v.key, v);
-    if (v.variableCollectionId === collection.id && !variablesByName.has(v.name)) {
-      variablesByName.set(v.name, v);
-    }
-    if (!variablesById.has(v.id)) {
-      variablesById.add(v.id);
+    created.set(v.name, v);
+    if (!known.has(v.id)) {
+      known.add(v.id);
       variablesInFigma.push(v);
     }
   };
 
-  // Pre-fetch all variables referenced by variableId to avoid individual async lookups
-  // This is much more efficient than fetching one-by-one during token processing
-  const variableIdCache = new Map<string, Variable>();
-  const variableIdsToFetch = new Set<string>();
-
-  tokens.forEach((token) => {
-    if (token.variableId) {
-      variableIdsToFetch.add(token.variableId);
-    }
-  });
-
-  // Fetch all referenced variables in parallel
-  await Promise.all(
-    Array.from(variableIdsToFetch).map(async (variableId) => {
-      try {
-        const variable = await figma.variables.getVariableByIdAsync(variableId);
-        if (variable) {
-          // For extended collections, skip collection ID check since inherited variables belong to parent
-          const belongsToCollection = isExtendedCollection || variable.variableCollectionId === collection.id;
-          if (belongsToCollection) {
-            variableIdCache.set(variableId, variable);
-            // Add to local cache if not already present
-            if (!variablesInFigma.some((v) => v.id === variable.id)) {
-              variablesInFigma.push(variable);
-            }
-          }
-        }
-      } catch (e) {
-        // Variable doesn't exist or can't be accessed - skip it
-      }
-    }),
-  );
-
   try {
     // Process tokens using variableWorker with higher batch size for better performance
-    tokens.forEach((token) => {
+    tokens.forEach((token, index) => {
       promises.add(variableWorker.schedule(async () => {
         try {
           const flatScopes = token.$extensions?.['com.figma.scopes'] as VariableScope[] | undefined;
@@ -169,29 +140,13 @@ export default async function setValuesOnVariable(
               variableType = variableType === 'EASING' ? 'STRING' : 'FLOAT';
             }
           }
-          // If id matches the variableId, or name matches the token path, we can use it to update the variable instead of re-creating.
-          // Prioritize finding by variableId (key) when present, otherwise fall back to name matching
-          // This has the nasty side-effect that if font weight changes from string to number, it will not update the variable given we cannot change type.
-          // In that case, we should delete the variable and re-create it.
-          let variable = token.variableId ? variablesByKey.get(token.variableId) : variablesByName.get(token.path);
-
-          // If not found in local collection, check the pre-fetched cache
-          if (!variable && token.variableId) {
-            variable = variableIdCache.get(token.variableId);
-          }
-
-          // If still no variable, try one more time to find by name in case it was just created
-          // (variablesByName is already collection-scoped, so no extra check needed).
-          if (!variable) {
-            // For extended collections, don't check collection ID since variables belong to parent
-            variable = isExtendedCollection
-              ? variablesInFigma.find((v) => v.name === token.path)
-              : variablesInFigma.find((v) => v.name === token.path && v.variableCollectionId === collection.id);
-          }
+          const operation = operations[index];
+          let variable = operation.variable
+            ? replacements.get(operation.variable) ?? operation.variable
+            : created.get(operation.path);
 
           if (!variable) {
-            // For extended collections, variables should have been found from parent
-            if (isExtendedCollection) {
+            if (operation.action === 'skip') {
               console.warn(
                 `⚠️  Variable "${token.path}" not found in extended collection "${collection.name}". `
                 + 'Extended collections can only update inherited variables from their parent collection. '
@@ -220,132 +175,29 @@ export default async function setValuesOnVariable(
           }
 
           if (variable) {
-            // First, rename all variables that should be renamed (if the user choose to do so)
             variableKeyMap[token.name] = variable.key;
-
-            if (variable.name !== token.path && shouldRename) {
-              renamedVariableKeys.push(variable.key);
+            const rename = operation.action === 'rename' && variable.name !== token.path;
+            const migrate = !isExtendedCollection && (
+              (variableType === 'TIMING' && variable.resolvedType === 'FLOAT')
+              || (variableType === 'EASING' && variable.resolvedType === 'STRING')
+            );
+            if (migrate && (variableType === 'TIMING' || variableType === 'EASING')) {
+              const replacement = migrateMotionVariable(variable, collection, variableType, mode, token.value, rename ? token.path : variable.name);
+              const idx = variablesInFigma.indexOf(variable);
+              if (idx >= 0) variablesInFigma.splice(idx, 1);
+              replacements.set(variable, replacement);
+              indexVariable(replacement);
+              variable = replacement;
+              variableKeyMap[token.name] = variable.key;
+              if (rename) renamedVariableKeys.push(variable.key);
+            } else if (rename) {
               variable.name = token.path;
-            }
-            if (variableType !== variable?.resolvedType) {
-              // Figma disallows changing an existing variable's resolvedType.
-              // For motion types this is a real blocker: a cubicBezier token
-              // that previously resolved to STRING (older builds) will stay
-              // STRING forever unless we recreate the variable. Recreate for
-              // the motion pair only — other types keep the existing "silent
-              // no-op" behavior to avoid breaking references cross-type.
-              if (variableType === 'TIMING' || variableType === 'EASING') {
-                // Snapshot metadata so the fresh variable inherits what the
-                // old one had (Figma cannot preserve these across a
-                // remove+create, and the token doesn't always carry them).
-                const carriedDescription = variable.description;
-                const carriedScopes = variable.scopes;
-                const carriedHiddenFromPublishing = variable.hiddenFromPublishing;
-                const carriedCodeSyntax = { ...(variable.codeSyntax || {}) };
-                const staleKey = variable.key;
-                const idx = variablesInFigma.indexOf(variable);
-                let recreated: Variable | null = null;
-                try {
-                  variable.remove();
-                  if (idx >= 0) variablesInFigma.splice(idx, 1);
-                  recreated = figma.variables.createVariable(token.path, collection, variableType);
-                } catch (e) {
-                  console.error('Failed to recreate variable for type change:', e);
-                }
-                if (recreated) {
-                  // Rehydrate metadata before the switch below runs.
-                  try {
-                    if (carriedDescription) recreated.description = carriedDescription;
-                    if (carriedScopes?.length) recreated.scopes = carriedScopes;
-                    recreated.hiddenFromPublishing = carriedHiddenFromPublishing;
-                    (['WEB', 'ANDROID', 'iOS'] as const).forEach((platform) => {
-                      const syntax = carriedCodeSyntax[platform];
-                      if (syntax) recreated!.setVariableCodeSyntax(platform, syntax);
-                    });
-                  } catch (e) {
-                    console.error('Failed to restore metadata on recreated variable', e);
-                  }
-                  variablesInFigma.push(recreated);
-                  variable = recreated;
-                  variableKeyMap[token.name] = variable.key;
-                } else {
-                  // Recreate failed: the old variable is already gone. Drop
-                  // this token's metadata/value writes rather than operating
-                  // on a dead handle, and remove the stale key mapping so
-                  // downstream reference resolution won't point at a ghost.
-                  delete variableKeyMap[token.name];
-                  const renamedIdx = renamedVariableKeys.indexOf(staleKey);
-                  if (renamedIdx >= 0) renamedVariableKeys.splice(renamedIdx, 1);
-                  return;
-                }
-              }
+              renamedVariableKeys.push(variable.key);
             }
 
-            const currentDescription = variable.description ?? '';
-            const newDescription = token.description ?? '';
-
-            // Track whether metadata (scopes, codeSyntax or description) has changed in Figma compared to token
-            let hasMetadataNeedsChange = (newDescription !== '') && (newDescription !== currentDescription);
-
-            if (hasMetadataNeedsChange && !codeSyntaxUpdateTracker[variable.id]) {
-              variable.description = newDescription;
-            }
-
-            // 0. Detect hiddenFromPublishing changes
-            // Only act when the extension key is explicitly set — never default to false, as that would silently overwrite whatever the user had configured in Figma.
-            const hiddenFromPublishingExt = token.$extensions?.['com.figma.hiddenFromPublishing'];
-
-            if (!codeSyntaxUpdateTracker[variable.id] && typeof hiddenFromPublishingExt === 'boolean') {
-              if (variable.hiddenFromPublishing !== hiddenFromPublishingExt) {
-                variable.hiddenFromPublishing = hiddenFromPublishingExt;
-                hasMetadataNeedsChange = true;
-              }
-            }
-
-            // 1. Detect scope changes
-            if (!codeSyntaxUpdateTracker[variable.id]) {
-              const currentScopes = variable.scopes || [];
-              let newScopes: any[] = currentScopes;
-
-              if (flatScopes && Array.isArray(flatScopes)) {
-                newScopes = normalizeVariableScopes(flatScopes);
-              } else if (token.type === TokenTypes.FONT_WEIGHTS && variable.resolvedType === 'STRING') {
-                newScopes = ['FONT_STYLE'];
-              }
-
-              if (variable.resolvedType === 'STRING') {
-                newScopes = newScopes.map((scope) => (scope === 'FONT_WEIGHT' ? 'FONT_STYLE' : scope));
-              }
-
-              const isScopesSame = newScopes.length === currentScopes.length
-                && newScopes.every((scope) => currentScopes.includes(scope));
-
-              if (!isScopesSame) {
-                hasMetadataNeedsChange = true;
-              }
-            }
-
-            // 2. Detect code syntax changes
-            const flatCodeSyntax = token.$extensions?.['com.figma.codeSyntax'];
-            if (flatCodeSyntax && typeof flatCodeSyntax === 'object' && !codeSyntaxUpdateTracker[variable.id]) {
-              const newCodeSyntax = flatCodeSyntax;
-              const currentCodeSyntax = variable.codeSyntax || {};
-
-              FIGMA_PLATFORMS.forEach(({ key, figma: figmaPlatform }) => {
-                const syntax = getCodeSyntaxValue(newCodeSyntax, key);
-
-                // Aggregation: Only skip if strictly undefined. Empty string "" means explicit clearing.
-                if (syntax !== undefined) {
-                  const valueToSet = (typeof syntax === 'string') ? syntax.trim() : '';
-                  const currentVal = currentCodeSyntax[figmaPlatform] || '';
-                  if (currentVal !== valueToSet) {
-                    hasMetadataNeedsChange = true;
-                  }
-                }
-              });
-            }
-
-            const hasMetadataChanged = hasMetadataNeedsChange || !!codeSyntaxUpdateTracker[variable.id];
+            const metadata = codeSyntaxUpdateTracker[variable.id] ? undefined
+              : planVariableMetadata(variable, token, providedPlatformsByVariable && (providedPlatformsByVariable[token.name] ?? new Set()));
+            const hasMetadataChanged = metadata?.action === 'update' || !!codeSyntaxUpdateTracker[variable.id];
 
             const existingVariableValue = variable.valuesByMode[mode];
             const rawValue = typeof token.rawValue === 'string' ? token.rawValue : undefined;
@@ -423,7 +275,7 @@ export default async function setValuesOnVariable(
               case 'TIMING': {
                 // Duration accepts "200ms" / "0.2s" / a number / DTCG {value,unit}. Skip raw aliases.
                 const rawStr = typeof token.value === 'string' ? token.value : '';
-                if (!rawStr.includes('{')) {
+                if (!migrate && !rawStr.includes('{')) {
                   setTimingValueOnVariable(variable, mode, token.value, hasMetadataChanged);
                 }
                 break;
@@ -431,7 +283,7 @@ export default async function setValuesOnVariable(
               case 'EASING': {
                 // CubicBezier accepts [x1,y1,x2,y2] / "0.4,0,0.2,1" / MotionEasing. Skip raw aliases.
                 const rawStr = typeof token.value === 'string' ? token.value : '';
-                if (!rawStr.includes('{')) {
+                if (!migrate && !rawStr.includes('{')) {
                   setEasingValueOnVariable(variable, mode, token.value, hasMetadataChanged);
                 }
                 break;
@@ -459,114 +311,14 @@ export default async function setValuesOnVariable(
                 break;
             }
 
-            // Atomic metadata update
-            if (variable) {
-              const currentVar: Variable = variable;
-              // Avoid redundant metadata updates for the same variable in the same run (e.g. across multiple modes)
-              if (!codeSyntaxUpdateTracker[currentVar.id]) {
-                try {
-                  // Only update Figma metadata such as scopes, code syntax, and description if we're updating the value as well
-                  if (hasMetadataChanged) {
-                    // Update hiddenFromPublishing — only write when explicitly set in token extensions.
-                    const hiddenFromPublishingExt = token.$extensions?.['com.figma.hiddenFromPublishing'];
-                    if (typeof hiddenFromPublishingExt === 'boolean') {
-                      currentVar.hiddenFromPublishing = hiddenFromPublishingExt;
-                    }
-
-                    // Update scopes
-                    let newScopes: any[] = [];
-                    let shouldUpdateScopes = false;
-
-                    if (flatScopes && Array.isArray(flatScopes)) {
-                      newScopes = normalizeVariableScopes(flatScopes);
-                      shouldUpdateScopes = true;
-                    } else if (token.type === TokenTypes.FONT_WEIGHTS && variable.resolvedType === 'STRING') {
-                      newScopes = ['FONT_STYLE'];
-                      shouldUpdateScopes = true;
-                    }
-
-                    if (variable.resolvedType === 'STRING' && shouldUpdateScopes) {
-                      newScopes = newScopes.map((scope) => (scope === 'FONT_WEIGHT' ? 'FONT_STYLE' : scope));
-                    }
-
-                    if (shouldUpdateScopes) {
-                      const currentScopes = currentVar.scopes || [];
-                      const isScopesSame = newScopes.length === currentScopes.length
-                        && newScopes.every((s) => currentScopes.includes(s));
-
-                      if (!isScopesSame) {
-                        currentVar.scopes = newScopes;
-                      }
-                    }
-
-                    // Update Code Syntax & Purge Orphans (Always run if variable matched)
-                    const platformsToCheck = [
-                      { key: 'Web', figma: 'WEB' },
-                      { key: 'Android', figma: 'ANDROID' },
-                      { key: 'iOS', figma: 'iOS' },
-                    ] as const;
-
-                    const newCodeSyntax = flatCodeSyntax || {};
-                    platformsToCheck.forEach(({ key, figma: figmaPlatform }) => {
-                      const hasKey = Object.prototype.hasOwnProperty.call(newCodeSyntax, key);
-                      const hasKeyLowercase = Object.prototype.hasOwnProperty.call(newCodeSyntax, key.toLowerCase());
-                      const hasKeyUppercase = Object.prototype.hasOwnProperty.call(newCodeSyntax, key.toUpperCase());
-                      const keyExists = hasKey || hasKeyLowercase || hasKeyUppercase;
-
-                      let syntaxValue;
-                      if (hasKey) {
-                        syntaxValue = (newCodeSyntax as CodeSyntax)[key];
-                      } else if (hasKeyLowercase) {
-                        syntaxValue = (newCodeSyntax as CodeSyntax)[key.toLowerCase()];
-                      } else {
-                        syntaxValue = (newCodeSyntax as CodeSyntax)[key.toUpperCase()];
-                      }
-
-                      const currentSyntaxValue = currentVar.codeSyntax?.[figmaPlatform] || '';
-                      const valueToSet = (typeof syntaxValue === 'string') ? syntaxValue.trim() : '';
-
-                      if (keyExists && syntaxValue !== undefined) {
-                        if (currentSyntaxValue !== valueToSet) {
-                          if (valueToSet === '') {
-                            if (currentSyntaxValue) {
-                              currentVar.removeVariableCodeSyntax(figmaPlatform);
-                            }
-                          } else {
-                            currentVar.setVariableCodeSyntax(figmaPlatform, valueToSet);
-                          }
-                        }
-                      } else if (keyExists && syntaxValue === undefined) {
-                        // Skip platform (Aggregation mode)
-                      } else if (currentSyntaxValue) {
-                        // Orphan Purge: Platform missing from this token, check if it exists globally
-                        const providedPlatforms = providedPlatformsByVariable?.[token.name];
-                        if (!providedPlatforms || !providedPlatforms.has(key.toLowerCase())) {
-                          currentVar.removeVariableCodeSyntax(figmaPlatform);
-                        }
-                      }
-                    });
-
-                    // Mark as fully updated because we had the extensions data
-                    codeSyntaxUpdateTracker[currentVar.id] = true;
-                  } else if (providedPlatformsByVariable) {
-                    // We don't have extension data for this specific token/mode,
-                    // but we can still perform a global orphan purge to remove legacy syntaxes.
-                    const platformsToCheck = ['WEB', 'ANDROID', 'iOS'] as const;
-                    platformsToCheck.forEach((figmaPlatform) => {
-                      const currentSyntaxValue = currentVar.codeSyntax?.[figmaPlatform] || '';
-                      if (currentSyntaxValue) {
-                        const providedPlatforms = providedPlatformsByVariable[token.name];
-                        const platformKey = figmaPlatform.toLowerCase() === 'web' ? 'web' : figmaPlatform.toLowerCase();
-                        if (!providedPlatforms || !providedPlatforms.has(platformKey)) {
-                          currentVar.removeVariableCodeSyntax(figmaPlatform);
-                        }
-                      }
-                    });
-                    // DO NOT set the tracker to true, so that a later mode with extension data can still apply it.
-                  }
-                } catch (e) {
-                  console.error('Failed to update metadata:', e);
-                }
+            if (metadata?.action === 'update') {
+              try {
+                applyVariableMetadata(variable, metadata);
+                // Purging orphans alone must not prevent a later mode supplying metadata.
+                if (metadata.explicit) codeSyntaxUpdateTracker[variable.id] = true;
+              } catch (e) {
+                failed = true;
+                console.error('Failed to update metadata:', e);
               }
             }
 
@@ -600,6 +352,7 @@ export default async function setValuesOnVariable(
             }
           }
         } catch (e) {
+          failed = true;
           console.error('Error processing variable token:', e);
         } finally {
           // Use global progress tracker if available
@@ -617,10 +370,12 @@ export default async function setValuesOnVariable(
     // Critical for sequential theme/mode processing to prevent value mixing
     await variableWorker.flush();
   } catch (e) {
+    failed = true;
     console.error('Setting values on variable failed', e);
   }
 
   return {
+    failed,
     renamedVariableKeys,
     variableKeyMap,
     referenceVariableCandidates,

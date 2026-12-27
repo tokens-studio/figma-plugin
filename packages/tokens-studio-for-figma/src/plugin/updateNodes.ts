@@ -25,17 +25,16 @@ export async function updateNodes(
   });
 
   const tracker = new ProgressTracker(BackgroundJobs.PLUGIN_UPDATENODES);
-  const promises: Set<Promise<void>> = new Set();
 
   const tokens = defaultTokenValueRetriever.getTokens();
 
-  nodes.forEach(({ node, tokens: appliedTokens }) => {
-    promises.add(
-      defaultWorker.schedule(async () => {
+  try {
+    for (let start = 0; start < nodes.length; start += 100) {
+      await Promise.all(nodes.slice(start, start + 100).map(({ node, tokens: appliedTokens }) => defaultWorker.schedule(async () => {
         try {
           const rawTokenMap = destructureTokenForAlias(tokens, appliedTokens);
           const tokenValues = mapValuesToTokens(tokens, appliedTokens);
-          setValuesOnNode(
+          await setValuesOnNode(
             {
               node,
               values: tokenValues,
@@ -49,13 +48,12 @@ export async function updateNodes(
           tracker.next();
           tracker.reportIfNecessary();
         }
-      }),
-    );
-  });
-  await Promise.all(promises);
-
-  postToUI({
-    type: MessageFromPluginTypes.COMPLETE_JOB,
-    name: BackgroundJobs.PLUGIN_UPDATENODES,
-  });
+      })));
+    }
+  } finally {
+    postToUI({
+      type: MessageFromPluginTypes.COMPLETE_JOB,
+      name: BackgroundJobs.PLUGIN_UPDATENODES,
+    });
+  }
 }

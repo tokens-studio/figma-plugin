@@ -1,4 +1,6 @@
 import { compressToUTF16 } from 'lz-string';
+import { ClientStorageProperty } from '@/figmaStorage/ClientStorageProperty';
+import type { DocumentGroups } from '@/core/formats/document';
 import { updateLocalTokensData } from '../updateLocalTokensData';
 import { getTokenData } from '@/plugin/node';
 import { StorageProviderType } from '@/types/StorageType';
@@ -29,7 +31,9 @@ function createTokens(count: number, $extensions = {}): Record<string, AnyTokenL
 describe('local tokens around the size limit of Figma', () => {
   const file = new Map<string, string>();
 
-  const save = (tokens: Record<string, AnyTokenList>) => updateLocalTokensData({
+  const save = (tokens: Record<string, AnyTokenList>, groups?: DocumentGroups, formats?: Record<string, TokenFormatOptions>, storageProvider = StorageProviderType.LOCAL) => updateLocalTokensData({
+    formats,
+    groups,
     tokens,
     themes: [],
     compressedTokens: '',
@@ -40,8 +44,25 @@ describe('local tokens around the size limit of Figma', () => {
     checkForChanges: false,
     collapsedTokenSets: [],
     tokenFormat: TokenFormatOptions.Legacy,
-    storageProvider: StorageProviderType.LOCAL,
+    storageProvider,
     storageSize: 0,
+  });
+
+  it('stores mixed-format choices in private cache and clears them after conversion', async () => {
+    const formats = { first: TokenFormatOptions.Legacy, second: TokenFormatOptions.DTCG };
+    const write = jest.spyOn(ClientStorageProperty, 'write').mockResolvedValue(true);
+    const read = jest.spyOn(ClientStorageProperty, 'read').mockResolvedValueOnce({ formats }).mockResolvedValueOnce(null);
+    try {
+      await save({}, undefined, formats, StorageProviderType.GITHUB);
+      await save({}, undefined, undefined, StorageProviderType.GITHUB);
+      await save({}, undefined, undefined, StorageProviderType.GITHUB);
+      expect(write.mock.calls.filter(([key]) => key === 'groups').map((call) => call[2])).toEqual([
+        compressToUTF16(JSON.stringify({ formats })), '',
+      ]);
+    } finally {
+      write.mockRestore();
+      read.mockRestore();
+    }
   });
 
   beforeEach(() => {
@@ -58,6 +79,36 @@ describe('local tokens around the size limit of Figma', () => {
   afterEach(() => {
     mockRootGetSharedPluginData.mockReset();
     mockRootSetSharedPluginData.mockReset();
+  });
+
+  it('skips all shared plugin writes on a repeated save of a healthy document', async () => {
+    const tokens = createTokens(7);
+    await save(tokens);
+    mockRootSetSharedPluginData.mockClear();
+    await save(tokens);
+    expect(mockRootSetSharedPluginData).not.toHaveBeenCalled();
+  });
+
+  it('reopens a mixed-format project and clears overrides after an explicit conversion', async () => {
+    const tokens = { ...createTokens(1), other: [] };
+    const formats = { primitives: TokenFormatOptions.DTCG, other: TokenFormatOptions.Legacy };
+    await save(tokens, undefined, formats);
+    expect((await getTokenData())?.formats).toEqual(formats);
+    await save(tokens);
+    expect((await getTokenData())?.formats).toBeUndefined();
+  });
+
+  it('stores optional group fields separately and removes them when cleared', async () => {
+    const tokens = createTokens(2);
+    await save(tokens);
+    expect(file.has('tokens/groups')).toBe(false);
+    const previous = file.get('tokens/values');
+    const groups = { primitives: [{ path: 'color', fields: { $extensions: { vendor: { id: 'existing' } } } }] };
+    await save(tokens, groups);
+    expect(file.get('tokens/values')).toEqual(previous);
+    expect(await getTokenData()).toMatchObject({ values: tokens, groups });
+    await save(tokens, {});
+    expect((await getTokenData())?.groups).toBeUndefined();
   });
 
   it.each([100, 1500, 2000, 2500, 5000])('reopens with the scopes that were added to %i tokens', async (count) => {

@@ -12,6 +12,7 @@ export const SharedPluginDataKeys = Object.freeze({
     checkForChanges: 'checkForChanges',
     activeTheme: 'activeTheme',
     themes: 'themes',
+    groups: 'groups',
     collapsedTokenSets: 'collapsedTokenSets',
     tokenFormat: 'tokenFormat',
     fileKey: 'fileKey',

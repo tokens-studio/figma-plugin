@@ -1,3 +1,5 @@
+import type { TokenFormatOptions } from '@/core/formats/keys';
+import type { DocumentSettings } from '@/core/formats/document';
 import { ImportToken } from '@/types/tokens';
 import { isEqual } from './isEqual';
 import { ThemeObject } from '@/types';
@@ -6,6 +8,9 @@ import { RemoteTokenStorageMetadata } from '@/storage/RemoteTokenStorage';
 export type TokenSetChangeType = 'NEW' | 'REMOVE';
 
 export type CompareStateType<Metadata = null> = {
+  tokenFormat?: TokenFormatOptions;
+  groups?: DocumentSettings['groups'];
+  formats?: DocumentSettings['formats'];
   tokens: Record<string, ImportToken[]>
   themes: ImportTheme[]
   metadata?: RemoteTokenStorageMetadata | Metadata
@@ -31,9 +36,13 @@ export function findDifferentState(baseState: CompareStateType, compareState: Co
     const newTokens: ImportToken[] = [];
     const updatedTokens: ImportToken[] = [];
     const removedTokens: ImportToken[] = [];
-    // Find different tokens and new tokens in compareState
+    const previous = new Map<string, ImportToken>();
+    baseState.tokens[tokenSet]?.forEach((item) => {
+      if (!previous.has(item.name)) previous.set(item.name, item);
+    });
+    const currentNames = new Set(values.map((item) => item.name));
     values.forEach((token) => {
-      const oldValue = baseState.tokens[tokenSet]?.find((t) => t.name === token.name);
+      const oldValue = previous.get(token.name);
       if (oldValue) {
         const valueChanged = !isEqual(oldValue.value, token.value);
         const extensionsChanged = !isEqual(oldValue.$extensions, token.$extensions);
@@ -56,8 +65,7 @@ export function findDifferentState(baseState: CompareStateType, compareState: Co
     });
     // Find the new tokens in baseState
     baseState.tokens[tokenSet]?.forEach((token) => {
-      const oldValue = compareState.tokens[tokenSet]?.find((t) => t.name === token.name);
-      if (!oldValue) {
+      if (!currentNames.has(token.name)) {
         removedTokens.push({ ...token, importType: 'REMOVE' });
       }
     });

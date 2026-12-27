@@ -33,10 +33,12 @@ export function ConvertToDTCGModal() {
   }, [dispatch.uiState]);
 
   const handleConvert = React.useCallback(() => {
-    dispatch.tokenState.setTokenFormat(isDTCG ? TokenFormatOptions.Legacy : TokenFormatOptions.DTCG);
+    const format = isDTCG ? TokenFormatOptions.Legacy : TokenFormatOptions.DTCG;
+    dispatch.tokenState.setTokenFormat(format);
     dispatch.uiState.setShowConvertTokenFormatModal(false);
     if (storageType.provider === StorageProviderType.LOCAL) return;
     pushTokens({
+      format,
       overrides: isDTCG ? {
         branch: 'w3c-dtcg-conversion-revert',
         commitMessage: 'Revert conversion to W3C DTCG format',

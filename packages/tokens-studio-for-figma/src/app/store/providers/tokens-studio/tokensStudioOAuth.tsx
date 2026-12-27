@@ -2,6 +2,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import compact from 'just-compact';
+import { TokenFormatOptions } from '@/core/formats/keys';
 import { Dispatch, store } from '@/app/store';
 import useConfirm from '@/app/hooks/useConfirm';
 import { notifyToUI } from '@/plugin/notifiers';
@@ -27,7 +28,6 @@ import { OAuthService } from '../../../services/OAuthService';
 import { applyTokenSetOrder } from '@/utils/tokenset';
 import { TOKENS_STUDIO_APP_URL } from '@/constants/TokensStudio';
 import { RestTimeoutError } from '@/utils/tokensStudio/RestTimeoutError';
-import { TokenFormat } from '@/plugin/TokenFormatStoreClass';
 import { canSyncWithStudio } from '@/utils/tokensStudio/organizationAccess';
 import { followRenamedSet, followUsedTokenSets, rekeyActiveTheme } from '@/utils/tokensStudio/simpleViewReload';
 import { convertTokenValueForStudio } from '../../models/effects/tokenState/utils/sanitizeForStudio';
@@ -553,7 +553,7 @@ export function useTokensStudioOAuth() {
                 themes: data.themes,
                 metadata: data.metadata,
               });
-              const stringifiedRemoteTokens = JSON.stringify(compact([data.tokens, data.themes, TokenFormat.format]), null, 2);
+              const stringifiedRemoteTokens = JSON.stringify(compact([data.tokens, data.themes, TokenFormatOptions.DTCG]), null, 2);
               dispatch.tokenState.setLastSyncedState(stringifiedRemoteTokens);
               dispatch.tokenState.setCollapsedTokenSets([]);
               notifyToUI('Pulled tokens from Tokens Studio OAuth');
@@ -650,7 +650,7 @@ export function useTokensStudioOAuth() {
           },
         });
 
-        const stringifiedRemoteTokens = JSON.stringify(compact([newTokens, alignedNewThemes, TokenFormat.format]), null, 2);
+        const stringifiedRemoteTokens = JSON.stringify(compact([newTokens, alignedNewThemes, TokenFormatOptions.DTCG]), null, 2);
         dispatch.tokenState.setLastSyncedState(stringifiedRemoteTokens);
         dispatch.tokenState.setServerResolverContext({
           projectId,

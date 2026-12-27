@@ -1,10 +1,13 @@
+import type { DocumentSettings } from '@/core/formats/document';
 import { DeepTokensMap, ThemeObjectsList, ErrorCategory } from '@/types';
 import { RemoteResponseData } from '@/types/RemoteResponseData';
 import type { AnyTokenList, SingleToken } from '@/types/tokens';
 import convertTokensToObject from '@/utils/convertTokensToObject';
-import parseTokenValues from '@/utils/parseTokenValues';
+import { setFormat } from '@/plugin/TokenFormatStoreClass';
 import { SystemFilenames } from '@/constants/SystemFilenames';
 import { categorizeError } from '@/utils/error/categorizeError';
+import { readDocument, sourceSettings } from '@/core/formats/document';
+import { TokenFormatOptions } from '@/core/formats/keys';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 
 export type RemoteTokenStorageMetadata = {
@@ -15,6 +18,9 @@ export type RemoteTokenStorageMetadata = {
 };
 
 export type RemoteTokenStorageData<Metadata> = {
+  tokenFormat?: TokenFormatOptions;
+  groups?: DocumentSettings['groups'];
+  formats?: DocumentSettings['formats'];
   tokens: Record<string, AnyTokenList>;
   themes: ThemeObjectsList;
   metadata?: (RemoteTokenStorageMetadata & Metadata) | null;
@@ -55,13 +61,14 @@ export type RemoteTokenStorageFile<Metadata = unknown> =
 
 type RemoteStorageSaveOptions = {
   storeTokenIdInJsonEditor: boolean;
+  format?: TokenFormatOptions;
 };
 
 export function buildRemoteFiles<Metadata>(
   data: RemoteTokenStorageData<Metadata>,
   saveOptions: RemoteStorageSaveOptions,
 ): RemoteTokenStorageFile<Metadata>[] {
-  const tokenSets = convertTokensToObject(data.tokens, saveOptions.storeTokenIdInJsonEditor);
+  const tokenSets = convertTokensToObject(data.tokens, saveOptions.storeTokenIdInJsonEditor, saveOptions.format ?? data.tokenFormat, data.groups, data.formats);
   const files = Object.entries(tokenSets).map<RemoteTokenStorageFile<Metadata>>(([name, tokens]) => ({
     type: 'tokenSet', name, path: `${name}.json`, data: tokens,
   }));
@@ -102,58 +109,40 @@ export abstract class RemoteTokenStorage<
     return this.write(buildRemoteFiles(data, saveOptions), saveOptions);
   }
 
-  public async retrieve(): Promise<RemoteResponseData<Metadata> | null> {
+  public async retrieve({ preserveFormat = false } = {}): Promise<RemoteResponseData<Metadata> | null> {
+    const files = await this.read();
+    if (!Array.isArray(files)) return { status: 'failure', ...files };
+    if (!files.length) return null;
+
+    const tokenFiles = files.filter((file): file is RemoteTokenStorageSingleTokenSetFile => file.type === 'tokenSet');
+    const document = readDocument(Object.fromEntries(tokenFiles.map((file) => [file.name, file.data])), true);
     const data: RemoteTokenStorageData<Metadata> = {
       themes: [],
-      tokens: {},
+      tokens: document.sets,
+      ...(document.groups && { groups: document.groups }),
     };
-
-    // start by reading the files from the remote source
-    // it is up to the remote storage implementation to split it up into "File" objects
-    const files = await this.read();
-    // successfully fetch data
-    if (Array.isArray(files)) {
-      if (files.length === 0) {
-        return null;
+    files.forEach((file) => {
+      if (file.type === 'themes') {
+        data.themes.push(...file.data);
+      } else if (file.type === 'metadata') {
+        data.metadata = {
+          ...data.metadata,
+          ...file.data,
+        };
       }
-      files.forEach((file) => {
-        if (file.type === 'themes') {
-          data.themes = [...data.themes, ...file.data];
-        } else if (file.type === 'tokenSet') {
-          data.tokens = {
-            ...data.tokens,
-            ...parseTokenValues({ [file.name]: file.data }, true),
-          };
-        } else if (file.type === 'metadata') {
-          data.metadata = {
-            ...data.metadata,
-            ...file.data,
-          };
-        }
-      });
-      // Normalize metadata so the diff hook's baseState always has the same shape as
-      // what useChangedState.buildMetadata produces. Repos without a $metadata.json
-      // (fresh syncs, older repos predating the file) would otherwise leave metadata
-      // undefined — isEqual(undefined, {tokenSetOrder}) is false, tripping a permanent
-      // phantom diff that routes conversion pushes through saveOptimized with zero token
-      // diffs and commits only $metadata.json (see PR #3941 for the corresponding
-      // buildMetadata normalization). Derive tokenSetOrder directly from the retrieved
-      // token-set files so the order matches the read()-side authoritative ordering,
-      // independent of how data.tokens happened to be constructed above.
-      if (!data.metadata) {
-        const tokenSetOrder = files
-          .filter((file): file is RemoteTokenStorageSingleTokenSetFile => file.type === 'tokenSet')
-          .map((file) => file.name);
-        data.metadata = { tokenSetOrder } as RemoteTokenStorageMetadata & Metadata;
-      }
-      return {
-        status: 'success',
-        ...data,
-      };
+    });
+    // Match the diff hook's base for repos without $metadata.json. Keep file
+    // order even for numeric set names, which Object.keys would sort.
+    if (!data.metadata) {
+      const tokenSetOrder = tokenFiles.map((file) => file.name);
+      data.metadata = { tokenSetOrder } as RemoteTokenStorageMetadata & Metadata;
     }
+    const settings = sourceSettings(document);
+    if (!preserveFormat && settings.tokenFormat) setFormat(settings.tokenFormat);
     return {
-      status: 'failure',
-      ...files,
+      status: 'success',
+      ...data,
+      ...(preserveFormat && settings),
     };
   }
 }

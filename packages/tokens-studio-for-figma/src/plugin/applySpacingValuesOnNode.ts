@@ -3,7 +3,9 @@ import { NodeTokenRefMap } from '@/types/NodeTokenRefMap';
 import { isPrimitiveValue } from '@/utils/is';
 import { tryApplyVariableId } from '@/utils/tryApplyVariableId';
 import { transformValue } from './helpers';
-import { bindAll, expandShorthand, hasNumericField } from './applyNumericFields';
+import {
+  applyNumericProperties, bindAll, expandShorthand, hasNumericField,
+} from './applyNumericFields';
 
 async function applyItemSpacing(node: Extract<SceneNode, { itemSpacing: number }>, token: string, value: string, baseFontSize: string) {
   // Reset the alignment when switching away from AUTO.
@@ -84,12 +86,5 @@ export async function applySpacingValuesOnNode(
     }
   }
 
-  for (const field of ['counterAxisSpacing', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'] as const) {
-    const token = data[field];
-    const value = values[field];
-    if (hasNumericField(node, field) && token !== undefined && isPrimitiveValue(value)
-      && !(await tryApplyVariableId(node, field, token))) {
-      node[field] = transformValue(String(value), 'spacing', baseFontSize);
-    }
-  }
+  await applyNumericProperties('spacing', node, data, values, baseFontSize);
 }

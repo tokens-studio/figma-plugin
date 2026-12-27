@@ -19,4 +19,4 @@ export const themeObjectSchema = z.object({
   $figmaParentCollectionId: z.string().optional(),
   $figmaParentThemeId: z.string().optional(),
   $figmaMirrorParentSets: z.boolean().optional(),
-});
+}).passthrough();

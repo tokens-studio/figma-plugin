@@ -4,18 +4,10 @@ import { BitbucketTokenStorage } from '@/storage/BitbucketTokenStorage';
 import { GithubTokenStorage } from '@/storage/GithubTokenStorage';
 import { GitlabTokenStorage } from '@/storage/GitlabTokenStorage';
 import { GitTokenStorage } from '@/storage/GitTokenStorage';
-import { StorageTypeCredentials } from '@/types/StorageType';
+import { GitCredentials } from '@/sync/gitSync';
 import { getRepositoryInformation } from './getRepositoryInformation';
 
-export type GitCredentials = Extract<StorageTypeCredentials, { filePath: string }>;
 export type GitlabCredentials = Extract<GitCredentials, { provider: StorageProviderType.GITLAB }>;
-
-export const gitNames = {
-  [StorageProviderType.GITHUB]: 'GitHub',
-  [StorageProviderType.GITLAB]: 'GitLab',
-  [StorageProviderType.ADO]: 'ADO',
-  [StorageProviderType.BITBUCKET]: 'Bitbucket',
-};
 
 function configure<T extends GitTokenStorage>(client: T, context: GitCredentials, isProUser: boolean) {
   if (context.filePath) client.changePath(context.filePath);
@@ -55,15 +47,3 @@ export async function createGitClient(context: GitCredentials, isProUser: boolea
 }
 
 export type GitClient = Awaited<ReturnType<typeof createGitClient>>;
-
-export async function readRevision(client: GitClient): Promise<{ commitSha?: string; commitDate?: Date }> {
-  if ('getCommitSha' in client) {
-    const commitSha = await client.getCommitSha();
-    if (commitSha) return { commitSha };
-  }
-  if ('getLatestCommitDate' in client) {
-    const commitDate = await client.getLatestCommitDate();
-    if (commitDate) return { commitDate };
-  }
-  return {};
-}

@@ -1,7 +1,6 @@
 import {
-  useCallback, useMemo, useState,
+  useCallback, useEffect, useRef, useState,
 } from 'react';
-import { CanceledError } from '@/plugin/CanceledError';
 import { ProcessCancelToken } from './ProcessCancelToken';
 import { ProcessStepStatus } from './ProcessStepStatus';
 
@@ -10,88 +9,73 @@ export type ProcessStep<T extends string> = {
   fn: (cancelToken: ProcessCancelToken) => Promise<void>
 };
 
+function initialState<T extends string>() {
+  return {
+    currentStep: null as T | null,
+    currentStatus: ProcessStepStatus.IDLE,
+    cancelToken: new ProcessCancelToken(),
+  };
+}
+
 export function useProcess<T extends string = string>(steps: ProcessStep<T>[]) {
-  const [currentStep, setCurrentStep] = useState<T | null>(null);
-  const [currentStatus, setCurrentStatus] = useState<ProcessStepStatus>(ProcessStepStatus.IDLE);
-  const cancelToken = useMemo(() => new ProcessCancelToken(), []);
-
-  const isComplete = useMemo(() => (
-    steps.length
-    && steps[steps.length - 1].key === currentStep
-    && currentStatus === ProcessStepStatus.DONE
-  ), [steps, currentStep, currentStatus]);
-
-  const perform = useCallback(async (currentKey: string) => {
-    const cleanup: (() => void)[] = [];
-
-    try {
-      setCurrentStatus(ProcessStepStatus.PENDING);
-      const step = steps.find(({ key }) => key === currentKey);
-      if (!step) throw new Error(`Missing step ${currentKey}`);
-
-      await Promise.race([
-        new Promise<void>((resolve, reject) => {
-          cleanup.push(cancelToken.on('canceled', () => {
-            reject(new CanceledError());
-          }));
-        }).catch((err) => {
-          if (err && err instanceof CanceledError) {
-            console.trace(err);
-            console.error(`Operation cancelled: ${currentKey}`);
-            setCurrentStatus(ProcessStepStatus.CANCELED);
-          }
-        }),
-        await step.fn(cancelToken),
-      ]);
-
-      setCurrentStatus(ProcessStepStatus.DONE);
-    } catch (err) {
-      setCurrentStatus(ProcessStepStatus.FAILED);
-      throw err;
-    } finally {
-      cleanup.forEach((fn) => fn());
-    }
-  }, [steps, cancelToken]);
-
-  const start = useCallback(async () => {
-    if (steps.length) {
-      const { key } = steps[0];
-      setCurrentStep(key);
-      setCurrentStatus(ProcessStepStatus.IDLE);
-      await perform(key);
-    }
-  }, [steps, perform]);
-
-  const next = useCallback(async () => {
-    const currentStepIndex = steps.findIndex(({ key }) => key === currentStep);
-    if (currentStepIndex > -1 && currentStepIndex < steps.length - 1) {
-      const nextStep = steps[currentStepIndex + 1];
-      setCurrentStep(nextStep.key);
-      setCurrentStatus(ProcessStepStatus.IDLE);
-      await perform(nextStep.key);
-    }
-  }, [steps, perform, currentStep]);
-
-  const reset = useCallback(() => {
-    setCurrentStep(null);
-    setCurrentStatus(ProcessStepStatus.IDLE);
+  const [state, setState] = useState(initialState<T>);
+  // The ref also guards against two calls before React renders the pending state.
+  const active = useRef(state);
+  const transition = useCallback((next: typeof state) => {
+    active.current = next;
+    setState(next);
   }, []);
 
-  return useMemo(() => ({
-    isComplete,
-    currentStep,
-    currentStatus,
+  useEffect(() => () => {
+    active.current.cancelToken.cancel();
+    active.current = initialState<T>();
+  }, []);
+
+  const perform = useCallback(async (step?: ProcessStep<T>) => {
+    if (!step || active.current.currentStatus === ProcessStepStatus.PENDING) return;
+    const { cancelToken } = active.current;
+    if (cancelToken.signal.aborted) return;
+    const pending = { currentStep: step.key, currentStatus: ProcessStepStatus.PENDING, cancelToken };
+    transition(pending);
+    let unsubscribe: () => void;
+    const canceled = new Promise<void>((resolve) => {
+      unsubscribe = cancelToken.on('canceled', resolve);
+    });
+    try {
+      await Promise.race([canceled, step.fn(cancelToken)]);
+      if (active.current === pending) {
+        transition({ ...pending, currentStatus: cancelToken.signal.aborted ? ProcessStepStatus.CANCELED : ProcessStepStatus.DONE });
+      }
+    } catch (error) {
+      if (active.current !== pending || cancelToken.signal.aborted) return;
+      transition({ ...pending, currentStatus: ProcessStepStatus.FAILED });
+      throw error;
+    } finally {
+      unsubscribe!();
+    }
+  }, [transition]);
+
+  const start = useCallback(() => perform(steps[0]), [steps, perform]);
+  const next = useCallback(async () => {
+    if (active.current.currentStatus !== ProcessStepStatus.DONE) return;
+    const index = steps.findIndex(({ key }) => key === active.current.currentStep);
+    if (index >= 0) await perform(steps[index + 1]);
+  }, [steps, perform]);
+  const retry = useCallback(async () => {
+    if (active.current.currentStatus !== ProcessStepStatus.FAILED) return;
+    await perform(steps.find(({ key }) => key === active.current.currentStep));
+  }, [steps, perform]);
+  const reset = useCallback(() => {
+    active.current.cancelToken.cancel();
+    transition(initialState<T>());
+  }, [transition]);
+
+  return {
+    ...state,
+    isComplete: state.currentStatus === ProcessStepStatus.DONE && state.currentStep === steps[steps.length - 1]?.key,
     start,
     next,
+    retry,
     reset,
-    cancelToken,
-  }), [
-    isComplete,
-    currentStep,
-    currentStatus,
-    start,
-    next,
-    reset,
-    cancelToken,
-  ]);
+  };
 }

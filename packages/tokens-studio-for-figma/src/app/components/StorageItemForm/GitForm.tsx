@@ -1,12 +1,10 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  FormField, Label, Link, Text, TextInput,
-} from '@tokens-studio/ui';
+import { Link, Text } from '@tokens-studio/ui';
+import ProviderFields from './ProviderFields';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 import { FieldProps } from './types';
 import RepositoryFields from './RepositoryFields';
-import SecretInput from './SecretInput';
 
 type Props = FieldProps<StorageProviderType.GITHUB | StorageProviderType.GITLAB>;
 
@@ -28,42 +26,24 @@ export default function GitForm({ values, onChange }: Props) {
           {readMoreText}
         </Link>
       </Text>
-      <FormField>
-        <Label htmlFor="name">{t('name')}</Label>
-        <TextInput
-          autoFocus
-          name="name"
-          id="name"
-          value={values.name || ''}
-          onChange={onChange}
-          type="text"
-          required
-        />
-        <Text muted>{t('nameHelpText')}</Text>
-      </FormField>
-      <FormField>
-        <Label htmlFor="secret">{t('pat')}</Label>
-        <SecretInput
-          name="secret"
-          id="secret"
-          value={values.secret || ''}
-          onChange={onChange}
-          required
-        />
-      </FormField>
+      <ProviderFields
+        values={values}
+        onChange={onChange}
+        fields={[
+          {
+            name: 'name', label: t('name'), autoFocus: true, help: t('nameHelpText'),
+          },
+          { name: 'secret', label: t('pat') },
+        ]}
+      />
       <RepositoryFields values={values} onChange={onChange} />
-      <FormField>
-        <Label htmlFor="baseUrl">{t('baseUrl')}</Label>
-        <TextInput
-          name="baseUrl"
-          id="baseUrl"
-          value={values.baseUrl || ''}
-          placeholder={baseUrlPlaceholder}
-          onChange={onChange}
-          type="text"
-        />
-        <Text muted>{t('baseUrlHelpText')}</Text>
-      </FormField>
+      <ProviderFields
+        values={values}
+        onChange={onChange}
+        fields={[{
+          name: 'baseUrl', label: t('baseUrl'), optional: true, placeholder: baseUrlPlaceholder, help: t('baseUrlHelpText'),
+        }]}
+      />
     </>
   );
 }

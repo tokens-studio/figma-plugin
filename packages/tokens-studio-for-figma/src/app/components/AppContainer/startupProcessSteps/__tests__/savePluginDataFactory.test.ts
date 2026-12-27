@@ -1,3 +1,4 @@
+import { ProcessCancelToken } from '@/hooks/useProcess/ProcessCancelToken';
 import { createMockStore } from '../../../../../../tests/config/setupTest';
 import { savePluginDataFactory } from '../savePluginDataFactory';
 import type { StartupMessage } from '@/types/AsyncMessages';
@@ -74,6 +75,20 @@ describe('savePluginDataFactory', () => {
         fetchUserData: mockFetchUserData,
         setOAuthTokens: jest.fn(async (oauthTokens) => useAuthStore.setState({ oauthTokens })),
       });
+    });
+
+    it.each(['restore', 'refresh'])('stops after canceling the OAuth %s step', async (step) => {
+      const token = new ProcessCancelToken();
+      const refreshTokens = jest.fn(async () => token.cancel());
+      useAuthStore.setState({ refreshTokens });
+      const params = {
+        ...baseParams, selectedExportThemes: ['theme'], oauthTokens: { ...baseParams.oauthTokens, expiresAt: 0 },
+      } as unknown as StartupMessage;
+      const pending = savePluginDataFactory(createMockStore({}).dispatch, params)(token);
+      if (step === 'restore') token.cancel();
+      await pending;
+      expect(refreshTokens).toHaveBeenCalledTimes(step === 'restore' ? 0 : 1);
+      expect(mockFetchUserData).not.toHaveBeenCalled();
     });
 
     it('refreshes an expired sign-in before handing the new tokens to fetchUserData', async () => {

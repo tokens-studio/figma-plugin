@@ -1,45 +1,59 @@
-import React, { useCallback } from 'react';
+import React, { useSyncExternalStore } from 'react';
+import { IconButton } from '@tokens-studio/ui';
 import IconUndo from '@/icons/undo.svg';
-import { useCanUndo } from '../../hooks/useCanUndo';
 import { styled } from '@/stitches.config';
 import { UndoableEnhancerState } from '@/app/enhancers/undoableEnhancer/UndoableEnhancerState';
-import Tooltip from '../Tooltip';
-import { useActionsHistory } from '@/app/hooks/useActionsHistory';
-import { AnyAction } from '@/types/redux';
-
-const StyledUndoButton = styled('button', {
-  padding: '$4',
-  marginLeft: 'auto',
-});
+import Stack from '../Stack';
 
 const StyledUndoIcon = styled(IconUndo, {
   width: '12px',
   height: '12px',
 });
 
-const actionLabels: Partial<Record<AnyAction<true>['type'], string>> = {
-  'tokenState/deleteToken': 'Delete token',
-  'tokenState/duplicateToken': 'Duplicate token',
-  'tokenState/createToken': 'Create token',
-};
+function subscribe(listener: () => void) {
+  const { $e } = UndoableEnhancerState;
+  $e.on('actionsHistoryChanged', listener);
+  $e.on('actionsHistoryPointerChanged', listener);
+  return () => {
+    $e.off('actionsHistoryChanged', listener);
+    $e.off('actionsHistoryPointerChanged', listener);
+  };
+}
 
-export const NavbarUndoButton: React.FC<React.PropsWithChildren<React.PropsWithChildren<unknown>>> = () => {
-  const canUndo = useCanUndo();
-  const actionsHistory = useActionsHistory();
+function undo() {
+  UndoableEnhancerState.undo();
+}
 
-  const handleUndo = useCallback(() => {
-    UndoableEnhancerState.undo();
-  }, []);
+function redo() {
+  UndoableEnhancerState.redo();
+}
 
-  if (canUndo && actionsHistory.length) {
-    return (
-      <Tooltip label={`Undo "${actionLabels[actionsHistory[actionsHistory.length - 1].action.type]}"`}>
-        <StyledUndoButton type="button" onClick={handleUndo}>
-          <StyledUndoIcon />
-        </StyledUndoButton>
-      </Tooltip>
-    );
-  }
-
-  return null;
+export const NavbarUndoButton = () => {
+  const current = useSyncExternalStore(subscribe, () => UndoableEnhancerState.current);
+  const next = useSyncExternalStore(subscribe, () => UndoableEnhancerState.next);
+  if (!current && !next) return null;
+  return (
+    <Stack direction="row" align="center" css={{ marginLeft: 'auto' }}>
+      {current && (
+        <IconButton
+          size="small"
+          variant="invisible"
+          icon={<StyledUndoIcon />}
+          tooltip={`Undo "${current.label}"`}
+          aria-label={`Undo ${current.label}`}
+          onClick={undo}
+        />
+      )}
+      {next && (
+        <IconButton
+          size="small"
+          variant="invisible"
+          icon={<StyledUndoIcon css={{ transform: 'scaleX(-1)' }} />}
+          tooltip={`Redo "${next.label}"`}
+          aria-label={`Redo ${next.label}`}
+          onClick={redo}
+        />
+      )}
+    </Stack>
+  );
 };

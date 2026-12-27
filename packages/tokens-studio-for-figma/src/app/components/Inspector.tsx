@@ -12,7 +12,6 @@ import IconDebug from '@/icons/debug.svg';
 import IconInspect from '@/icons/multiinspect.svg';
 import { Dispatch, RootState } from '../store';
 import Label from './Label';
-import { mergeTokenGroups, mergeServerResolvedTokens } from '@/utils/tokenHelpers';
 import { track } from '@/utils/analytics';
 import {
   inspectDeepSelector,
@@ -21,7 +20,7 @@ import {
 } from '@/selectors';
 import InspectSearchOptionDropdown from './InspectSearchOptionDropdown';
 import Stack from './Stack';
-import { defaultTokenResolver } from '@/utils/TokenResolver';
+import { useResolvedTokens } from '@/app/hooks/useResolvedTokens';
 
 function Inspector() {
   const [inspectView, setInspectView] = React.useState('multi');
@@ -32,13 +31,9 @@ function Inspector() {
   const usedTokenSet = useSelector(usedTokenSetSelector);
   const inspectDeep = useSelector(inspectDeepSelector);
   const serverResolvedTokens = useSelector((state: RootState) => state.tokenState.serverResolvedTokens);
-  // TODO: Put this into state in a performant way
-  const resolvedTokens = React.useMemo(() => (
-    mergeServerResolvedTokens(
-      defaultTokenResolver.setTokens(mergeTokenGroups(tokens, usedTokenSet)),
-      serverResolvedTokens,
-    )
-  ), [tokens, usedTokenSet, serverResolvedTokens]);
+  const resolvedTokens = useResolvedTokens(tokens, {
+    usedSets: usedTokenSet, serverValues: serverResolvedTokens,
+  });
 
   const handleSetInspectView = React.useCallback((view: 'multi' | 'debug') => {
     if (view) {

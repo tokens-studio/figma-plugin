@@ -1,6 +1,6 @@
 import 'regenerator-runtime/runtime';
 import * as asyncHandlers from './asyncMessageHandlers';
-import { defaultWorker } from './Worker';
+import { defaultWorker, variableWorker } from './Worker';
 import { AsyncMessageChannel } from '@/AsyncMessageChannel';
 import { AsyncMessageTypes } from '@/types/AsyncMessages';
 import { sendSelectionChange } from './sendSelectionChange';
@@ -49,10 +49,12 @@ AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.SET_HIDE_DEPRECATED_
 AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.SET_UI, asyncHandlers.setUi);
 AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.CREATE_ANNOTATION, asyncHandlers.createAnnotation);
 AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.CREATE_LIVING_DOCUMENTATION, asyncHandlers.createLivingDocumentation);
+AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.PREVIEW_EXPORT, asyncHandlers.previewExport);
 AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.CREATE_STYLES, asyncHandlers.createStyles);
 AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.RENAME_STYLES, asyncHandlers.renameStyles);
 AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.REMOVE_STYLES, asyncHandlers.removeStyles);
 AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.UPDATE, asyncHandlers.update);
+AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.UPDATE_PATCH, asyncHandlers.update);
 AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.SET_LICENSE_KEY, asyncHandlers.setLicenseKey);
 AsyncMessageChannel.PluginInstance.handle(AsyncMessageTypes.SET_INITIAL_LOAD, asyncHandlers.setInitialLoad);
 AsyncMessageChannel.PluginInstance.handle(
@@ -89,6 +91,7 @@ AsyncMessageChannel.PluginInstance.handle(
 
 figma.on('close', () => {
   defaultWorker.stop();
+  variableWorker.stop();
 });
 
 figma.on('selectionchange', () => {

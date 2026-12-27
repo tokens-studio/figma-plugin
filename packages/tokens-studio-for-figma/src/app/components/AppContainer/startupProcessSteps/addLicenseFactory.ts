@@ -1,3 +1,4 @@
+import type { ProcessCancelToken } from '@/hooks/useProcess/ProcessCancelToken';
 import type { Dispatch } from '@/app/store';
 import { AddLicenseSource } from '@/app/store/models/userState';
 import { LicenseStatus } from '@/constants/LicenseStatus';
@@ -6,13 +7,14 @@ import { addLicenseKey } from '@/utils/addLicenseKey';
 import getLicenseKey from '@/utils/getLicenseKey';
 
 export function addLicenseFactory(dispatch: Dispatch, params: StartupMessage) {
-  return async () => {
+  return async (cancelToken?: ProcessCancelToken) => {
     const { user } = params;
     let { licenseKey } = params;
     const { initialLoad } = params;
 
     if ((licenseKey === null || licenseKey === undefined) && (initialLoad && initialLoad.toString() !== 'true')) {
       const result = await getLicenseKey(user!.figmaId);
+      if (cancelToken?.signal.aborted) return;
       if ('key' in result && result.key) {
         licenseKey = result.key;
       }

@@ -1,3 +1,5 @@
+import { exportCheckpoint } from './CanceledError';
+import { VariableCleanup } from '@/figma/variablePlan';
 import { AnyTokenList, CodeSyntax, FigmaExtensions } from '@/types/tokens';
 import { SettingsState } from '@/app/store/models/settings';
 import updateVariables from './updateVariables';
@@ -40,7 +42,7 @@ type ExportOptions = {
   withModes: boolean;
 };
 
-function findMode(theme: ThemeObject, collections: VariableCollection[]) {
+export function findMode(theme: ThemeObject, collections: VariableCollection[]) {
   const lookup = findCollectionAndModeIdForTheme(theme.group ?? theme.name, theme.name, collections);
   if ((lookup.collection && lookup.modeId) || !theme.$figmaCollectionId) return lookup;
 
@@ -78,6 +80,7 @@ async function startCreationProgress(totalTasks: number) {
 export async function createVariablesForThemes({
   tokens, settings, themes, selectedIds, targets, overallConfig, withModes,
 }: ExportOptions) {
+  const checkActive = exportCheckpoint();
   const allVariableCollectionIds: Record<string, LocalVariableInfo> = {};
   let referenceVariableCandidates: ReferenceVariableType[] = [];
   let updatedVariables: Variable[] = [];
@@ -97,22 +100,33 @@ export async function createVariablesForThemes({
         },
       });
     }
+    checkActive();
     const collections = await createNecessaryVariableCollections(themes, selectedIds, settings);
     const metadataUpdateTracker: Record<string, boolean> = {};
     const providedPlatformsByVariable: Record<string, Set<string>> = {};
 
     // Scan once for both progress and code syntax. A missing platform must be retained
     // when another mode supplies syntax for the same variable.
+    // Bound retained results on large exports. Overflow themes are resolved
+    // again when written, then released immediately.
+    const prepared = new Map<VariableTarget, ReturnType<typeof generateTokensToCreate>>();
+    let remainingCapacity = 20000;
     let totalTasks = 0;
     for (const target of targets) {
-      const { tokensToCreate } = generateTokensToCreate({ ...target, tokens, overallConfig });
+      const result = generateTokensToCreate({ ...target, tokens, overallConfig });
+      if (result.resolvedTokens.length <= remainingCapacity) {
+        prepared.set(target, result);
+        remainingCapacity -= result.resolvedTokens.length;
+      }
+      const { tokensToCreate } = result;
       for (const token of tokensToCreate) {
         if (checkIfTokenCanCreateVariable(token, settings)) totalTasks += 1;
         const figmaExtensions = token.$extensions?.['com.figma'] as FigmaExtensions;
-        if (withModes && figmaExtensions?.codeSyntax) {
+        const codeSyntax = (token.$extensions?.['com.figma.codeSyntax'] ?? figmaExtensions?.codeSyntax) as CodeSyntax | undefined;
+        if (withModes && codeSyntax) {
           const platforms = providedPlatformsByVariable[token.name] || new Set();
-          Object.keys(figmaExtensions.codeSyntax).forEach((key) => {
-            const syntax = getCodeSyntaxValue(figmaExtensions.codeSyntax as CodeSyntax, key);
+          Object.keys(codeSyntax).forEach((key) => {
+            const syntax = getCodeSyntaxValue(codeSyntax, key);
             if (syntax !== undefined) {
               platforms.add(key.toLowerCase());
             }
@@ -126,11 +140,16 @@ export async function createVariablesForThemes({
 
     // Extensions inherit variables from their parent collections.
     const ordered = [...targets].sort((a, b) => Number(!!a.theme.$figmaIsExtension) - Number(!!b.theme.$figmaIsExtension));
-    for (const { resultKey, ...target } of ordered) {
+    const cleanup = settings.removeStylesAndVariablesWithoutConnection ? new VariableCleanup() : undefined;
+    for (const original of ordered) {
+      checkActive();
+      const { resultKey, ...target } = original;
       const { collection, modeId } = findMode(target.theme, collections);
       if (collection && modeId) {
         const result = await updateVariables({
           ...target,
+          prepared: prepared.get(original),
+          cleanup,
           collection,
           mode: modeId,
           tokens,
@@ -139,6 +158,7 @@ export async function createVariablesForThemes({
           progressTracker,
           ...(withModes && { metadataUpdateTracker, providedPlatformsByVariable }),
         });
+        prepared.delete(original);
         removed += result.removedVariables.length;
         if (Object.keys(result.variableIds).length) {
           allVariableCollectionIds[resultKey] = { collectionId: collection.id, modeId, variableIds: result.variableIds };
@@ -147,14 +167,32 @@ export async function createVariablesForThemes({
       }
     }
 
+    checkActive();
+    if (cleanup) {
+      // Unselected extensions can still inherit from an exported collection.
+      const parents = new Set<string>();
+      figma.variables.getLocalVariableCollections().forEach((collection) => {
+        if ('parentVariableCollectionId' in collection) parents.add((collection as unknown as ExtendedVariableCollection).parentVariableCollectionId);
+      });
+      cleanup.removals(parents).forEach((variable) => {
+        variable.remove();
+        removed += 1;
+      });
+    }
+
     // References can only be linked once every collection has been populated.
     const selected = withModes ? targets.map(({ theme }) => theme) : [];
     const existingVariables = await mergeVariableReferencesWithLocalVariables(selected, themes);
+    checkActive();
     if (progressTracker) completeJob(BackgroundJobs.UI_CREATEVARIABLES);
     const count = referenceVariableCandidates.length;
     if (count > 10) startJob(BackgroundJobs.UI_LINK_VARIABLE_REFERENCES, count, 15);
-    updatedVariables = await updateVariablesToReference(existingVariables, referenceVariableCandidates);
-    if (count > 10) completeJob(BackgroundJobs.UI_LINK_VARIABLE_REFERENCES);
+    try {
+      updatedVariables = await updateVariablesToReference(existingVariables, referenceVariableCandidates);
+      checkActive();
+    } finally {
+      if (count > 10) completeJob(BackgroundJobs.UI_LINK_VARIABLE_REFERENCES);
+    }
   }
 
   const created = removed + ((await getVariablesWithoutZombies())?.length ?? 0) - variablesBefore;

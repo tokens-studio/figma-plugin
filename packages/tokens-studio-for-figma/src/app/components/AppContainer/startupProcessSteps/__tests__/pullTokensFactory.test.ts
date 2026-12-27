@@ -1,3 +1,4 @@
+import { ProcessCancelToken } from '@/hooks/useProcess/ProcessCancelToken';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 import { createMockStore } from '../../../../../../tests/config/setupTest';
 import type { StartupMessage } from '@/types/AsyncMessages';
@@ -122,6 +123,48 @@ describe('pullTokensFactory', () => {
     const state = mockStore.getState();
     expect(mockUseRemoteTokens.pullTokens).not.toBeCalled();
     expect(state.uiState.activeTab).toEqual(Tabs.START);
+  });
+
+  it('does not apply branches or start a pull after cancellation', async () => {
+    const store = createMockStore({ uiState: { storageType: mockStorageType } });
+    const params = {
+      localApiProviders: [{ ...mockStorageType, secret: 'secret' }],
+    } as unknown as StartupMessage;
+    const token = new ProcessCancelToken();
+    const pull = jest.fn();
+    const step = pullTokensFactory(store, store.dispatch, params, mockUseConfirm, {
+      ...mockUseRemoteTokens, fetchBranches: async () => ['stale'], pullTokens: pull,
+    });
+    const pending = step(token);
+    token.cancel();
+    await pending;
+    expect(store.getState().branchState.branches).not.toContain('stale');
+    expect(pull).not.toHaveBeenCalled();
+  });
+
+  it.each(['recover', 'pull', 'error'])('leaves startup on the current tab when canceled during %s', async (step) => {
+    const store = createMockStore({ uiState: { storageType: mockStorageType } });
+    const tab = store.getState().uiState.activeTab;
+    const token = new ProcessCancelToken();
+    const params = {
+      activeTheme: 'light',
+      localTokenData: {
+        values: { base: [{ name: 'red', value: '#f00', type: TokenTypes.COLOR }] },
+        checkForChanges: step === 'recover',
+      },
+      localApiProviders: [{ ...mockStorageType, secret: 'secret' }],
+    } as unknown as StartupMessage;
+    const confirm = jest.fn(async () => { token.cancel(); return false as const; });
+    const pull = jest.fn(async () => {
+      token.cancel();
+      if (step === 'error') throw new Error('Stopped');
+      return null;
+    });
+    await pullTokensFactory(store, store.dispatch, params, { ...mockUseConfirm, confirm }, {
+      ...mockUseRemoteTokens, fetchBranches: async () => ['main'], pullTokens: pull,
+    })(token);
+    expect(pull).toHaveBeenCalledTimes(step === 'recover' ? 0 : 1);
+    expect(store.getState().uiState.activeTab).toBe(tab);
   });
 
   it('should pull remote tokens', async () => {

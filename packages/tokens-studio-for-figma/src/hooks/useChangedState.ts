@@ -1,5 +1,8 @@
 import { useCallback, useMemo, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
+import type { RootState } from '@/app/store';
+import { isEqual } from '@/utils/isEqual';
+import { isGitProvider } from '@/utils/is';
 import {
   lastSyncedStateSelector,
   remoteDataSelector,
@@ -15,6 +18,8 @@ import { tokenFormatSelector } from '@/selectors/tokenFormatSelector';
 
 export function useChangedState() {
   const remoteData = useSelector(remoteDataSelector);
+  const groups = useSelector((state: RootState) => state.tokenState.groups);
+  const formats = useSelector((state: RootState) => state.tokenState.formats);
   const tokens = useSelector(tokensSelector);
   const themes = useSelector(themesListSelector);
   const storageType = useSelector(storageTypeSelector);
@@ -55,11 +60,8 @@ export function useChangedState() {
     );
   }, [remoteData, tokens, themes, buildMetadata]);
 
-  const hasChanges = useMemo(() => {
-    const hasChanged = !compareLastSyncedState(tokens, themes, lastSyncedState, tokenFormat);
-
-    return hasChanged;
-  }, [tokens, themes, lastSyncedState, tokenFormat]);
+  const hasChanges = useMemo(() => !compareLastSyncedState(tokens, themes, lastSyncedState, tokenFormat)
+      || (isGitProvider(storageType) && (!isEqual(groups ?? {}, remoteData.groups ?? {}) || !isEqual(formats ?? {}, remoteData.formats ?? {}))), [tokens, themes, lastSyncedState, tokenFormat, groups, formats, remoteData, storageType]);
 
   // Move the dispatch call to useEffect to avoid setState during render
   useEffect(() => {

@@ -1,9 +1,13 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { Selector } from 'reselect';
+import { TokenFormatOptions } from '@/core/formats/keys';
 import useRemoteTokens from './remoteTokens';
-import { StorageTypeCredentials, StorageTypeFormValues } from '@/types/StorageType';
+import { hasRemoteChangeSelector } from './providers/useGitProvider';
 import {
-  themesListSelector,
+  GenericVersionedStorageFlow, StorageProviderType, StorageTypeCredentials, StorageTypeFormValues,
+} from '@/types/StorageType';
+import {
+  apiSelector, themesListSelector,
   tokensSelector,
   remoteDataSelector, lastSyncedStateSelector, storageTypeSelector,
 } from '@/selectors';
@@ -17,6 +21,7 @@ import { apiProvidersSelector } from '@/selectors/fields';
 const mockStartJob = jest.fn();
 const mockSetBitbucketSecurityNoticeViews = jest.fn();
 let mockApiProviders: unknown[] = [];
+let mockRemoteChanged = false;
 const mockRetrieve = jest.fn();
 const mockCanWrite = jest.fn();
 const mockChangePath = jest.fn();
@@ -55,8 +60,21 @@ const mockSetLastError = jest.fn();
 // Hide log calls unless they are expected
 jest.spyOn(console, 'log').mockImplementation(() => { });
 
+const gitHubContext = {
+  branch: 'main',
+  filePath: 'data/tokens.json',
+  id: 'six7/figma-tokens',
+  provider: 'github',
+  secret: 'github',
+  commitSha: '234',
+};
+
 const mockSelector = (selector: Selector) => {
   switch (selector) {
+    case apiSelector:
+      return gitHubContext;
+    case hasRemoteChangeSelector:
+      return mockRemoteChanged;
     case tokensSelector:
       return {
         global: [
@@ -158,6 +176,9 @@ jest.mock('../../storage/BitbucketTokenStorage', () => ({
 jest.mock('../../storage/ADOTokenStorage', () => ({
   ADOTokenStorage: jest.fn(() => mockGitClient()),
 }));
+jest.mock('../../storage/GenericVersionedStorage', () => ({
+  GenericVersionedStorage: Object.assign(jest.fn(() => ({ retrieve: mockRetrieve })), { create: jest.fn(async () => true) }),
+}));
 jest.mock('../../storage/JSONBinTokenStorage', () => ({
   JSONBinTokenStorage: jest.fn().mockImplementation(() => (
     {
@@ -206,14 +227,6 @@ jest.mock('../../plugin/notifiers', (() => ({
   notifyToUI: jest.fn(),
 })));
 
-const gitHubContext = {
-  branch: 'main',
-  filePath: 'data/tokens.json',
-  id: 'six7/figma-tokens',
-  provider: 'github',
-  secret: 'github',
-  commitSha: '234',
-};
 const gitLabContext = {
   name: 'six7',
   branch: 'main',
@@ -296,6 +309,77 @@ describe('remoteTokens', () => {
 
   afterEach(() => {
     jest.clearAllMocks();
+    mockRemoteChanged = false;
+  });
+
+  it('keeps a matching Git connection as the accepted base without asking to replace the document', async () => {
+    mockRetrieve.mockResolvedValueOnce({
+      ...remoteContent(), tokens: mockSelector(tokensSelector), tokenFormat: TokenFormatOptions.Legacy, status: 'success',
+    });
+    mockFetchBranches.mockResolvedValueOnce(['main']);
+    await result.current.restoreStoredProvider(gitHubContext as StorageTypeCredentials);
+    expect(mockSetRemoteData).toHaveBeenCalledWith(expect.objectContaining(remoteContent()));
+    expect(mockConfirm).not.toHaveBeenCalled();
+    expect(mockSetTokenData).not.toHaveBeenCalled();
+  });
+
+  it.each([urlContext, jsonbinContext, {
+    name: 'Team',
+    id: 'https://example.com/tokens',
+    provider: StorageProviderType.GENERIC_VERSIONED_STORAGE,
+    flow: GenericVersionedStorageFlow.READ_ONLY,
+    additionalHeaders: [],
+  }])('loads the detected format from $provider', async (context) => {
+    mockRetrieve.mockResolvedValueOnce({
+      ...remoteContent(), metadata: { tokenSetOrder: ['global'] }, tokenFormat: TokenFormatOptions.DTCG, status: 'success',
+    });
+    await result.current.addNewProviderItem(context as StorageTypeFormValues);
+    expect(mockSetTokenData).toHaveBeenCalledWith(expect.objectContaining({ tokenFormat: TokenFormatOptions.DTCG }));
+  });
+
+  it('uses the conversion format even if the current render still has the old selector value', async () => {
+    mockPushDialog.mockResolvedValueOnce({ commitMessage: 'Convert', customBranch: 'conversion' });
+    mockSave.mockResolvedValueOnce(true);
+    await result.current.pushTokens({ context: gitHubContext as StorageTypeCredentials, format: TokenFormatOptions.DTCG });
+    expect(mockSave).toHaveBeenCalledWith(
+      expect.objectContaining({ tokenFormat: TokenFormatOptions.DTCG }),
+      expect.objectContaining({ format: TokenFormatOptions.DTCG }),
+    );
+    expect(mockSetRemoteData).toHaveBeenCalledWith(expect.objectContaining({ tokenFormat: TokenFormatOptions.DTCG }));
+    expect(mockSetTokenData).not.toHaveBeenCalled();
+  });
+
+  it('blocks a stale push without changing the last accepted snapshot', async () => {
+    mockRemoteChanged = true;
+    const hook = renderHook(() => useRemoteTokens());
+    mockRetrieve.mockResolvedValueOnce({ status: 'success', tokens: { incoming: [] }, themes: [] });
+    mockPushDialog.mockResolvedValueOnce({ commitMessage: 'test', customBranch: 'main' });
+    await hook.result.current.pushTokens({ context: gitHubContext as StorageTypeCredentials });
+    expect(mockRetrieve).toHaveBeenCalledWith({ preserveFormat: true });
+    expect(mockSave).not.toHaveBeenCalled();
+    expect(mockSetRemoteData).not.toHaveBeenCalled();
+    expect(mockSetLastSyncedState).not.toHaveBeenCalled();
+    expect(mockClosePushDialog).toHaveBeenCalled();
+    expect(notifyToUI).toHaveBeenCalledWith(expect.stringContaining('incoming'), { error: true });
+  });
+
+  it('does not apply URL data before the pull is accepted', async () => {
+    mockRetrieve.mockResolvedValueOnce({ status: 'success', tokens: { incoming: [] }, themes: [] });
+    mockShowPullDialog.mockResolvedValueOnce(false);
+    await result.current.pullTokens({ context: urlContext as StorageTypeCredentials });
+    expect(mockSetRemoteData).toHaveBeenLastCalledWith({ tokens: {}, themes: [], metadata: null });
+    expect(mockSetLastSyncedState).not.toHaveBeenCalled();
+    expect(mockSetTokenData).not.toHaveBeenCalled();
+  });
+
+  it('keeps the previous Git base if a pull preview is declined', async () => {
+    mockRetrieve.mockResolvedValueOnce({ status: 'success', tokens: { incoming: [] }, themes: [] });
+    mockShowPullDialog.mockResolvedValueOnce(false);
+    await result.current.pullTokens({ context: gitHubContext as StorageTypeCredentials });
+    expect(mockSetRemoteData).toHaveBeenLastCalledWith({ tokens: {}, themes: [], metadata: null });
+    expect(mockSetHasRemoteChange).toHaveBeenLastCalledWith(true);
+    expect(mockSetLastSyncedState).not.toHaveBeenCalled();
+    expect(mockSetTokenData).not.toHaveBeenCalled();
   });
 
   Object.values(contextMap).forEach((context) => {
@@ -575,10 +659,9 @@ describe('remoteTokens', () => {
       if (context === gitHubContext || context === gitLabContext || context === adoContext || context === bitbucketContext) {
         await waitFor(() => { result.current.pushTokens({ context: context as StorageTypeCredentials }); });
 
-        expect(mockSetTokenData).toBeCalledWith({
-          activeTheme: {}, hasChangedRemote: true, themes: [{ id: 'light', name: 'Light', selectedTokenSets: { global: 'enabled' } }], usedTokenSet: {}, values: { global: [{ name: 'white', type: 'color', value: '#ffffff' }] },
-        });
+        expect(mockSetTokenData).not.toHaveBeenCalled();
         expect(mockSetRemoteData).toBeCalledWith({
+          tokenFormat: 'legacy',
           tokens: { global: [{ name: 'white', type: 'color', value: '#ffffff' }] },
           themes: [{
             id: 'light',

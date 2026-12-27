@@ -60,3 +60,8 @@ describe('replaceReferences', () => {
     );
   });
 });
+
+it('leaves strings without references unchanged and handles simultaneous nested path changes', () => {
+  expect(findMatchingReferences('plain text', 'size')).toEqual([]);
+  expect(replaceReferences('{{mode}.accent}', 'mode', 'theme')).toBe('{{theme}.accent}');
+});

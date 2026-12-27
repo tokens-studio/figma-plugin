@@ -20,8 +20,6 @@ import { stringTokensSelector } from '@/selectors/stringTokensSelector';
 
 // Utils
 import { track } from '@/utils/analytics';
-import parseTokenValues from '@/utils/parseTokenValues';
-import parseJson from '@/utils/parseJson';
 import ResolveDuplicateTokensModal from './modals/ResolveDuplicateTokensModal';
 
 type Props = {
@@ -62,8 +60,6 @@ export default function TokensBottomBar({ handleError }: Props) {
 
   const handleSaveJSON = useCallback(() => {
     try {
-      const parsedTokens = parseJson(stringTokens);
-      parseTokenValues(parsedTokens);
       track('Saved in JSON');
       handleJSONUpdate(stringTokens);
     } catch (e) {

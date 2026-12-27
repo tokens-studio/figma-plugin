@@ -1,5 +1,7 @@
 import { useDispatch, useStore } from 'react-redux';
 import { useCallback, useMemo } from 'react';
+import { TokenDocumentStore } from '@/core/model';
+import { renamedPaths } from '@/core/commands/document';
 import { SingleToken, TokenToRename, DeprecatedProperty } from '@/types/tokens';
 import { Dispatch, RootState } from '../store';
 import useConfirm from '../hooks/useConfirm';
@@ -87,13 +89,9 @@ export default function useManageTokens() {
         $deprecated,
         $extensions,
       } as UpdateTokenPayload);
-      if (oldName) {
-        dispatch.tokenState.renameStyleNamesToCurrentTheme([{ oldName, newName: name }]);
-        dispatch.tokenState.renameVariableNamesToThemes([{ oldName, newName: name }]);
-      }
     }
     dispatch.uiState.completeJob(BackgroundJobs.UI_EDITSINGLETOKEN);
-  }, [editToken, dispatch.uiState, dispatch.tokenState]);
+  }, [editToken, dispatch.uiState]);
 
   const createSingleToken = useCallback(async (data: CreateSingleTokenData) => {
     const {
@@ -151,9 +149,15 @@ export default function useManageTokens() {
       });
     }
 
+    const state = store.getState().tokenState;
+    const document = new TokenDocumentStore(state);
+    const token = document.get(data.parent, data.path);
+    const affected = token ? document.inspect({ usedSets: state.usedTokenSet, activeSet: state.activeTokenSet }).affectedBy(token.id) : [];
+    const preview = affected.slice(0, 3).map((item) => item.path.join('.')).join(', ');
+    const impact = affected.length ? ` Current theme dependents (${affected.length}) include ${preview}.` : '';
     const userConfirmation = await confirm({
       text: 'Delete token?',
-      description: `Are you sure you want to delete the token "${data.path}"?`,
+      description: `Are you sure you want to delete the token "${data.path}"?${impact}`,
       choices,
       confirmAction: 'Delete',
       variant: 'danger',
@@ -229,17 +233,10 @@ export default function useManageTokens() {
     await renameTokenGroup({
       parent: activeTokenSet, oldName, newName, type,
     });
-    const tokensInParent = tokens[activeTokenSet] ?? [];
-    const tokensToRename = tokensInParent
-      .filter((token) => token.name.startsWith(oldName) && token.type === type)
-      .map((filteredToken) => ({
-        oldName: filteredToken.name,
-        newName: filteredToken.name.replace(oldName, newName),
-      }));
-    dispatch.tokenState.renameStyleNamesToCurrentTheme(tokensToRename);
-    dispatch.tokenState.renameVariableNamesToThemes(tokensToRename);
-    return tokensToRename;
-  }, [store, renameTokenGroup, dispatch.tokenState]);
+    return renamedPaths(tokens, {
+      kind: 'renameGroup', parent: activeTokenSet, oldName, newName, type,
+    });
+  }, [store, renameTokenGroup]);
 
   const duplicateGroup = useCallback((data: Omit<DuplicateTokenGroupPayload, 'parent'>) => {
     const activeTokenSet = activeTokenSetSelector(store.getState());

@@ -1,13 +1,14 @@
 import { useDispatch, useSelector } from 'react-redux';
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import compact from 'just-compact';
-import { Dispatch } from '@/app/store';
+import { Dispatch, RootState } from '@/app/store';
 import useConfirm from '@/app/hooks/useConfirm';
 import usePushDialog from '@/app/hooks/usePushDialog';
 import { useIsProUser } from '@/app/hooks/useIsProUser';
 import { notifyToUI } from '@/plugin/notifiers';
 import {
-  activeThemeSelector, storeTokenIdInJsonEditorSelector, localApiStateSelector, themesListSelector, tokensSelector, usedTokenSetSelector,
+  remoteDataSelector, apiSelector, activeThemeSelector, storeTokenIdInJsonEditorSelector,
+  localApiStateSelector, themesListSelector, tokensSelector, usedTokenSetSelector,
 } from '@/selectors';
 import { useChangedState } from '@/hooks/useChangedState';
 import { isEqual } from '@/utils/isEqual';
@@ -19,11 +20,15 @@ import { ErrorMessages } from '@/constants/ErrorMessages';
 import { applyTokenSetOrder } from '@/utils/tokenset';
 import type { PushOverrides } from '../remoteTokens';
 import { categorizeError } from '@/utils/error/categorizeError';
-import { TokenFormat } from '@/plugin/TokenFormatStoreClass';
+import { TokenFormatOptions } from '@/core/formats/keys';
+import { documentSettings } from '@/core/formats/document';
+import { tokenFormatSelector } from '@/selectors/tokenFormatSelector';
+import { isGitProvider } from '@/utils/is';
 import removeIdPropertyFromTokens from '@/utils/removeIdPropertyFromTokens';
 import {
-  createGitClient, GitClient, GitCredentials, gitNames, readRevision,
-} from './gitClient';
+  gitCapabilities, GitCredentials, pullGit, pushGit, readRevision, revisionChanged,
+} from '@/sync/gitSync';
+import { createGitClient, GitClient } from './gitClient';
 
 function failure(errorMessage: string) {
   return { status: 'failure', errorMessage } as const;
@@ -33,13 +38,20 @@ function isUnauthorized(error: unknown) {
   return error instanceof Error && error.message === 'BITBUCKET_UNAUTHORIZED';
 }
 
-// GitLab and Azure support creating a branch from the previous sync branch.
-// They also restore that branch and path if a push is cancelled.
-function supportsPreviousBranch(context: GitCredentials) {
-  return context.provider === StorageProviderType.GITLAB || context.provider === StorageProviderType.ADO;
-}
+export const hasRemoteChangeSelector = (state: RootState) => state.uiState.hasRemoteChange;
 
 export function useGitProvider() {
+  const base = useSelector(remoteDataSelector);
+  const groups = useSelector((state: RootState) => state.tokenState.groups);
+  const formats = useSelector((state: RootState) => state.tokenState.formats);
+  const api = useSelector(apiSelector);
+  const remoteChanged = useSelector(hasRemoteChangeSelector);
+  // A revision poll may finish while the user is writing the commit message.
+  const pendingChange = useRef(remoteChanged);
+  useEffect(() => {
+    pendingChange.current = remoteChanged;
+  }, [remoteChanged]);
+  const format = useSelector(tokenFormatSelector);
   const tokens = useSelector(tokensSelector);
   const activeTheme = useSelector(activeThemeSelector);
   const themes = useSelector(themesListSelector);
@@ -63,18 +75,18 @@ export function useGitProvider() {
 
   // A license can be validated after startup.
   useEffect(() => {
-    if (isProUser && localApiState?.provider in gitNames && 'id' in localApiState && localApiState.id) {
+    if (isProUser && localApiState && isGitProvider(localApiState) && localApiState.id) {
       const context = localApiState as GitCredentials;
       createGitClient(context, isProUser).then((client) => checkAccess(client, context.provider));
     }
   }, [checkAccess, isProUser, localApiState]);
 
-  const push = useCallback(async (context: GitCredentials, overrides?: PushOverrides): Promise<RemoteResponseData> => {
+  const push = useCallback(async (context: GitCredentials, overrides?: PushOverrides, conversion?: TokenFormatOptions): Promise<RemoteResponseData> => {
     const client = await createGitClient(context, isProUser);
     dispatch.uiState.setLocalApiState({ ...context });
     const settings = await pushDialog({ state: 'initial', overrides });
     if (!settings) {
-      return supportsPreviousBranch(context)
+      return gitCapabilities[context.provider].previousBranch
         ? failure('Push to remote cancelled!')
         : {
           status: 'success', tokens, themes, metadata: {},
@@ -83,27 +95,42 @@ export function useGitProvider() {
 
     const { commitMessage, customBranch } = settings;
     try {
-      if (customBranch) client.selectBranch(customBranch);
-      const data = { tokens, themes, metadata: { tokenSetOrder: Object.keys(tokens) } };
-      const options = { commitMessage, storeTokenIdInJsonEditor };
-      const multiFile = isProUser && context.filePath && !context.filePath.endsWith('.json');
-      const hasChanges = Object.keys(changedPushState.tokens).length || changedPushState.themes.length
-        || changedPushState.metadata || changedPushState.tokenSetChanges;
-      if ('saveOptimized' in client && multiFile && hasChanges) {
-        await client.saveOptimized(data, options, { ...changedPushState, metadata: changedPushState.metadata || null });
-      } else {
-        await client.save(data, options);
+      const outputFormat = conversion ?? format;
+      const sameTarget = api?.provider === context.provider && api.id === context.id
+        && api.filePath === context.filePath && api.branch === context.branch && api.baseUrl === context.baseUrl;
+      const data = {
+        tokens,
+        themes,
+        tokenFormat: outputFormat,
+        metadata: { ...(sameTarget && base.metadata), tokenSetOrder: Object.keys(tokens) },
+        ...documentSettings({ groups, formats: conversion ? undefined : formats }),
+      };
+      const result = await pushGit(client, {
+        context,
+        branch: customBranch,
+        local: data,
+        base,
+        remoteChanged: (pendingChange.current || remoteChanged) && sameTarget,
+        verifyBase: sameTarget && (!!base.metadata || !!base.themes.length || !!Object.keys(base.tokens).length),
+        conversion: !!conversion,
+        multiFileEnabled: isProUser,
+        changes: { ...changedPushState, metadata: changedPushState.metadata || null },
+        options: { commitMessage, storeTokenIdInJsonEditor, format: outputFormat },
+      });
+      if (result.status === 'failure') {
+        closePushDialog();
+        return result;
       }
 
-      const revision = await readRevision(client);
+      const { revision } = result;
+      dispatch.uiState.setHasRemoteChange(false);
       dispatch.uiState.setLocalApiState({ ...localApiState, branch: customBranch } as GitCredentials);
       dispatch.uiState.setApiData({ ...context, branch: customBranch, ...revision });
-      dispatch.tokenState.setTokenData({
-        values: tokens, themes, usedTokenSet, activeTheme, hasChangedRemote: true,
-      });
+      // Acknowledge the snapshot we sent. The editor may already have newer
+      // changes (including its undo history) by the time the write completes.
       dispatch.tokenState.setRemoteData(data);
-      if (supportsPreviousBranch(context)) dispatch.branchState.setBranches(await client.fetchBranches());
-      dispatch.tokenState.setLastSyncedState(JSON.stringify(compact([removeIdPropertyFromTokens(tokens), themes, TokenFormat.format]), null, 2));
+      dispatch.tokenState.setLastSyncedState(JSON.stringify(compact([removeIdPropertyFromTokens(tokens), themes, outputFormat]), null, 2));
+      if (gitCapabilities[context.provider].previousBranch) dispatch.branchState.setBranches(await client.fetchBranches());
       pushDialog({ state: 'success' });
       return {
         status: 'success', tokens, themes, ...(context.provider === StorageProviderType.GITLAB ? { metadata: {} } : {}),
@@ -116,20 +143,13 @@ export function useGitProvider() {
       }
       return failure(categorizeError(error, { provider: context.provider, operation: 'push', hasCredentials: true }).message);
     }
-  }, [isProUser, dispatch, pushDialog, closePushDialog, tokens, themes, localApiState, usedTokenSet, activeTheme, changedPushState, storeTokenIdInJsonEditor]);
+  }, [formats, groups, base, api, remoteChanged, format, isProUser, dispatch, pushDialog, closePushDialog, tokens, themes, localApiState, changedPushState, storeTokenIdInJsonEditor]);
 
   const pull = useCallback(async (context: GitCredentials): Promise<RemoteResponseData | null> => {
     const client = await createGitClient(context, isProUser);
     await checkAccess(client, context.provider);
     try {
-      const content = await client.retrieve();
-      if (!content) return null;
-      if (content.status === 'failure') return failure(content.errorMessage);
-      return {
-        ...content,
-        tokens: applyTokenSetOrder(content.tokens, content.metadata?.tokenSetOrder ?? Object.keys(content.tokens)),
-        ...await readRevision(client),
-      };
+      return await pullGit(client, context.provider);
     } catch (error) {
       return failure(categorizeError(error, { provider: context.provider, operation: 'pull', hasCredentials: true }).message);
     }
@@ -144,36 +164,51 @@ export function useGitProvider() {
       if (!branches?.length) return failure(ErrorMessages.EMPTY_BRANCH_ERROR);
 
       await checkAccess(client, provider);
-      const content = await client.retrieve();
+      const revision = await readRevision(client, provider);
+      const content = await client.retrieve({ preserveFormat: true });
       if (!content) return await push(context);
       if (content.status === 'failure') return failure(content.errorMessage);
 
+      const detectedFormat = content.tokenFormat ?? format;
       const order = Object.keys(tokens);
-      if (isEqual(content.tokens, tokens) && isEqual(content.themes, themes)
-        && isEqual(content.metadata?.tokenSetOrder ?? order, order)) return content;
+      if (isEqual(content.tokens, tokens) && isEqual(content.themes, themes) && isEqual(content.groups ?? {}, groups ?? {})
+        && isEqual(content.formats ?? {}, formats ?? {}) && detectedFormat === format
+        && isEqual(content.metadata?.tokenSetOrder ?? order, order)) {
+        dispatch.tokenState.setRemoteData({
+          tokens, themes, metadata: content.metadata, ...documentSettings(content), ...(content.tokenFormat && { tokenFormat: content.tokenFormat }),
+        });
+        return content;
+      }
 
       const confirmed = await confirm({
-        text: `Pull from ${provider === StorageProviderType.ADO ? 'Ado' : gitNames[provider]}?`,
+        text: `Pull from ${provider === StorageProviderType.ADO ? 'Ado' : gitCapabilities[provider].name}?`,
         description: 'Your repo already contains tokens, do you want to pull these now?',
       });
-      if (!confirmed) return content;
+      if (!confirmed) {
+        dispatch.uiState.setHasRemoteChange(true);
+        return content;
+      }
+      dispatch.uiState.setHasRemoteChange(false);
 
-      const revision = await readRevision(client);
       const values = applyTokenSetOrder(content.tokens, content.metadata?.tokenSetOrder);
       dispatch.tokenState.setTokenData({
         values,
+        ...(content.tokenFormat && { tokenFormat: content.tokenFormat }),
+        ...documentSettings(content),
         themes: content.themes,
         activeTheme,
         usedTokenSet,
         ...(provider !== StorageProviderType.BITBUCKET && { hasChangedRemote: true }),
       });
-      dispatch.tokenState.setRemoteData({ tokens: values, themes: content.themes, metadata: content.metadata });
-      const tracksRevision = provider === StorageProviderType.GITHUB || provider === StorageProviderType.GITLAB;
+      dispatch.tokenState.setRemoteData({
+        tokens: values, themes: content.themes, metadata: content.metadata, ...documentSettings(content), ...(content.tokenFormat && { tokenFormat: content.tokenFormat }),
+      });
+      const tracksRevision = gitCapabilities[provider].revision !== null;
       const snapshot = tracksRevision ? content.tokens : values;
-      dispatch.tokenState.setLastSyncedState(JSON.stringify(compact([snapshot, content.themes, TokenFormat.format]), null, 2));
+      dispatch.tokenState.setLastSyncedState(JSON.stringify(compact([snapshot, content.themes, detectedFormat]), null, 2));
       dispatch.tokenState.setCollapsedTokenSets([]);
       if (tracksRevision) dispatch.uiState.setApiData({ ...context, ...revision });
-      notifyToUI(`Pulled tokens from ${gitNames[provider]}`);
+      notifyToUI(`Pulled tokens from ${gitCapabilities[provider].name}`);
       return content;
     } catch (error) {
       if (provider === StorageProviderType.BITBUCKET && isUnauthorized(error)) {
@@ -181,20 +216,20 @@ export function useGitProvider() {
         return failure(ErrorMessages.BITBUCKET_CREDENTIAL_ERROR);
       }
       const { type, message } = categorizeError(error, { provider, operation: 'sync', hasCredentials: true });
-      const parsing = type === 'parsing' && (provider === StorageProviderType.GITHUB || provider === StorageProviderType.GITLAB);
+      const parsing = type === 'parsing' && (gitCapabilities[provider].revision !== null);
       notifyToUI(parsing ? 'Failed to parse token file - check JSON format' : message, { error: true });
       return failure(message);
     }
-  }, [isProUser, dispatch, checkAccess, push, tokens, themes, confirm, activeTheme, usedTokenSet]);
+  }, [isProUser, dispatch, checkAccess, push, tokens, themes, groups, formats, format, confirm, activeTheme, usedTokenSet]);
 
   const addCredentials = useCallback(async (credentials: GitCredentials) => {
     const branch = 'branch' in localApiState ? localApiState.branch : undefined;
     const filePath = 'filePath' in localApiState ? localApiState.filePath : undefined;
-    const context = supportsPreviousBranch(credentials) && branch !== credentials.branch
+    const context = gitCapabilities[credentials.provider].previousBranch && branch !== credentials.branch
       ? { ...credentials, previousSourceBranch: branch } : credentials;
     const data = await sync(context);
     if (data.status === 'failure') {
-      if (supportsPreviousBranch(context)) dispatch.uiState.setLocalApiState({ ...context, branch, filePath });
+      if (gitCapabilities[context.provider].previousBranch) dispatch.uiState.setLocalApiState({ ...context, branch, filePath });
       return data;
     }
     AsyncMessageChannel.ReactInstance.message({ type: AsyncMessageTypes.CREDENTIALS, credential: context });
@@ -220,9 +255,7 @@ export function useGitProvider() {
   const checkRemoteChange = useCallback(async (context: GitCredentials) => {
     const client = await createGitClient(context, isProUser);
     try {
-      const { commitSha, commitDate } = await readRevision(client);
-      if (context.provider === StorageProviderType.GITHUB) return !!commitSha && !!context.commitSha && context.commitSha !== commitSha;
-      return context.provider === StorageProviderType.GITLAB && !!commitDate && !!context.commitDate && new Date(commitDate) > new Date(context.commitDate);
+      return await revisionChanged(client, context);
     } catch {
       return false;
     }

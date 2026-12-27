@@ -33,11 +33,12 @@ const StyledLoadingButton = styled('button', {
 type Props = PropsWithChildren<{
   isLoading?: boolean
   label?: string
+  onRetry?: () => void
   onCancel?: () => void
 }>;
 
 export default function FigmaLoading({
-  isLoading, label, onCancel, children,
+  isLoading, label, onCancel, onRetry, children,
 }: Props) {
   const { t } = useTranslation(['startScreen']);
 
@@ -62,12 +63,13 @@ export default function FigmaLoading({
           {pjs.version}
         </Stack>
         <Stack direction="row" gap={4} justify="center" align="center">
-          <Spinner onAccent />
+          {!onRetry && <Spinner onAccent />}
           <Stack direction="column" gap={4} justify="center" align="center">
-            {label ?? t('loadingWait')}
+            {onRetry ? `Startup failed during this step. ${label}.` : label ?? t('loadingWait')}
           </Stack>
         </Stack>
         <Stack direction="row" gap={4}>
+          {onRetry && <StyledLoadingButton type="button" onClick={onRetry}>Retry</StyledLoadingButton>}
           <StyledLoadingButton type="button" onClick={onCancel}>{t('cancel')}</StyledLoadingButton>
         </Stack>
       </Stack>

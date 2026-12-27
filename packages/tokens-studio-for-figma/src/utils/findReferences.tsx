@@ -1,3 +1,4 @@
+import { rewriteExpression } from '@/core/references';
 import { AliasDollarRegex, AliasRegex } from '@/constants/AliasRegex';
 
 const OPENING_BRACE = '{';
@@ -30,22 +31,9 @@ export const findMatchingReferences = (tokenValue: string, valueToLookFor: strin
   return [];
 };
 
-export const replaceReferences = (tokenValue: string, oldName: string, newName: string) => {
-  try {
-    if (tokenValue.includes(oldName)) {
-      const references = findMatchingReferences(tokenValue, oldName);
-      let newValue = tokenValue;
-      references.forEach((reference) => {
-        newValue = newValue.replace(reference, newName);
-      });
-      return newValue;
-    }
-  } catch (e) {
-    console.log('Error replacing reference', tokenValue, oldName, newName, e);
-  }
-
-  return tokenValue;
-};
+export const replaceReferences = (value: string, oldName: string, newName: string) => (
+  typeof value === 'string' ? rewriteExpression(value, new Map([[oldName, newName]])) : value
+);
 
 export const getRootReferences = (tokenValue: string) => {
   const array:string[] = [];

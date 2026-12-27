@@ -5,7 +5,7 @@ import { SettingsState } from '@/app/store/models/settings';
 import checkIfTokenCanCreateVariable from '@/utils/checkIfTokenCanCreateVariable';
 import setValuesOnVariable from './setValuesOnVariable';
 import { mapTokensToVariableInfo } from '@/utils/mapTokensToVariableInfo';
-import { TokenResolver } from '@/utils/TokenResolver';
+import { VariableCleanup } from '@/figma/variablePlan';
 import { getAliasValue } from '@/utils/alias';
 import { resolveCollectionContext } from './extendedCollections/collectionContext';
 import { getVariablesWithoutZombies } from './getVariablesWithoutZombies';
@@ -20,6 +20,8 @@ export type CreateVariableTypes = {
   settings: SettingsState;
   filterByTokenSet?: string;
   overallConfig: UsedTokenSetsMap;
+  prepared?: ReturnType<typeof generateTokensToCreate>;
+  cleanup?: VariableCleanup;
   progressTracker?: ProgressTracker | null;
   metadataUpdateTracker?: Record<string, boolean>;
   providedPlatformsByVariable?: Record<string, Set<string>>;
@@ -40,18 +42,11 @@ export default async function updateVariables({
   metadataUpdateTracker,
   providedPlatformsByVariable,
   serverResolvedTokens,
+  prepared,
+  cleanup,
 }: CreateVariableTypes) {
-  // Create a separate TokenResolver instance for this theme to avoid interference
-  // when multiple themes are processed concurrently
-  const themeTokenResolver = new TokenResolver([]);
-
-  const { tokensToCreate, resolvedTokens } = generateTokensToCreate({
-    theme,
-    tokens,
-    filterByTokenSet,
-    overallConfig,
-    themeTokenResolver,
-    serverResolvedTokens,
+  const { tokensToCreate, resolvedTokens } = prepared ?? generateTokensToCreate({
+    theme, tokens, filterByTokenSet, overallConfig, serverResolvedTokens,
   });
 
   // Resolve the base font size for this specific theme using the same resolved tokens
@@ -133,19 +128,16 @@ export default async function updateVariables({
 
   const removedVariables: string[] = [];
 
-  // Remove variables not handled in the current theme
-  // CRITICAL: NEVER remove variables for extended collections!
-  // Extended collections only override a SUBSET of parent variables.
-  // Removing non-matches would delete the parent's variables!
   if (!isExtendedCollection && settings.removeStylesAndVariablesWithoutConnection) {
-    // O(1) membership check — previous Array.includes was O(N*M) for N tokens x M variables.
-    const handledKeys = new Set(Object.values(variableObj.variableKeyMap));
-    variablesInCollection.forEach((variable) => {
-      if (!handledKeys.has(variable.key)) {
+    const plan = cleanup ?? new VariableCleanup();
+    const keys = Object.values(variableObj.variableKeyMap);
+    plan.record(collection, mode, variablesInCollection, keys, !variableObj.failed && keys.length === variablesToCreate.length);
+    if (!cleanup) {
+      plan.removals().forEach((variable) => {
         removedVariables.push(variable.key);
         variable.remove();
-      }
-    });
+      });
+    }
   }
 
   return {

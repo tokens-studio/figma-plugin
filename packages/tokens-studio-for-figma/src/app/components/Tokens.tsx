@@ -1,11 +1,10 @@
 /* eslint-disable jsx-a11y/label-has-associated-control */
 import React from 'react';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch, useSelector, useStore } from 'react-redux';
 import { useTranslation } from 'react-i18next';
 import { Check, Filter } from 'iconoir-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ToggleGroup, IconButton, DropdownMenu } from '@tokens-studio/ui';
-import { mergeTokenGroups, mergeServerResolvedTokens } from '@/utils/tokenHelpers';
 import TokenListing from './TokenListing';
 import TokensBottomBar from './TokensBottomBar';
 import ToggleEmptyButton from './ToggleEmptyButton';
@@ -29,7 +28,7 @@ import { activeTokensTabSelector } from '@/selectors/activeTokensTabSelector';
 import { stringTokensSelector } from '@/selectors/stringTokensSelector';
 import { getAliasValue } from '@/utils/alias';
 import SidebarIcon from '@/icons/sidebar.svg';
-import { defaultTokenResolver } from '@/utils/TokenResolver';
+import { editorQuery } from '@/app/commands/documentQueries';
 import { tokenFormatSelector } from '@/selectors/tokenFormatSelector';
 import { IconJson } from '@/icons';
 import { storageTypeSelector } from '@/selectors/fields';
@@ -119,13 +118,10 @@ function Tokens({ isActive }: { isActive: boolean }) {
     }
   }, [activeTokenSet]);
 
-  const resolvedTokens = React.useMemo(
-    () => mergeServerResolvedTokens(
-      defaultTokenResolver.setTokens(mergeTokenGroups(tokens, usedTokenSet, {}, activeTokenSet)),
-      serverResolvedTokens,
-    ),
-    [tokens, usedTokenSet, activeTokenSet, serverResolvedTokens],
-  );
+  const query = editorQuery(useStore());
+  const resolvedTokens = React.useMemo(() => query({
+    tokens, usedTokenSet, serverResolvedTokens, activeTokenSet,
+  }), [query, tokens, usedTokenSet, serverResolvedTokens, activeTokenSet]);
 
   const tokenType = useSelector(tokenTypeSelector);
 
@@ -291,7 +287,7 @@ function Tokens({ isActive }: { isActive: boolean }) {
               <ToggleGroup.Item value="list">
                 <IconListing />
               </ToggleGroup.Item>
-              <ToggleGroup.Item value="json">
+              <ToggleGroup.Item value="json" aria-label="JSON">
                 <IconJson />
               </ToggleGroup.Item>
             </ToggleGroup>

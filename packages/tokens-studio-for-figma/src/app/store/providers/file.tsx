@@ -19,7 +19,7 @@ export default function useFile() {
   const readTokensFromFileOrDirectory = useCallback(async (files: FileList): Promise<RemoteResponseData | null> => {
     const storage = storageClientFactory(files);
     try {
-      const content = await storage.retrieve();
+      const content = await storage.retrieve({ preserveFormat: true });
       if (content) {
         return content;
       }

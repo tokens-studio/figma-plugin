@@ -1,10 +1,9 @@
 import { MapValuesToTokensResult } from '@/types';
 import { NodeTokenRefMap } from '@/types/NodeTokenRefMap';
 import { isPrimitiveValue } from '@/utils/is';
-import { tryApplyVariableId } from '@/utils/tryApplyVariableId';
 import { transformValue } from './helpers';
-import { bindAll, expandShorthand, hasNumericField } from './applyNumericFields';
-import { corners } from './borderFields';
+import { applyNumericProperties, bindAll, expandShorthand } from './applyNumericFields';
+import { corners } from '@/core/properties/fields';
 
 const radiusFields = corners.map(([field]) => field);
 
@@ -28,12 +27,5 @@ export async function applyBorderRadiusValuesOnNode(
     }
   }
 
-  for (const [field, key] of corners) {
-    const token = data[key];
-    const value = values[key];
-    if (hasNumericField(node, field) && token !== undefined && isPrimitiveValue(value)
-      && !(await tryApplyVariableId(node, field, token))) {
-      node[field] = transformValue(String(value), 'borderRadius', baseFontSize);
-    }
-  }
+  await applyNumericProperties('radius', node, data, values, baseFontSize);
 }

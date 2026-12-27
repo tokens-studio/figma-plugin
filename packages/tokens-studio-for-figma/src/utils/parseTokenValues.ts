@@ -1,52 +1,15 @@
-import { TokenTypes } from '@/constants/TokenTypes';
-import { SetTokenDataPayload } from '@/types/payloads';
-import { AnyTokenList, SingleToken, TokenStore } from '@/types/tokens';
-import convertToTokenArray from './convertTokens';
-import { normalizeTokenType } from './tokensStudio/normalizeTokenType';
-import { detectFormat } from './detectFormat';
+import type { SetTokenDataPayload } from '@/types/payloads';
+import { readDocument } from '@/core/formats/document';
+import { TokenFormat } from '@/plugin/TokenFormatStoreClass';
 
-export default function parseTokenValues(tokens: SetTokenDataPayload['values'], shouldNormalize = false): TokenStore['values'] {
-  // If we receive an array of tokens, move them all to the global set
-  if (Array.isArray(tokens)) {
-    return {
-      global: shouldNormalize
-        ? tokens.map((token) => ({
-          ...token,
-          type: normalizeTokenType(token.type) as TokenTypes,
-        } as SingleToken))
-        : tokens,
-    };
-  }
+export function readEditorDocument(tokens: SetTokenDataPayload['values'], shouldNormalize = false) {
+  const document = readDocument(tokens, shouldNormalize);
+  // Older import callers read the last detected format to choose the editor mode.
+  const detected = Object.values(document.formats);
+  if (detected.length) TokenFormat.setFormat(detected[detected.length - 1]);
+  return document;
+}
 
-  // For a regular token-schema go through each and convert their values to a token array
-  // reducing them down to a entries list which can be picked up using Object.fromEntries
-  type TokenEntry = [string, AnyTokenList | Record<string, Partial<Record<TokenTypes, Record<string, SingleToken<false>>>>>];
-  const reducedTokens = Object.entries(tokens).reduce<[string, AnyTokenList][]>((prev, group: TokenEntry) => {
-    const parsedGroup = group[1];
-
-    if (Array.isArray(parsedGroup)) {
-      prev.push([
-        group[0],
-        shouldNormalize
-          ? parsedGroup.map((token) => ({
-            ...token,
-            type: normalizeTokenType(token.type) as TokenTypes,
-          } as SingleToken))
-          : parsedGroup,
-      ]);
-      return prev;
-    }
-
-    if (typeof parsedGroup === 'object') {
-      detectFormat(parsedGroup, true);
-
-      const convertedToArray = convertToTokenArray({ tokens: parsedGroup, shouldNormalize });
-      prev.push([group[0], convertedToArray]);
-      return prev;
-    }
-
-    return prev;
-  }, []);
-
-  return Object.fromEntries(reducedTokens);
+export default function parseTokenValues(tokens: SetTokenDataPayload['values'], shouldNormalize = false) {
+  return readEditorDocument(tokens, shouldNormalize).sets;
 }

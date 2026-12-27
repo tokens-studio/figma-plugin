@@ -1,3 +1,7 @@
+import { NumericGroup, numericProperties } from '@/core/properties/fields';
+import type { MapValuesToTokensResult } from '@/types';
+import type { NodeTokenRefMap } from '@/types/NodeTokenRefMap';
+import { isPrimitiveValue } from '@/utils/is';
 import { tryApplyVariableId } from '@/utils/tryApplyVariableId';
 import { transformValue } from './helpers';
 
@@ -21,4 +25,22 @@ export async function bindAll(node: SceneNode, fields: readonly VariableBindable
 export function expandShorthand(parts: string[], type: 'spacing' | 'borderRadius', baseFontSize: string) {
   const [first, second, third = first, fourth = second] = parts.map((value) => transformValue(value, type, baseFontSize));
   return [first, second, third, fourth] as const;
+}
+
+export async function applyNumericProperties(
+  group: NumericGroup,
+  node: BaseNode,
+  data: NodeTokenRefMap,
+  values: MapValuesToTokensResult,
+  baseFontSize: string,
+) {
+  for (const { field, name, transform } of numericProperties[group]) {
+    const token = data[name];
+    const value = values[name];
+    if (hasNumericField(node, field) && token !== undefined && value !== undefined
+      && (group === 'strokeWidth' || isPrimitiveValue(value))
+      && !(await tryApplyVariableId(node, field, token))) {
+      node[field] = transformValue(String(value), transform, baseFontSize);
+    }
+  }
 }

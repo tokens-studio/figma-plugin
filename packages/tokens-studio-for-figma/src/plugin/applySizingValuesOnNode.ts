@@ -1,3 +1,4 @@
+import { sizeConstraints } from '@/core/properties/registry';
 import { MapValuesToTokensResult } from '@/types';
 import { NodeTokenRefMap } from '@/types/NodeTokenRefMap';
 import { isPrimitiveValue } from '@/utils/is';
@@ -62,7 +63,7 @@ export async function applySizingValuesOnNode(
   if (node.type === 'DOCUMENT' || node.type === 'PAGE' || isPartOfInstance(node.id)
     || !(isAutoLayout(node) || inAutoLayout(node.parent))) return;
 
-  for (const field of ['minWidth', 'maxWidth', 'minHeight', 'maxHeight'] as const) {
+  for (const field of sizeConstraints) {
     const token = data[field];
     const value = values[field];
     if (hasNumericField(node, field) && token !== undefined && isPrimitiveValue(value)

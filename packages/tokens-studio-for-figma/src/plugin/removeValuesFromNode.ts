@@ -2,22 +2,17 @@ import { Properties } from '@/constants/Properties';
 import { resetNodeRotation } from '@/plugin/rotateNode';
 
 import { hasNumericField } from './applyNumericFields';
-import { borderSides, corners } from './borderFields';
+import { borderSides, numericByName } from '@/core/properties/fields';
 
 export default function removeValuesFromNode(node: BaseNode, prop: Properties) {
-  const field = corners.find(([, key]) => key === prop)?.[0];
-  if (field) {
-    if (hasNumericField(node, field) && node[field] !== undefined) node[field] = 0;
+  const descriptor = numericByName.get(prop);
+  if (descriptor) {
+    const { field, clear } = descriptor;
+    if (clear && field in node && hasNumericField(node, clear) && node[clear] !== undefined) node[clear] = 0;
     return;
   }
-
-  const side = borderSides.find(({ border, width }) => prop === border || prop === width);
+  const side = borderSides.find(({ border }) => prop === border);
   if (side) {
-    if (prop === side.width) {
-      // Removing a width token resets the overall stroke, unlike removing a composite border.
-      if (side.field in node && 'strokeWeight' in node && node.strokeWeight !== undefined) node.strokeWeight = 0;
-      return;
-    }
     if (hasNumericField(node, side.field) && node[side.field] !== undefined) {
       node[side.field] = 0;
       if ('strokes' in node && !borderSides.some((entry) => (node[entry.field] ?? 0) > 0)) node.strokes = [];
@@ -98,10 +93,6 @@ export default function removeValuesFromNode(node: BaseNode, prop: Properties) {
         node.paddingBottom = 0;
       }
       break;
-    case 'paddingTop':
-    case 'paddingRight':
-    case 'paddingBottom':
-    case 'paddingLeft':
     case 'itemSpacing':
       if (hasNumericField(node, prop) && node[prop] !== undefined) node[prop] = 0;
       break;

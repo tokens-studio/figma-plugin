@@ -17,7 +17,8 @@ type ComplexSingleFileFormat = ReservedFields & {
 };
 
 export const complexSingleFileSchema: z.ZodType<ComplexSingleFileFormat> = z.lazy(() => (
-  (z.record(tokensMapSchema.or(z.array(themeObjectSchema)).or(z.object({
-    tokenSetOrder: z.array(z.string()).optional(),
-  }))) as z.ZodType<ComplexSingleFileFormat>)
+  z.object({
+    $themes: z.array(themeObjectSchema).optional(),
+    $metadata: z.object({ tokenSetOrder: z.array(z.string()).optional() }).passthrough().optional(),
+  }).catchall(tokensMapSchema) as unknown as z.ZodType<ComplexSingleFileFormat>
 ));

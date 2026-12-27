@@ -40,7 +40,7 @@ export async function readSharedPluginData<V = string>(
   parse: (value: string) => V | null = (value) => value as unknown as V,
 ): Promise<V | null> {
   // For any properties other than values and themes, use regular read, no chunking
-  if (!['values', 'themes'].includes(key)) {
+  if (!['values', 'themes', 'groups'].includes(key)) {
     const value = node?.getSharedPluginData(namespace, key);
     return value ? parse(value) : null;
   }

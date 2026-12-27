@@ -17,15 +17,15 @@ export function updateThemeGroupName(state: TokenState, oldGroupName: string, ne
           group: newGroupName,
         });
       } else {
-        delete theme.group;
-        updatedThemes.push(theme);
+        const { group, ...rest } = theme;
+        updatedThemes.push(rest);
       }
     } else {
       updatedThemes.push(theme);
     }
   });
 
-  const newActiveTheme = state.activeTheme;
+  const newActiveTheme = { ...state.activeTheme };
   if (state.activeTheme?.[oldGroupName]) {
     newActiveTheme[newGroupName || INTERNAL_THEMES_NO_GROUP] = newActiveTheme[oldGroupName];
     delete newActiveTheme?.[oldGroupName];

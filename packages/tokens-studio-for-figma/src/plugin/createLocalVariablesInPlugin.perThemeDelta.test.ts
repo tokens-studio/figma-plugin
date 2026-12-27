@@ -96,6 +96,7 @@ describe('createLocalVariablesInPlugin — per-theme serverResolvedTokens slicin
 
     await createLocalVariablesInPlugin(tokens, settings, ['light', 'dark'], perThemeDelta);
 
+    expect(mockGenerate).toHaveBeenCalledTimes(2);
     // Collect the (themeId → serverResolvedTokens) pairs the plugin passed to
     // generateTokensToCreate. Any call that got the WHOLE per-theme map (the
     // pre-fix bug) or that got the WRONG theme's slice fails this assertion.

@@ -1,3 +1,4 @@
+import type { ProcessCancelToken } from '@/hooks/useProcess/ProcessCancelToken';
 import type { Dispatch } from '@/app/store';
 import { isTokensStudioOAuthType } from '@/utils/is';
 import type { StartupMessage } from '@/types/AsyncMessages';
@@ -7,7 +8,7 @@ import { OAuthService } from '@/app/services/OAuthService';
 import pjs from '../../../../../package.json';
 
 export function savePluginDataFactory(dispatch: Dispatch, params: StartupMessage) {
-  return async () => {
+  return async (cancelToken?: ProcessCancelToken) => {
     const { user, usedEmail } = params;
     if (user) {
       // initiate analytics
@@ -49,6 +50,7 @@ export function savePluginDataFactory(dispatch: Dispatch, params: StartupMessage
           useAuthStore.setState({ activeOrganizationId: params.activeOrganizationId });
         }
         await useAuthStore.getState().setOAuthTokens(params.oauthTokens);
+        if (cancelToken?.signal.aborted) return;
         // Refresh before the pull step runs, so it does not start with an expired access token.
         if (OAuthService.needsRefresh(params.oauthTokens)) {
           try {
@@ -59,6 +61,7 @@ export function savePluginDataFactory(dispatch: Dispatch, params: StartupMessage
           }
         }
         const { oauthTokens } = useAuthStore.getState();
+        if (cancelToken?.signal.aborted) return;
         if (oauthTokens) {
           // A file synced with Studio uses the org it syncs with; fetchUserData falls back to the org picked in Settings.
           const fileSync = isTokensStudioOAuthType(params.storageType) ? params.storageType : undefined;
