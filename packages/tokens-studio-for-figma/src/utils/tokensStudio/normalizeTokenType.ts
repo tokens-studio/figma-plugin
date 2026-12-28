@@ -48,3 +48,21 @@ export function normalizeTokenType(type: string | undefined): string | undefined
       return type;
   }
 }
+
+// The reverse of normalizeTokenType, for tokens written to Tokens Studio. Studio refuses the plugin's
+// own names for these types ("Unknown token type: spacing") and accepts only its registry names.
+// Each maps back to the same plugin type on the next pull, so a round trip keeps the type.
+const STUDIO_TOKEN_TYPES: Partial<Record<string, string>> = {
+  [TokenTypes.SPACING]: 'space',
+  [TokenTypes.SIZING]: 'size',
+  [TokenTypes.BOX_SHADOW]: 'shadow',
+  [TokenTypes.FONT_FAMILIES]: 'fontFamily',
+  [TokenTypes.FONT_WEIGHTS]: 'fontWeight',
+  [TokenTypes.LINE_HEIGHTS]: 'lineHeight',
+  [TokenTypes.FONT_SIZES]: 'fontSize',
+};
+
+export function toStudioTokenType(type: string | undefined): string | undefined {
+  if (!type) return type;
+  return STUDIO_TOKEN_TYPES[type] ?? type;
+}

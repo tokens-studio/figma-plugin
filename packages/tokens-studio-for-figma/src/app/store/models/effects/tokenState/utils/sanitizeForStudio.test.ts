@@ -367,4 +367,19 @@ describe('convertTokenValueForStudio', () => {
     const token = { name: 'red', type: 'color', value: '#ff0000' };
     expect(convertTokenValueForStudio(token)).toBe(token);
   });
+
+  it('gives spacing and sizing tokens the type names Studio accepts', () => {
+    expect(convertTokenValueForStudio({ name: 'gap', type: 'spacing', value: '8px' }))
+      .toEqual({ name: 'gap', type: 'space', value: '8px' });
+    expect(convertTokenValueForStudio({
+      id: '2', name: 'icon', type: 'sizing', value: '16px',
+    })).toEqual({
+      id: '2', name: 'icon', type: 'size', value: '16px',
+    });
+  });
+
+  it('converts the value and the type together', () => {
+    expect(convertTokenValueForStudio({ name: 'shadow', type: 'boxShadow', value: 'rgba({colors.black}, 50%)' }))
+      .toEqual({ name: 'shadow', type: 'shadow', value: 'set_alpha({colors.black}, 0.5)' });
+  });
 });
