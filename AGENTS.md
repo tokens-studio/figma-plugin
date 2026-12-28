@@ -1,6 +1,6 @@
-# CLAUDE.md
+# AGENTS.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance to AI coding agents working in this repository.
 
 ## Development Commands
 
@@ -31,6 +31,15 @@ This is a monorepo using Turbo and Yarn workspaces. The main Figma plugin is in 
 - Jest configuration is in `packages/tokens-studio-for-figma/jest.config.ts`
 - Test files follow `.test.ts` or `.test.tsx` naming
 - E2E tests use Cypress and are in `packages/tokens-studio-for-figma/cypress/`
+
+### Running the plugin in Figma
+Use **design-bridge** to run and test a build of this plugin in real Figma: build, open a scratch draft, `design-bridge plugin run`, then drive the plugin UI and check the document from the shell. Follow [`.agents/skills/design-bridge/SKILL.md`](.agents/skills/design-bridge/SKILL.md) for install, setup, the test loop and guardrails. `tools/figma-bridge/` is the old CDP tool; it no longer works with Figma 126.9 and newer.
+
+### Changesets
+Changesets build the public release notes, so they are for plugin users, not for people working in this repo. Add one (`yarn changeset`, "patch") only when a PR changes what a plugin user sees or gets. Never add one for internal changes: tests, CI, tooling, refactors, agent instructions and skills, or docs.
+
+### Skills
+Skills live in `.agents/skills/<name>/SKILL.md`. `.claude/skills`, `.github/skills` and `.cursor/skills` are symlinks to that folder, so every agent reads the same files. Add and edit skills in `.agents/skills`, never turn a symlink back into a real folder, and give each `SKILL.md` the front matter described in [`.agents/skills/README.md`](.agents/skills/README.md).
 
 ## Architecture Overview
 

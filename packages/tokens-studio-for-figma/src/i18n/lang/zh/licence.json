@@ -8,5 +8,13 @@
   "addLicenseKey": "添加许可证密钥",
   "keepLicenseSafe": "确保您在某处保存了许可证密钥的副本，因为删除后它不会存储在此设备上。",
   "confirmRemove": "您确定要删除您的许可证密钥吗？",
-  "removeLicenseKey": "删除许可证密钥"
+  "removeLicenseKey": "删除许可证密钥",
+  "legacySignIn": {
+    "title": "登录以保留专业版",
+    "body": "您的许可证密钥正在迁移到您的 Tokens Studio 账户，并将很快停止使用。请使用您团队所用的账户登录，以保留专业版功能。",
+    "bodyWithDate": "您的许可证密钥正在迁移到您的 Tokens Studio 账户，并将于 {{date}}停止使用。请使用您团队所用的账户登录，以保留专业版功能。",
+    "signIn": "登录",
+    "later": "稍后",
+    "needHelp": "需要帮助？"
+  }
 }

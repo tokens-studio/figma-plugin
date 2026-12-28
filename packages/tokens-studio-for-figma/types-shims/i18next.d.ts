@@ -61,9 +61,11 @@ export interface ThirdPartyModule extends Module {
 export interface i18n {
   t: TFunction;
   language: string;
+  isInitialized: boolean;
   use(module: Module): this;
   init(options: InitOptions): Promise<TFunction>;
   changeLanguage(language?: string): Promise<TFunction>;
+  createInstance(options?: InitOptions): i18n;
 }
 
 declare const i18next: i18n;
