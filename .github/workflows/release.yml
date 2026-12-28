@@ -183,14 +183,17 @@ jobs:
       - name: Check the bundle
         run: node scripts/verify-bundle.mjs "$ZIP" --version "$VERSION"
       - name: Write release notes
-        run: node scripts/release-notes.mjs "$VERSION" --out dist
+        run: node scripts/release-notes.mjs "$VERSION" --sha "$SHA" --out dist
       - name: Checksum
         run: (cd dist && sha256sum "$(basename "$ZIP")" > SHA256SUMS && cat SHA256SUMS)
 
+      # The zip lives only here, never on the GitHub Release: the repo is public and the bundle
+      # carries compiled keys. Keep it long enough to roll back to the previous version.
       - name: Store Artifact
         uses: actions/upload-artifact@v4
         with:
           name: tokens-studio-for-figma-${{ needs.candidate.outputs.version }}
+          retention-days: 90
           path: |
             ${{ env.ZIP }}
             dist/SHA256SUMS
@@ -216,7 +219,7 @@ jobs:
             --verify-tag \
             --title "v$VERSION" \
             --notes-file dist/release-notes.md \
-            "$ZIP" dist/SHA256SUMS dist/figma-release-notes.txt
+            dist/SHA256SUMS dist/figma-release-notes.txt
 
       - name: Next step
         run: |
@@ -226,11 +229,13 @@ jobs:
               echo
               echo "Commit \`$SHA\`. The draft is under $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases."
               echo
-              echo "1. Download the zip and \`SHA256SUMS\` from the draft into a new folder and run \`shasum -a 256 -c SHA256SUMS\`."
+              echo "1. Download the zip and \`SHA256SUMS\` from this run into a new folder (\`gh run download $GITHUB_RUN_ID -n tokens-studio-for-figma-$VERSION\`) and run \`shasum -a 256 -c SHA256SUMS\`."
               echo "2. Unzip it. In Figma desktop, import \`packages/tokens-studio-for-figma/manifest.json\` from that folder."
               echo "3. In a scratch file: the footer shows $VERSION; create a color token, apply it, reopen the plugin and check the fill and the token are still there; try the riskiest change in the notes."
-              echo "4. Publish from the same folder: Plugins → Development → Manage plugins in development → Tokens Studio → Publish a new release. Paste \`figma-release-notes.txt\`."
-              echo "5. Check the public plugin shows $VERSION, then publish the draft GitHub Release. That records the deploy in Sentry."
+              echo "4. Fill in the publisher checklist at the top of the draft: who tested, that SHA256SUMS matched, and that it is OK to publish."
+              echo "5. Publish from the same folder: Plugins → Development → Manage plugins in development → Tokens Studio → Publish a new release. Paste \`figma-release-notes.txt\`."
+              echo "6. Check the public plugin shows $VERSION, then publish the draft GitHub Release. That records the deploy in Sentry; check it appears."
+              echo "7. Post in #proj-figma-plugin that $VERSION is live, and check Sentry for new errors in \`figma-tokens@$VERSION\` over the next day."
             else
               echo "## Dry run: built $VERSION at \`$SHA\`"
               echo

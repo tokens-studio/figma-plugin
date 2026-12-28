@@ -3,6 +3,7 @@
 // would quietly break those guarantees. Run with: yarn test:scripts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -76,13 +77,48 @@ test('releases are created as drafts, on an existing tag', () => {
   }
 });
 
+test('the zip stays a workflow artifact, kept long enough to roll back', () => {
+  const create = step(build, 'Create the draft release').run;
+  assert.doesNotMatch(create, /\$ZIP|\.zip/, 'the public release carries no zip');
+  assert.match(create, /SHA256SUMS/);
+  const store = step(build, 'Store Artifact').with;
+  assert.match(store.path, /\$\{\{ env\.ZIP \}\}/);
+  assert.equal(store['retention-days'], 90);
+});
+
+test('the draft notes open with the publisher check', () => {
+  assert.match(step(build, 'Write release notes').run, /--sha "\$SHA"/);
+});
+
 test('the Sentry deploy is recorded only when a release is published', () => {
   const sentry = load('sentry-release.yml');
   assert.deepEqual(sentry.on.release.types, ['published']);
-  assert.equal(sentry.jobs.deploy.environment.name, 'production');
+  assert.equal(sentry.jobs.deploy.environment, undefined, 'no second approval after publishing');
+  assert.equal(sentry.jobs.deploy.if, undefined, 'old and new tag forms both run');
   const webpack = fs.readFileSync(path.join(WORKFLOWS, '../../packages/tokens-studio-for-figma/webpack.config.js'), 'utf8');
   assert.doesNotMatch(webpack, /deploy:\s*{/, 'the build records no deploy');
   assert.match(webpack, /finalize: false/);
+});
+
+test('the Sentry step records version tags with or without v, and skips others', () => {
+  const sentry = load('sentry-release.yml');
+  const script = sentry.jobs.deploy.steps.at(-1).run.replaceAll('npx --yes @sentry/cli@2.39.1', 'echo sentry-cli');
+  const run = (tag) => execFileSync('bash', ['-c', script], { env: { ...process.env, TAG: tag }, encoding: 'utf8' });
+  assert.match(run('v2.14.1'), /sentry-cli releases finalize figma-tokens@2\.14\.1/);
+  assert.match(run('2.14.0'), /sentry-cli releases finalize figma-tokens@2\.14\.0/);
+  assert.match(run('beta'), /not a version tag/);
+  assert.doesNotMatch(run('beta'), /sentry-cli/);
+});
+
+test('no workflow uses checkout or setup-node older than v4', () => {
+  for (const file of fs.readdirSync(WORKFLOWS).filter((f) => /\.ya?ml$/.test(f))) {
+    for (const [jobName, job] of Object.entries(load(file).jobs)) {
+      for (const s of job.steps || []) {
+        const match = String(s.uses).match(/^actions\/(checkout|setup-node)@v(\d+)/);
+        if (match) assert.ok(Number(match[2]) >= 4, `${file} ${jobName}: ${s.uses}`);
+      }
+    }
+  }
 });
 
 test('the changeset check re-runs when labels change', () => {

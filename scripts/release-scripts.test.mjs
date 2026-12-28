@@ -45,9 +45,32 @@ test('githubNotes drops commit hashes and keeps markdown', () => {
   assert.doesNotMatch(notes, /1a2b3c4|8021be5/);
 });
 
+test('githubNotes with a commit opens with the publisher check', () => {
+  const sha = 'f5a2b39ac0000000000000000000000000000000';
+  const notes = githubNotes(changelogSection(CHANGELOG, '2.14.0'), { version: '2.14.0', sha });
+  assert.match(notes, /^### Release check\n/);
+  assert.match(notes, new RegExp(`Version: 2\\.14\\.0, commit \`${sha}\``));
+  assert.match(notes, /Tested in Figma by:/);
+  assert.match(notes, /OK to publish in Figma:/);
+  assert.ok(notes.indexOf('### Release check') < notes.indexOf('### Minor Changes'));
+});
+
 test('figmaNotes is plain text', () => {
   const notes = figmaNotes(changelogSection(CHANGELOG, '2.14.0'));
   assert.equal(notes, '- Added gradient support to border tokens.\n\n- Fixed offsetX on shadow tokens.\n');
+});
+
+test('isShippedFile counts the plugin webpack config', () => {
+  assert.ok(isShippedFile('packages/tokens-studio-for-figma/webpack.config.js'));
+  assert.ok(!isShippedFile('webpack.config.js'));
+  assert.ok(!isShippedFile('packages/tokens-studio-for-figma/webpack.config.test.js'));
+});
+
+test('a webpack config change without a changeset fails unless labelled', () => {
+  const shippedFiles = ['packages/tokens-studio-for-figma/webpack.config.js'].filter(isShippedFile);
+  const base = { shippedFiles, changesetFiles: [], problems: [], branch: 'feature' };
+  assert.equal(evaluate({ ...base, labels: [] }).ok, false);
+  assert.equal(evaluate({ ...base, labels: [SKIP_LABEL] }).ok, true);
 });
 
 test('isShippedFile counts source and manifest, not tests or stories', () => {

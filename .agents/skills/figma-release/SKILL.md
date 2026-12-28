@@ -4,7 +4,7 @@ description: Release a new version of the Tokens Studio Figma plugin - see what 
 metadata:
   author: Akshay Gupta
   created: "2026-12-23"
-  reviewed: "2026-12-24"
+  reviewed: "2026-12-28"
 ---
 
 # Release the Figma plugin
@@ -32,9 +32,14 @@ The `Changeset check` job catches most of them, but a `no-changeset` label can b
 List what merged since the last release:
 
 ```bash
-last=$(git tag --sort=-creatordate | head -1)
+# Version tags only: old ones are bare (2.14.0), new ones have a v (v2.14.1), and `beta` isn't one.
+last=$(git tag | grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+$' | awk '{v=$0; sub(/^v/,"",v); print v" "$0}' \
+  | sort -t. -k1,1n -k2,2n -k3,3n | tail -1 | cut -d' ' -f2)
 git log --first-parent --format='%h %s' "$last"..origin/main -- packages/tokens-studio-for-figma/src
 ```
+
+Read the Version Packages PR too: its version and notes become the release notes, and without
+the release App no CI runs on it. Point out anything that looks wrong before the user merges.
 
 For every PR a user would notice that has no entry in the Version Packages PR, write a
 changeset on a branch and open a PR for it (AGENTS.md: changesets are written for plugin
@@ -58,11 +63,12 @@ the same commit, never a later one.
 
 ## 4. Test the zip in Figma
 
-Once the draft `v<version>` exists, test exactly what users will get:
+Once the draft `v<version>` exists, test exactly what users will get. The zip is only on the
+run, never on the release:
 
 ```bash
 dir=$(mktemp -d)
-gh release download "v<version>" --dir "$dir"
+gh run download <run-id> -n "tokens-studio-for-figma-<version>" --dir "$dir"
 (cd "$dir" && shasum -a 256 -c SHA256SUMS && unzip -q "tokens-studio-for-figma-<version>.zip")
 ```
 
@@ -73,6 +79,18 @@ is optional; the publisher's own check in Figma desktop is not.
 
 ## 5. Hand over the publish
 
-Give the user the folder, `figma-release-notes.txt` and the steps from the run summary: publish
-in Figma from that folder, check that the public plugin shows the new version, then publish the
-draft GitHub Release. That records the deploy in Sentry after approval.
+Give the user the folder, `figma-release-notes.txt` and the steps from the run summary:
+
+1. Fill in the "Release check" at the top of the draft: who tested, that `SHA256SUMS` passed,
+   OK to publish. Report what you checked so they can fill it in; don't edit the draft yourself.
+2. Publish in Figma from that folder and check that the public plugin shows the new version.
+3. Publish the draft GitHub Release. That records the deploy in Sentry, with no further
+   approval.
+4. Post in #proj-figma-plugin that the version is live.
+
+## 6. Watch after publishing
+
+Check that Sentry shows the deploy `plugin@<version>` for release `figma-tokens@<version>`.
+Over the next day, look for new errors in that release. If users hit a regression, the release
+doc's rollback steps apply: a corrective patch, or the previous zip from its Release run's
+artifacts (kept 90 days).

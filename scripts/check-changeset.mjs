@@ -16,9 +16,12 @@ export const SKIP_LABEL = 'no-changeset';
 export const PLUGIN_DIR = 'packages/tokens-studio-for-figma';
 const BUMPS = ['patch', 'minor', 'major'];
 
-// Files that end up in the published plugin. Tests, stories and mocks don't.
+// Files that end up in the published plugin, or decide what goes into it (the webpack config
+// sets the env values, loaders and chunks). Tests, stories and mocks don't. A build tweak users
+// won't notice carries the no-changeset label.
 export function isShippedFile(file) {
   if (file === `${PLUGIN_DIR}/manifest.json`) return true;
+  if (file === `${PLUGIN_DIR}/webpack.config.js`) return true;
   if (!file.startsWith(`${PLUGIN_DIR}/src/`)) return false;
   return !/(__tests__|__mocks__|__snapshots__)\/|\.(test|spec|stories)\.[jt]sx?$/.test(file);
 }
