@@ -1042,26 +1042,38 @@ export const tokenState = createModel<RootModel>()({
 
       reorderStudioTokenSets(dispatch, rootState, data);
     },
-    setTokenData(payload: SetTokenDataPayload) {
+    setTokenData(payload: SetTokenDataPayload, rootState) {
       // When tokens update we set the format to the format that we parsed
       dispatch.tokenState.setTokenFormat(TokenFormat.format);
 
       if (payload.shouldUpdate) {
-        dispatch.tokenState.updateDocument();
+        dispatch.tokenState.updateDocument({ shouldUpdateNodes: rootState.settings.updateMode !== UpdateMode.DOCUMENT });
       }
     },
     setServerResolvedTokens() {
       // Sync stored values only; layers update through explicit Apply actions
       dispatch.tokenState.updateDocument({ shouldUpdateNodes: false, updateRemote: false });
     },
-    toggleUsedTokenSet() {
-      dispatch.tokenState.updateDocument({ updateRemote: false });
+    toggleUsedTokenSet(_payload: unknown, rootState) {
+      // Updating every layer in the document waits for Apply
+      dispatch.tokenState.updateDocument({
+        updateRemote: false,
+        shouldUpdateNodes: rootState.settings.updateMode !== UpdateMode.DOCUMENT,
+      });
     },
-    toggleManyTokenSets() {
-      dispatch.tokenState.updateDocument({ updateRemote: false });
+    toggleManyTokenSets(_payload: unknown, rootState) {
+      // Updating every layer in the document waits for Apply
+      dispatch.tokenState.updateDocument({
+        updateRemote: false,
+        shouldUpdateNodes: rootState.settings.updateMode !== UpdateMode.DOCUMENT,
+      });
     },
-    toggleTreatAsSource() {
-      dispatch.tokenState.updateDocument({ updateRemote: false });
+    toggleTreatAsSource(_payload: unknown, rootState) {
+      // Updating every layer in the document waits for Apply
+      dispatch.tokenState.updateDocument({
+        updateRemote: false,
+        shouldUpdateNodes: rootState.settings.updateMode !== UpdateMode.DOCUMENT,
+      });
     },
     duplicateToken(payload: DuplicateTokenPayload, rootState) {
       dispatch.tokenState.updateDocument({ shouldUpdateNodes: false });
