@@ -18,6 +18,7 @@ export const SharedPluginDataKeys = Object.freeze({
     isCompressed: 'isCompressed',
     variableExportSettings: 'variableExportSettings',
     selectedExportThemes: 'selectedExportThemes',
+    lastExport: 'lastExport',
     ...Properties,
   },
 });

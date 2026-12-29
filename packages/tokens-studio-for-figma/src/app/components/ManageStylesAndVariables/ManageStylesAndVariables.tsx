@@ -21,14 +21,29 @@ import { ExportTokenSet } from '@/types/ExportTokenSet';
 import { TokenSetStatus } from '@/constants/TokenSetStatus';
 import { Dispatch } from '@/app/store';
 import { TokenTypes } from '@/constants/TokenTypes';
+import { useRunExport } from '@/app/hooks/useRunExport';
+import { useExportStatus } from '@/app/hooks/useExportStatus';
+import { useFigmaWriteStore } from '@/app/store/useFigmaWriteStore';
+import { ExportChangesList } from '../FigmaSync/ExportChangesList';
+import { solidButtonCss } from '../upsellStyles';
 
 export default function ManageStylesAndVariables({ showModal, setShowModal }: { showModal: boolean, setShowModal: (show: boolean) => void }) {
   const { t } = useTranslation(['manageStylesAndVariables']);
 
   const canUseThemes = useCanUseThemes();
 
-  const [showOptions, setShowOptions] = React.useState(true);
-  const [activeTab, setActiveTab] = React.useState<'useThemes' | 'useSets'>(canUseThemes ? 'useThemes' : 'useSets');
+  // Opened from the footer status, the export shows the changes first, and starts on the tab the last export used,
+  // so the count on the button describes the export the button runs.
+  const [{ fromStatus, lastExportSource }] = React.useState(() => {
+    const { exportFromStatus, record } = useFigmaWriteStore.getState();
+    return { fromStatus: exportFromStatus, lastExportSource: exportFromStatus ? record?.source : undefined };
+  });
+  const [showOptions, setShowOptions] = React.useState(!fromStatus);
+  const [activeTab, setActiveTab] = React.useState<'useThemes' | 'useSets'>(
+    lastExportSource === 'sets' || !canUseThemes ? 'useSets' : 'useThemes',
+  );
+  const exportStatus = useExportStatus();
+  const pendingChanges = exportStatus?.state === 'changes' ? exportStatus.changes.length : 0;
 
   const allSets = useSelector(allTokenSetsSelector);
   const themes = useSelector(themesListSelector);
@@ -58,6 +73,7 @@ export default function ManageStylesAndVariables({ showModal, setShowModal }: { 
     removeVariablesFromToken,
   } = useTokens();
   const { confirm } = useConfirm<string[]>();
+  const runExport = useRunExport();
   const allTokens = useSelector(tokensSelector);
 
   // Save selected themes when they change and update redux state
@@ -132,14 +148,19 @@ export default function ManageStylesAndVariables({ showModal, setShowModal }: { 
 
     setShowModal(false);
     if (activeTab === 'useSets') {
-      await createVariablesFromSets(selectedSets);
-      await createStylesFromSelectedTokenSets(selectedSets);
+      const sources = selectedSets.filter((s) => s.status !== TokenSetStatus.DISABLED).map((s) => s.set);
+      await runExport({ source: 'sets', sources }, async () => {
+        await createVariablesFromSets(selectedSets);
+        await createStylesFromSelectedTokenSets(selectedSets);
+      });
     } else if (activeTab === 'useThemes') {
-      await createVariablesFromThemes(selectedThemes);
-      await createStylesFromSelectedThemes(selectedThemes);
+      await runExport({ source: 'themes', sources: selectedThemes }, async () => {
+        await createVariablesFromThemes(selectedThemes);
+        await createStylesFromSelectedThemes(selectedThemes);
+      });
     }
   }, [
-    setShowModal, activeTab, selectedThemes, selectedSets,
+    setShowModal, activeTab, selectedThemes, selectedSets, runExport,
     createVariablesFromSets, createStylesFromSelectedTokenSets,
     createVariablesFromThemes, createStylesFromSelectedThemes,
     gradientTokensWithStaleVariable, confirm, removeVariablesFromToken, t,
@@ -180,14 +201,15 @@ export default function ManageStylesAndVariables({ showModal, setShowModal }: { 
               <Button variant="secondary" icon={<SlidersIcon />} id="manageStyles-button-options" onClick={handleShowOptions}>
                 {t('actions.options')}
               </Button>
-              <Button variant="primary" id="pullDialog-button-override" onClick={handleExportToFigma} disabled={!canExportToFigma}>
-                {t('actions.export')}
+              <Button variant="primary" id="pullDialog-button-override" onClick={handleExportToFigma} disabled={!canExportToFigma} css={solidButtonCss}>
+                {pendingChanges > 0 ? t('actions.exportChanges', { count: pendingChanges }) : t('actions.export')}
               </Button>
             </Stack>
           </Stack>
   )}
         stickyFooter
       >
+        <ExportChangesList />
         <Tabs defaultValue={activeTab}>
           <Tabs.List>
             {/* eslint-disable-next-line react/jsx-no-bind */}

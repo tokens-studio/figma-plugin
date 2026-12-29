@@ -15,7 +15,19 @@
   "createThemes": "Create Themes",
   "getPRO": "Get PRO",
   "manageThemes": "Manage Themes",
-  "changeSets": "Change Sets"
+  "changeSets": "Change Sets",
+  "exportChanges_one": "Export {{count}} change",
+  "exportChanges_other": "Export {{count}} changes"
+},
+"changes": {
+  "inSync": "Figma matches the tokens. Last export {{since}}.",
+  "summary_one": "{{count}} change since the last export · {{since}}",
+  "summary_other": "{{count}} changes since the last export · {{since}}",
+  "settings": "export settings or themes changed",
+  "more": "and {{count}} more",
+  "justNow": "just now",
+  "minutesAgo": "{{count}} min ago",
+  "hoursAgo": "{{count}} h ago"
 },
 "docs": {
   "exportToFigmaOptions": "Export to Figma: Options",
