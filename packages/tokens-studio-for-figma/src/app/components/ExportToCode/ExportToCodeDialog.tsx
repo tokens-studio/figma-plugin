@@ -4,8 +4,8 @@ import { Button, Stack } from '@tokens-studio/ui';
 import { styled } from '@/stitches.config';
 import Modal from '../Modal';
 import { track } from '@/utils/analytics';
-import { TEAM_PRICE_PER_EDITOR_EUR } from '@/constants/StudioPricing';
 import { useShowStudioUpsell } from '@/app/hooks/useShowStudioUpsell';
+import { formatPrice, usePlanCatalog } from '../Subscription/planCatalog';
 import { STUDIO_URL, studioLink } from '../StudioDoor';
 import { solidButtonCss } from '../upsellStyles';
 import {
@@ -174,6 +174,9 @@ export function ExportToCodeDialog({ onClose }: Props) {
   const { t } = useTranslation(['tokens']);
   const showUpsell = useShowStudioUpsell();
   const [step, setStep] = React.useState(0);
+  // Only the offer shows a price. If the catalog can't be loaded the offer goes without one.
+  const { catalog } = usePlanCatalog(showUpsell);
+  const team = catalog?.team;
 
   React.useEffect(() => {
     track('Export To Code Steps Opened');
@@ -195,7 +198,9 @@ export function ExportToCodeDialog({ onClose }: Props) {
       picture: <TeamOffer />,
       title: t('exportToCode.offerTitle'),
       body: t('exportToCode.offerBody'),
-      fine: t('exportToCode.offerPrice', { price: TEAM_PRICE_PER_EDITOR_EUR.yearly }),
+      fine: team && t(`exportToCode.offerPrice.${team.pricedPerEditor ? 'perEditor' : 'perPlan'}`, {
+        price: formatPrice(team.price.yearly, team.currency),
+      }),
     }] : []),
   ];
   // The plan can load while the dialog is open and take the offer away, so stay within the steps there are.
