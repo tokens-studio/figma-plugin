@@ -1003,4 +1003,57 @@ describe('pullStyles', () => {
       ]),
     );
   });
+
+  describe('a theme that also selects the set of another mode', () => {
+    const themesSelectingDefault = [
+      {
+        id: 'collection-1-default',
+        name: 'Default',
+        group: 'Collection 1',
+        selectedTokenSets: { 'Collection 1/Default': 'enabled' },
+        $figmaStyleReferences: {},
+        $figmaModeId: '1:0',
+        $figmaCollectionId: 'VariableID:1:0',
+      },
+      {
+        id: 'collection-1-dark',
+        name: 'Dark',
+        group: 'Collection 1',
+        selectedTokenSets: { 'Collection 1/Default': 'source', 'Collection 1/Dark': 'enabled' },
+        $figmaStyleReferences: {},
+        $figmaModeId: '1:1',
+        $figmaCollectionId: 'VariableID:1:0',
+      },
+    ];
+
+    beforeEach(() => {
+      (AsyncMessageChannel.PluginInstance.message as jest.Mock).mockResolvedValueOnce({ themes: themesSelectingDefault });
+      global.figma.variables.getVariableCollectionByIdAsync = jest.fn().mockResolvedValue({
+        id: 'VariableID:1:0',
+        name: 'Collection 1',
+        modes: [
+          { name: 'Default', modeId: '1:0' },
+          { name: 'Dark', modeId: '1:1' },
+        ],
+      });
+    });
+
+    it('does not read that set as a renamed one while its mode still exists', async () => {
+      await pullVariables({ useDimensions: false, useRem: false }, [], true);
+
+      expect(notifyRenamedCollectionsSpy).not.toHaveBeenCalled();
+    });
+
+    it('does not read that set as a renamed one when only the other mode is imported', async () => {
+      await pullVariables({
+        useDimensions: false,
+        useRem: false,
+        selectedCollections: {
+          'VariableID:1:0': { name: 'Collection 1', selectedModes: ['1:1'] },
+        },
+      }, [], true);
+
+      expect(notifyRenamedCollectionsSpy).not.toHaveBeenCalled();
+    });
+  });
 });

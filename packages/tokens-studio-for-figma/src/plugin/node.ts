@@ -1,5 +1,6 @@
 import compact from 'just-compact';
 import { CollapsedTokenSetsProperty } from '@/figmaStorage/CollapsedTokenSetsProperty';
+import type { FigmaStorageProperty } from '@/figmaStorage/FigmaStorageProperty';
 import { NodeTokenRefMap } from '@/types/NodeTokenRefMap';
 import { AnyTokenList, SingleToken, TokenStore } from '@/types/tokens';
 import { isSingleToken } from '@/utils/is';
@@ -120,6 +121,12 @@ export async function getSavedStorageType(): Promise<StorageType> {
   return { provider: StorageProviderType.LOCAL };
 }
 
+// Releases before 2.5.1 stored plain JSON. Later ones set the compressed flag before they saved the tokens, so if Figma
+// rejected that save, the file still holds plain JSON.
+async function readStoredTokens<V>(property: FigmaStorageProperty<V>, isCompressed: boolean) {
+  return await property.read(figma.root, isCompressed) ?? (isCompressed ? property.read(figma.root, false) : null);
+}
+
 export async function getTokenData(): Promise<{
   values: TokenStore['values'];
   themes: ThemeObjectsList
@@ -139,8 +146,8 @@ export async function getTokenData(): Promise<{
     const prefix = `${fileKey}/tokens`;
 
     if (storageType.provider === StorageProviderType.LOCAL) {
-      values = await ValuesProperty.read(figma.root, isCompressed) ?? {};
-      themes = await ThemesProperty.read(figma.root, isCompressed) ?? [];
+      values = await readStoredTokens(ValuesProperty, isCompressed) ?? {};
+      themes = await readStoredTokens(ThemesProperty, isCompressed) ?? [];
     } else {
       values = await ClientStorageProperty.read(`${prefix}/values`) ?? {};
       themes = await ClientStorageProperty.read(`${prefix}/themes`) ?? [];

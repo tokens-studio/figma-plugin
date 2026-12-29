@@ -1,3 +1,4 @@
+import { compressToUTF16 } from 'lz-string';
 import { checkStorageSize } from '../checkStorageSize';
 import sampleTokens from '../../../cypress/fixtures/sample_tokens.json';
 
@@ -5,7 +6,9 @@ describe('checkStorageSize', () => {
   it('should calculate correct size for large token set', () => {
     const result = checkStorageSize(sampleTokens);
 
-    expect(result).toBe(153.7);
+    // What Figma stores: UTF-8 bytes of the compressed string
+    expect(result).toBe(225.6);
+    expect(result).toBe(Number((Buffer.byteLength(compressToUTF16(JSON.stringify(sampleTokens)), 'utf8') / 1024).toFixed(1)));
   });
 
   it('should calculate size for empty tokens', () => {

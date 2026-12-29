@@ -1,6 +1,6 @@
 {
   "name": "@tokens-studio/figma-plugin",
-  "version": "2.13.5",
+  "version": "2.14.0",
   "description": "Tokens Studio plugin for Figma",
   "license": "MIT",
   "private": true,
