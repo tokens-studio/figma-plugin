@@ -7,6 +7,8 @@
 // boundary must go through `lookupBySanitized` — comparing a sanitized key
 // against a raw-keyed map silently misses and creates duplicates server-side.
 
+import { toStudioTokenType } from '@/utils/tokensStudio/normalizeTokenType';
+
 // eslint-disable-next-line no-control-regex
 const UNSAFE_CHARS = /[{}\x00-\x1F\x7F]/g;
 
@@ -188,12 +190,21 @@ export function convertLegacyRgbaForStudio(value: unknown): unknown {
   return `set_alpha(${toBracedReference(color)}, ${alpha})`;
 }
 
-// Applied to every token written to Studio (see pushToTokensStudioOAuth).
+// Applied to every token written to Studio (see pushToTokensStudioOAuth): converts the value and
+// gives the type Studio's name for it.
 export function convertTokenValueForStudio<T>(token: T): T {
-  if (!token || typeof token !== 'object' || !('value' in token)) return token;
-  const { value } = token as unknown as { value: unknown };
-  const converted = convertLegacyRgbaForStudio(value);
-  return converted === value ? token : { ...token, value: converted };
+  if (!token || typeof token !== 'object') return token;
+  const { value, type } = token as unknown as { value?: unknown; type?: unknown };
+  let result = token;
+  if ('value' in token) {
+    const converted = convertLegacyRgbaForStudio(value);
+    if (converted !== value) result = { ...result, value: converted };
+  }
+  if (typeof type === 'string') {
+    const studioType = toStudioTokenType(type);
+    if (studioType !== type) result = { ...result, type: studioType };
+  }
+  return result;
 }
 
 // Tokens missing a parent, or whose name/parent normalize to empty, or whose
