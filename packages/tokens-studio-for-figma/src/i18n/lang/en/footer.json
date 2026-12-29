@@ -4,5 +4,12 @@
   "feedback": "Feedback",
   "pullFrom": "Pull from {{provider}}",
   "pushTo": "Push to {{provider}}",
-  "goTo": "Go to {{provider}}"
+  "goTo": "Go to {{provider}}",
+  "figmaStatus": {
+    "inSync": "In sync",
+    "changes_one": "{{count}} change not in Figma",
+    "changes_other": "{{count}} changes not in Figma",
+    "settingsChanged": "Export settings changed",
+    "tooltip": "Compared with the last export to Figma"
+  }
 }
