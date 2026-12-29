@@ -257,6 +257,9 @@ describe('AppContainer (integration)', () => {
             <AppContainer {...params} />
           </Provider>,
         );
+        // A first launch shows the launch screen, and the onboarding flow after it.
+        fireEvent.click(await result.findByTestId('launch-screen-continue', {}, { timeout: 10000 }));
+        expect(await result.findByText('welcome')).not.toBeUndefined();
         await waitFor(async () => {
           expect(await result.findByText('gettingStarted')).not.toBeUndefined();
         }, { timeout: 10000 });

@@ -1,0 +1,28 @@
+<!-- Reference token values: picking another token while typing in curly brackets. -->
+<div class="ch" data-hue="pink">
+  <span class="ch-ground" data-shape="star-8" style="--ch-ground-x:76%;--ch-ground-y:52%"></span>
+  <div class="ch-stage"><div class="s">
+
+<div class="ch-card tok"><div class="ch-row ch-row--head"><span class="ch-mono n">button.background</span></div>
+<div class="val"><i class="ch-swatch" style="background:#e53e3e"></i><span class="ch-mono">{colors.red<u></u></span></div></div>
+<div class="ch-card dd"><div class="o "><i class="ch-swatch" style="background:#feb2b2"></i><span class="ch-mono">colors.<b>red.300</b></span><span class="ch-mono ch-muted ch-end">#FEB2B2</span></div><div class="o "><i class="ch-swatch" style="background:#f56565"></i><span class="ch-mono">colors.<b>red.400</b></span><span class="ch-mono ch-muted ch-end">#F56565</span></div><div class="o on"><i class="ch-swatch" style="background:#e53e3e"></i><span class="ch-mono">colors.<b>red.500</b></span><span class="ch-mono ch-muted ch-end">#E53E3E</span></div><div class="o "><i class="ch-swatch" style="background:#c53030"></i><span class="ch-mono">colors.<b>red.600</b></span><span class="ch-mono ch-muted ch-end">#C53030</span></div></div>
+  </div></div>
+</div>
+<style>
+  .ch-ground { -webkit-mask: var(--ch-shape) center / contain no-repeat; }
+  .s { position: relative; width: 460px; height: 230px; }
+  .s > * { position: absolute; }
+  .lab { font: 500 10px/1 Geist; color: var(--ch-muted); margin: 9px 0 5px; }
+  .ramp { display: flex; gap: 4px; }
+  .ramp i { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 12%); }
+
+  .tok { left: 34px; top: 28px; width: 340px; height: 230px; transform: rotate(-3deg); }
+  .n { font-size: 13px; }
+  .val { display: flex; align-items: center; gap: 10px; margin: 2px 14px; height: 36px; padding: 0 12px; border-radius: 8px; box-shadow: inset 0 0 0 2px var(--ch-accent); }
+  .val .ch-mono { font-size: 13px; }
+  .val u { display: inline-block; width: 1.5px; height: 14px; margin-left: 2px; background: var(--ch-fg); vertical-align: -2px; }
+  .dd { left: 104px; top: 106px; width: 328px; height: 160px; padding: 6px; transform: rotate(-3deg); }
+  .o { display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 10px; border-radius: 7px; }
+  .o .ch-mono { font-size: 12px; } .o b { font-weight: 700; }
+  .o.on { background: var(--ch-tint); }
+</style>

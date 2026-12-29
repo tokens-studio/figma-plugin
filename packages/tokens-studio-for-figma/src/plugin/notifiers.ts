@@ -98,6 +98,7 @@ export type SavedSettings = {
   seenGenericVersionedHeaderMigrationDialog?: boolean;
   seenTermsUpdate2026?: boolean;
   seenTermsUpdate2026Subprocessors?: boolean;
+  launchScreenPending?: boolean;
   dismissedSubscriptionBanners?: string[];
   bitbucketSecurityNoticeViews2026?: number;
 };
@@ -140,6 +141,7 @@ export function notifyUISettings(
     seenGenericVersionedHeaderMigrationDialog,
     seenTermsUpdate2026,
     seenTermsUpdate2026Subprocessors,
+    launchScreenPending,
     dismissedSubscriptionBanners,
     bitbucketSecurityNoticeViews2026,
   }: SavedSettings,
@@ -184,6 +186,7 @@ export function notifyUISettings(
       seenGenericVersionedHeaderMigrationDialog,
       seenTermsUpdate2026,
       seenTermsUpdate2026Subprocessors,
+      launchScreenPending,
       dismissedSubscriptionBanners,
       bitbucketSecurityNoticeViews2026,
     },

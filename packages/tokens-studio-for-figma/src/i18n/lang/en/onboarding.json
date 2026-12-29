@@ -4,13 +4,15 @@
   "next": "Next",
   "readMore": "Read more",
   "welcome": "Welcome!",
-  "welcomeText": "Hey there, awesome to have you with us. Tokens Studio for Figma allows you to use design tokens in Figma and sync those to an external source of truth, for example GitHub.",
+  "welcomeText": "Great to have you with us. With Tokens Studio for Figma you create design tokens, apply them to your designs and export them as Figma styles and variables. Sync them with Tokens Studio or a Git provider such as GitHub to keep design and code aligned.",
   "createTokens": "Create tokens",
-  "createTokensText": "Start by creating your tokens, a good place to start is your colors. You can even import your existing styles!",
+  "createTokensText": "Start by creating your tokens. Your colors are a good place to begin. You can also import the styles and variables you already have in Figma.",
   "reference": "Reference token values",
   "referenceText": "Use your token values inside other tokens by writing them inside curly brackets: {colors.red.500} — that way you are able to reuse your tokens.",
   "apply": "Apply tokens to a layer",
   "applyText": "Select a layer in Figma and left-click any token to apply that token on it. Depending on the type of token you clicked on, a different action is performed. Right-click tokens for a context menu to choose what you want to apply.",
+  "studio": "Take your tokens beyond Figma",
+  "studioText": "Need your tokens in code? Our Studio platform exports them to CSS, SCSS, TypeScript and more. You can also work on branches, publish versioned releases and give AI tools access through MCP.",
   "knowMore": "Want to know more?",
   "knowMoreText": "Check out the Docs to find even more knowledge and guides. If there’s anything you’re struggling with, let us know on Slack!"
 }

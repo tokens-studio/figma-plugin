@@ -61,6 +61,7 @@ export interface SettingsState {
   seenGenericVersionedHeaderMigrationDialog?: boolean;
   seenTermsUpdate2026?: boolean;
   seenTermsUpdate2026Subprocessors?: boolean;
+  launchScreenPending?: boolean;
   // Plan banners the user closed in the Subscription tab, by banner key
   dismissedSubscriptionBanners?: string[];
   bitbucketSecurityNoticeViews2026?: number;
@@ -83,6 +84,7 @@ export const settings = createModel<RootModel>()({
     seenGenericVersionedHeaderMigrationDialog: false,
     seenTermsUpdate2026: false,
     seenTermsUpdate2026Subprocessors: false,
+    launchScreenPending: false,
     dismissedSubscriptionBanners: [],
     bitbucketSecurityNoticeViews2026: 0,
     language: 'en',
@@ -264,6 +266,12 @@ export const settings = createModel<RootModel>()({
         seenTermsUpdate2026Subprocessors: payload,
       };
     },
+    setLaunchScreenPending(state, payload: boolean) {
+      return {
+        ...state,
+        launchScreenPending: payload,
+      };
+    },
     dismissSubscriptionBanner(state, payload: string) {
       const dismissed = state.dismissedSubscriptionBanners ?? [];
       return {
@@ -352,6 +360,9 @@ export const settings = createModel<RootModel>()({
       setUI(rootState.settings);
     },
     setSeenTermsUpdate2026Subprocessors: (payload: boolean, rootState) => {
+      setUI(rootState.settings);
+    },
+    setLaunchScreenPending: (payload: boolean, rootState) => {
       setUI(rootState.settings);
     },
     dismissSubscriptionBanner: (payload: string, rootState) => {

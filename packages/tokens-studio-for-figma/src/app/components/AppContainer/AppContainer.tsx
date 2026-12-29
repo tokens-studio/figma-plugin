@@ -1,11 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import TermsUpdateModal from '../TermsUpdateModal';
 import LegacyLicenseSignInNotice from '../LegacyLicenseSignInNotice';
 import App from '../App';
 import FigmaLoading from '../FigmaLoading';
+import LaunchScreen from '../LaunchScreen/LaunchScreen';
+import { OAuthDeviceCodeModal } from '../Login/OAuthDeviceCodeModal';
+import { useAuthStore } from '@/app/store/useAuthStore';
+import { TOKENS_STUDIO_APP_URL } from '@/constants/TokensStudio';
 import { AsyncMessageTypes, StartupMessage } from '@/types/AsyncMessages';
-import type { Dispatch } from '@/app/store';
+import type { Dispatch, RootState } from '@/app/store';
 import { Tabs } from '@/constants/Tabs';
 import { AsyncMessageChannel } from '@/AsyncMessageChannel';
 import { useStartupProcess } from './useStartupProcess';
@@ -42,11 +46,50 @@ const applicationInitStepLabels = {
 };
 
 export const AppContainer = (params: Props) => {
-  const { authData } = params;
+  const { authData, lastOpened } = params;
   const { isDarkTheme } = useFigmaTheme();
   const dispatch = useDispatch<Dispatch>();
   const startupProcess = useStartupProcess(params);
   const [showLoadingScreen, setShowLoadingScreen] = useState(true);
+  const launchScreenPending = useSelector((state: RootState) => state.settings.launchScreenPending);
+
+  const handleCreateAccount = useCallback(() => {
+    window.open(`https://${TOKENS_STUDIO_APP_URL}/register`, '_blank');
+  }, []);
+
+  const {
+    loginWithOAuth, isAuthenticated, isLoading: isLoggingIn, error: loginError,
+  } = useAuthStore();
+
+  // New users keep seeing the launch screen until they log in or continue without an account.
+  const showLaunchScreen = !isAuthenticated && !!launchScreenPending;
+
+  // Decides once, as loading ends, whether this is a new user. It uses the startup param (0 only on the
+  // first-ever launch) because "Reset onboarding" sets lastOpened in the store back to 0 mid-session.
+  const finishLoading = useCallback(() => {
+    if (!showLoadingScreen) return;
+    // Read from the store, so a sign-in restored during startup doesn't re-run the startup effect.
+    if (lastOpened === 0 && !useAuthStore.getState().isAuthenticated) dispatch.settings.setLaunchScreenPending(true);
+    setShowLoadingScreen(false);
+  }, [dispatch, showLoadingScreen, lastOpened]);
+
+  const handleContinueWithoutAccount = useCallback(() => {
+    dispatch.settings.setLaunchScreenPending(false);
+  }, [dispatch]);
+
+  const handleLogIn = useCallback(async () => {
+    try {
+      await loginWithOAuth();
+    } catch (error) {
+      // Error is already handled in the store
+      console.error('OAuth login failed:', error);
+    }
+  }, [loginWithOAuth]);
+
+  // A completed login (on startup or via Log In) clears the pending launch screen.
+  useEffect(() => {
+    if (isAuthenticated && launchScreenPending) dispatch.settings.setLaunchScreenPending(false);
+  }, [dispatch, isAuthenticated, launchScreenPending]);
 
   const handleCancelLoadingScreen = useCallback(() => {
     startupProcess.cancelToken.cancel();
@@ -55,8 +98,8 @@ export const AppContainer = (params: Props) => {
       type: AsyncMessageTypes.CANCEL_OPERATION,
     });
 
-    setShowLoadingScreen(false);
-  }, [dispatch, startupProcess]);
+    finishLoading();
+  }, [dispatch, startupProcess, finishLoading]);
 
   const handlePerformStartup = useCallback(async () => {
     if (
@@ -70,9 +113,9 @@ export const AppContainer = (params: Props) => {
         await startupProcess.next();
       }
     } else if (startupProcess.isComplete) {
-      setShowLoadingScreen(false);
+      finishLoading();
     }
-  }, [startupProcess]);
+  }, [startupProcess, finishLoading]);
 
   useEffect(() => {
     handlePerformStartup();
@@ -97,7 +140,18 @@ export const AppContainer = (params: Props) => {
         label={startupProcess.currentStep ? applicationInitStepLabels[startupProcess.currentStep] : undefined}
         onCancel={handleCancelLoadingScreen}
       >
-        <App />
+        {showLaunchScreen ? (
+          <>
+            <LaunchScreen
+              onCreateAccount={handleCreateAccount}
+              onLogIn={handleLogIn}
+              onContinueWithoutAccount={handleContinueWithoutAccount}
+              isLoggingIn={isLoggingIn}
+              error={loginError}
+            />
+            <OAuthDeviceCodeModal />
+          </>
+        ) : <App />}
       </FigmaLoading>
       <Initiator />
       <ConfirmDialog />
@@ -107,7 +161,8 @@ export const AppContainer = (params: Props) => {
         !showLoadingScreen && <PullDialog />
       }
       <WindowResizer />
-      <OnboardingFlow />
+      {/* On a first launch, wait until the loading and launch screens are gone. */}
+      {!showLoadingScreen && !showLaunchScreen && <OnboardingFlow />}
       <SecondScreenSync />
       <AuthModal />
       <BitbucketMigrationDialog />
