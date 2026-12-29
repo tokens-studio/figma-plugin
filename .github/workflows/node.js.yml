@@ -25,11 +25,11 @@ jobs:
       pull-requests: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
       - name: Setup Node.js environment
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
-          node-version: "18.x"
+          node-version: "22.x"
           cache: yarn
           cache-dependency-path: "**/yarn.lock"
       - name: Install dependencies
@@ -73,17 +73,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
       - name: Setup Node.js environment
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
-          node-version: "18.x"
+          node-version: "22.x"
           cache: yarn
           cache-dependency-path: "**/yarn.lock"
       - name: Install dependencies
         run: yarn  --frozen-lockfile  --immutable
       - name: Run test command
         run: npm run test
+      - name: Test the release scripts
+        run: yarn test:scripts
   coverage:
     name: Test coverage
     continue-on-error: true
@@ -95,11 +97,11 @@ jobs:
       pull-requests: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
       - name: Setup Node.js environment
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
-          node-version: "18.x"
+          node-version: "22.x"
           cache: yarn
           cache-dependency-path: "**/yarn.lock"
       - name: Install dependencies
@@ -118,11 +120,11 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
       - name: Setup Node.js environment
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
-          node-version: "18.x"
+          node-version: "22.x"
           cache: yarn
           cache-dependency-path: "**/yarn.lock"
       - name: Install dependencies
@@ -138,11 +140,11 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
       - name: Setup Node.js environment
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
-          node-version: "18.x"
+          node-version: "22.x"
           cache: yarn
           cache-dependency-path: "**/yarn.lock"
       - name: Install dependencies

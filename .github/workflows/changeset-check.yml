@@ -1,0 +1,34 @@
+# Fails a PR that changes what plugin users get without adding a changeset,
+# and any PR whose changesets can't be read. A PR users won't notice carries
+# the `no-changeset` label instead. See scripts/check-changeset.mjs.
+
+name: Changeset
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  changeset:
+    name: Changeset check
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Setup Node.js environment
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+      - name: Test the release scripts
+        run: node --test scripts/release-scripts.test.mjs
+      - name: Check for a changeset
+        env:
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          PR_BRANCH: ${{ github.head_ref }}
+          BASE_REF: origin/${{ github.base_ref }}
+        run: node scripts/check-changeset.mjs --base "$BASE_REF"
