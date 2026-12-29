@@ -92,7 +92,6 @@ export type SavedSettings = {
   shouldSwapFigmaModes: boolean;
   baseFontSize: string;
   aliasBaseFontSize: string;
-  storeTokenIdInJsonEditor: boolean;
   tokenFormat: TokenFormatOptions;
   autoApplyThemeOnDrop: boolean;
   seenGenericVersionedHeaderMigrationDialog?: boolean;
@@ -132,7 +131,6 @@ export function notifyUISettings(
     shouldSwapFigmaModes,
     baseFontSize,
     aliasBaseFontSize,
-    storeTokenIdInJsonEditor,
     tokenFormat,
     renameExistingStylesAndVariables,
     removeStylesAndVariablesWithoutConnection,
@@ -176,7 +174,6 @@ export function notifyUISettings(
       shouldSwapFigmaModes,
       baseFontSize,
       aliasBaseFontSize,
-      storeTokenIdInJsonEditor,
       tokenFormat,
       renameExistingStylesAndVariables,
       removeStylesAndVariablesWithoutConnection,

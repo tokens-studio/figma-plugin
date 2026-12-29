@@ -16,7 +16,6 @@ type Options = {
   expandShadow?: boolean;
   expandComposition?: boolean;
   expandBorder?: boolean;
-  storeTokenIdInJsonEditor?: boolean
 };
 
 export default function formatTokens({
@@ -29,14 +28,13 @@ export default function formatTokens({
   expandShadow = false,
   expandComposition = false,
   expandBorder = false,
-  storeTokenIdInJsonEditor = false,
 }: Options) {
   const nestUnderParent = includeAllTokens ? true : includeParent;
 
   const tokenObj = {};
   tokenSets.forEach((tokenSet) => {
     tokens[tokenSet]?.forEach((token) => {
-      const { name, ...tokenWithoutName } = removeTokenId(token, !storeTokenIdInJsonEditor);
+      const { name, ...tokenWithoutName } = removeTokenId(token);
 
       const convertedToFormat = convertTokenToFormat(tokenWithoutName);
       // set type of group level

@@ -7,7 +7,6 @@ import usePushDialog from '@/app/hooks/usePushDialog';
 import { notifyToUI } from '@/plugin/notifiers';
 import {
   activeThemeSelector,
-  storeTokenIdInJsonEditorSelector,
   localApiStateSelector, themesListSelector, tokensSelector, usedTokenSetSelector,
 } from '@/selectors';
 import { GitlabTokenStorage } from '@/storage/GitlabTokenStorage';
@@ -48,7 +47,6 @@ export function useGitLab() {
   const localApiState = useSelector(localApiStateSelector) as GitlabCredentials;
   const usedTokenSet = useSelector(usedTokenSetSelector);
   const activeTheme = useSelector(activeThemeSelector);
-  const storeTokenIdInJsonEditor = useSelector(storeTokenIdInJsonEditorSelector);
   const isProUser = useIsProUser();
   const dispatch = useDispatch<Dispatch>();
 
@@ -84,7 +82,6 @@ export function useGitLab() {
           metadata,
         }, {
           commitMessage,
-          storeTokenIdInJsonEditor,
         });
         const latestCommitDate = await storage.getLatestCommitDate();
         dispatch.uiState.setLocalApiState({ ...localApiState, branch: customBranch } as GitlabCredentials);
@@ -147,7 +144,6 @@ export function useGitLab() {
     usedTokenSet,
     activeTheme,
     isProUser,
-    storeTokenIdInJsonEditor,
   ]);
 
   const checkAndSetAccess = useCallback(async ({

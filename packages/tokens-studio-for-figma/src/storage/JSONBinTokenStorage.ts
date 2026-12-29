@@ -8,7 +8,6 @@ import {
 import { singleFileSchema } from './schemas/singleFileSchema';
 import { SystemFilenames } from '@/constants/SystemFilenames';
 import { ErrorMessages } from '@/constants/ErrorMessages';
-import { SaveOption } from './FileTokenStorage';
 import { retryHttpRequest } from '@/utils/retryWithBackoff';
 
 type JsonBinMetadata = Partial<{
@@ -27,7 +26,7 @@ const jsonbinSchema = singleFileSchema.extend({
   updatedAt: z.string().optional(),
 });
 
-export class JSONBinTokenStorage extends RemoteTokenStorage<JsonBinMetadata, SaveOption> {
+export class JSONBinTokenStorage extends RemoteTokenStorage<JsonBinMetadata> {
   private id: string;
 
   private secret: string;

@@ -53,12 +53,9 @@ export type RemoteTokenStorageFile<Metadata = unknown> =
   | RemoteTokenStorageThemesFile
   | RemoteTokenStorageMetadataFile<Metadata>;
 
-type RemoteStorageSaveOptions = {
-  storeTokenIdInJsonEditor: boolean;
-};
 export abstract class RemoteTokenStorage<
   Metadata = unknown,
-  SaveOptions extends RemoteStorageSaveOptions = { storeTokenIdInJsonEditor: boolean },
+  SaveOptions = unknown,
 > {
   public abstract write(files: RemoteTokenStorageFile<Metadata>[], saveOptions?: SaveOptions): Promise<boolean>;
   public abstract read(): Promise<RemoteTokenStorageFile<Metadata>[] | RemoteTokenstorageErrorMessage>;
@@ -82,12 +79,12 @@ export abstract class RemoteTokenStorage<
     };
   }
 
-  public async save(data: RemoteTokenStorageData<Metadata>, saveOptions: SaveOptions): Promise<boolean> {
+  public async save(data: RemoteTokenStorageData<Metadata>, saveOptions?: SaveOptions): Promise<boolean> {
     const files: RemoteTokenStorageFile<Metadata>[] = [];
     // First we'll convert the incoming data into files
     // in this generic implementation we will ignore whether multi file is enabled or not (ie for Github)
     // how these "files" are written is up to the read and write implementation
-    const tokenSetObjects = convertTokensToObject({ ...data.tokens }, saveOptions.storeTokenIdInJsonEditor);
+    const tokenSetObjects = convertTokensToObject({ ...data.tokens });
     Object.entries(tokenSetObjects).forEach(([name, tokenSet]) => {
       files.push({
         type: 'tokenSet',

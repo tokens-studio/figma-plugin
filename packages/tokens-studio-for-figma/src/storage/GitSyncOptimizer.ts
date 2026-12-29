@@ -1,5 +1,5 @@
 import { RemoteTokenStorageFile, RemoteTokenStorageData } from './RemoteTokenStorage';
-import { GitStorageSaveOptions, GitStorageSaveOption } from './GitTokenStorage';
+import { GitStorageSaveOptions } from './GitTokenStorage';
 import { SystemFilenames } from '@/constants/SystemFilenames';
 import convertTokensToObject from '@/utils/convertTokensToObject';
 
@@ -26,13 +26,11 @@ export class GitSyncOptimizer {
   /**
    * Analyzes the changed state and returns optimized file operations
    * @param data Current token data to save
-   * @param saveOptions Save options including commit message
    * @param changedState Object containing information about what has changed
    * @returns Optimized sync result with filtered files and deletions
    */
   public static optimizeSync(
     data: RemoteTokenStorageData<GitStorageSaveOptions>,
-    saveOptions: GitStorageSaveOption,
     changedState: ChangedState,
   ): OptimizedSyncResult {
     // Convert data to files and filter based on changedState in a single pass
@@ -40,7 +38,7 @@ export class GitSyncOptimizer {
     const filesToDelete: string[] = [];
 
     // Convert tokens to files and filter based on changes
-    const tokenSetObjects = convertTokensToObject({ ...data.tokens }, saveOptions.storeTokenIdInJsonEditor);
+    const tokenSetObjects = convertTokensToObject({ ...data.tokens });
     Object.entries(tokenSetObjects).forEach(([name, tokenSet]) => {
       const hasChanges = changedState.tokens[name];
       const isNewTokenSet = changedState.tokenSetChanges?.[name] === 'NEW';

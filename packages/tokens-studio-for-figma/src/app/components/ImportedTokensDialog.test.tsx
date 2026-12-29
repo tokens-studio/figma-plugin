@@ -9,10 +9,6 @@ import { StorageProviderType } from '@/constants/StorageProviderType';
 // Hide log calls unless they are expected. This is mainly related to react-modal
 jest.spyOn(console, 'error').mockImplementation(() => { });
 
-jest.mock('uuid', () => ({
-  v4: jest.fn(() => 'mock-uuid'),
-}));
-
 const getDefaultStore = () => ({
   tokenState: {
     activeTokenSet: 'global',
@@ -139,9 +135,6 @@ describe('ImportedTokensDialog', () => {
             value: '50%',
           },
           {
-            $extensions: {
-              'studio.tokens': { id: 'mock-uuid' },
-            },
             name: 'small',
             type: 'sizing',
             value: '12',
@@ -635,9 +628,7 @@ describe('ImportedTokensDialog', () => {
           'Colors/Light': [{ name: 'color.bg', type: 'color', value: '#ffffff' }],
           'Colors/Dark': [
             { name: 'color.bg', type: 'color', value: '#000000' },
-            {
-              name: 'color.fg', type: 'color', value: '#eeeeee', $extensions: { 'studio.tokens': { id: 'mock-uuid' } },
-            },
+            { name: 'color.fg', type: 'color', value: '#eeeeee' },
           ],
         });
       });

@@ -3,18 +3,12 @@ import { UpdateTokenPayload } from '@/types/payloads';
 import { SingleToken } from '@/types/tokens';
 import validateStudioTokensExtensions from './validateStudioTokensExtensions';
 
-export function updateTokenPayloadToSingleToken(
-  payload: UpdateTokenPayload,
-  id?: string,
-): SingleToken {
-  const studioTokensExtension = {
-    ...(id ? { id } : {}),
-    ...validateStudioTokensExtensions(payload),
-  };
+export function updateTokenPayloadToSingleToken(payload: UpdateTokenPayload): SingleToken {
+  const studioTokensExtension = validateStudioTokensExtensions(payload);
   // Leave out empty extension objects, so a token without metadata stays equal to one loaded from JSON
   const $extensions = {
     ...omit(payload.$extensions ?? {}, 'studio.tokens'),
-    ...(Object.keys(studioTokensExtension).length > 0 ? { 'studio.tokens': studioTokensExtension } : {}),
+    ...(studioTokensExtension ? { 'studio.tokens': studioTokensExtension } : {}),
   };
 
   return {

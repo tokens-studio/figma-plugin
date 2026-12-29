@@ -35,12 +35,11 @@ export function reorderDeprecatedLast(token: Record<string, any>): void {
 export default function stringifyTokens(
   tokens: Record<string, AnyTokenList>,
   activeTokenSet: string,
-  storeTokenIdInJsonEditor?: boolean,
 ): string {
   const tokenObj = {};
   tokens[activeTokenSet]?.forEach((token) => {
     const tokenWithType = appendTypeToToken(token);
-    const { name, ...tokenWithoutName } = removeTokenId(tokenWithType, !storeTokenIdInJsonEditor);
+    const { name, ...tokenWithoutName } = removeTokenId(tokenWithType);
     if (tokenWithoutName.inheritTypeLevel) {
       const { inheritTypeLevel, ...tokenWithoutInheritTypeLevel } = tokenWithoutName;
       const tokenInJSON: TokenInJSON = tokenWithoutInheritTypeLevel;

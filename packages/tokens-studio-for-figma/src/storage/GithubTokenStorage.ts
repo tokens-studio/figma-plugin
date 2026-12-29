@@ -370,7 +370,6 @@ export class GithubTokenStorage extends GitTokenStorage {
     // Use the shared Git sync optimizer
     const { filteredFiles, filesToDelete, hasChanges } = GitSyncOptimizer.optimizeSync(
       data,
-      saveOptions,
       changedState,
     );
 

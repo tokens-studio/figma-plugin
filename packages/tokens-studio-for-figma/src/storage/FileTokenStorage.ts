@@ -11,10 +11,7 @@ type StorageFlags = {
   multiFileEnabled: boolean
 };
 
-export type SaveOption = {
-  storeTokenIdInJsonEditor: boolean
-};
-export class FileTokenStorage extends RemoteTokenStorage<unknown, SaveOption> {
+export class FileTokenStorage extends RemoteTokenStorage {
   private files: FileList;
 
   protected flags: StorageFlags = {

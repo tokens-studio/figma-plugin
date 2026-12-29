@@ -37,7 +37,6 @@ export const setUi: AsyncMessageChannelHandlers[AsyncMessageTypes.SET_UI] = asyn
     aliasBaseFontSize: msg.aliasBaseFontSize,
     shouldSwapStyles: msg.shouldSwapStyles,
     shouldSwapFigmaModes: msg.shouldSwapFigmaModes,
-    storeTokenIdInJsonEditor: msg.storeTokenIdInJsonEditor,
     autoApplyThemeOnDrop: msg.autoApplyThemeOnDrop,
     seenGenericVersionedHeaderMigrationDialog: msg.seenGenericVersionedHeaderMigrationDialog,
     seenTermsUpdate2026: msg.seenTermsUpdate2026,
