@@ -68,7 +68,7 @@ export const ThemeVariableManagement: React.FC<React.PropsWithChildren<React.Pro
 
   const handleDisconnectSelectedVariables = useCallback(() => {
     if (theme) {
-      track('Disconnect selected variables', { selectedVariables });
+      track('Disconnect selected variables', { count: selectedVariables.length });
       dispatch.tokenState.disconnectVariableFromTheme({
         id: theme.id,
         key: selectedVariables,
@@ -86,7 +86,7 @@ export const ThemeVariableManagement: React.FC<React.PropsWithChildren<React.Pro
 
   const handleDisconnectVariable = useCallback((token: string) => {
     if (theme) {
-      track('Disconnect variable', { token });
+      track('Disconnect variable');
       dispatch.tokenState.disconnectVariableFromTheme({
         id: theme.id,
         key: token,

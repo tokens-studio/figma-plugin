@@ -127,7 +127,7 @@ function StartScreen() {
               newActiveTheme,
               shouldUpdateNodes: true,
             });
-            track('Auto-selected themes', { themes: newActiveTheme });
+            track('Auto-selected themes', { count: Object.keys(newActiveTheme).length });
           }
         }
         // Loading will be cleared when we navigate away to TOKENS tab

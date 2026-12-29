@@ -297,7 +297,6 @@ export default function useRemoteTokens() {
             }
             track('Launched with token sets', {
               count: Object.keys(remoteData.tokens).length,
-              setNames: Object.keys(remoteData.tokens),
             });
           }
         }
@@ -680,7 +679,6 @@ export default function useRemoteTokens() {
           });
           track('Launched with token sets', {
             count: Object.keys(remoteData.tokens).length,
-            setNames: Object.keys(remoteData.tokens),
           });
         }
         dispatch.uiState.completeJob(BackgroundJobs.UI_FETCHTOKENSFROMFILE);

@@ -327,7 +327,7 @@ export default function useTokens() {
           lastUsedRenameOption = confirmData.data[0] as UpdateMode;
         }
         if (confirmData.data.includes('rename-variable-token-group')) {
-          track('renameVariablesInTokenGroup', { newGroupName, oldGroupName });
+          track('renameVariablesInTokenGroup');
           const tokensInParent = tokens[activeTokenSet] ?? [];
           const tokensToRename: TokenToRename[] = [];
           tokensInParent.map((token) => {
@@ -348,7 +348,7 @@ export default function useTokens() {
         }
 
         if (confirmData.data.includes('rename-style-token-group')) {
-          track('renameStylesInTokenGroup', { newGroupName, oldGroupName });
+          track('renameStylesInTokenGroup');
           const tokensInParent = tokens[activeTokenSet] ?? [];
           const tokensToRename = tokensInParent
             .filter((token) => token.name.startsWith(oldGroupName) && token.type === type)
@@ -573,7 +573,7 @@ export default function useTokens() {
 
   const renameStylesFromTokens = useCallback(
     async (tokensToRename: TokensToRenamePayload[], parent: string) => {
-      track('renameStyles', { tokensToRename, parent });
+      track('renameStyles', { count: tokensToRename.length });
 
       const renameStylesResult = await AsyncMessageChannel.ReactInstance.message({
         type: AsyncMessageTypes.RENAME_STYLES,
@@ -588,7 +588,7 @@ export default function useTokens() {
 
   const removeStylesFromTokens = useCallback(
     async (token: DeleteTokenPayload) => {
-      track('removeStyles', token);
+      track('removeStyles');
 
       const removeStylesResult = await AsyncMessageChannel.ReactInstance.message({
         type: AsyncMessageTypes.REMOVE_STYLES,
@@ -611,7 +611,7 @@ export default function useTokens() {
         nodes: NodeInfo[];
       }[];
 
-      track('setNoneValuesOnNode', tokensToSet);
+      track('setNoneValuesOnNode', { count: tokensToSet.length });
 
       AsyncMessageChannel.ReactInstance.message({
         type: AsyncMessageTypes.SET_NONE_VALUES_ON_NODE,
@@ -829,7 +829,7 @@ export default function useTokens() {
 
   const renameVariablesFromToken = useCallback(
     async ({ oldName, newName }: TokenToRename) => {
-      track('renameVariables', { oldName, newName });
+      track('renameVariables');
 
       const result = await wrapTransaction({ name: 'renameVariables' }, async () => AsyncMessageChannel.ReactInstance.message({
         type: AsyncMessageTypes.RENAME_VARIABLES,
@@ -848,7 +848,7 @@ export default function useTokens() {
 
   const removeVariablesFromToken = useCallback(
     async (tokenName: string) => {
-      track('removeVariables', { tokenName });
+      track('removeVariables');
 
       const { themes: tokenStateThemes } = store.getState().tokenState;
       const variableKeys = tokenStateThemes.reduce<string[]>((acc, theme) => {
@@ -870,7 +870,7 @@ export default function useTokens() {
   );
 
   const updateVariablesFromToken = useCallback(async (payload: UpdateTokenVariablePayload) => {
-    track('updateVariables', payload);
+    track('updateVariables', { type: payload.type });
 
     await wrapTransaction({ name: 'updateVariables' }, async () => AsyncMessageChannel.ReactInstance.message({
       type: AsyncMessageTypes.UPDATE_VARIABLES,

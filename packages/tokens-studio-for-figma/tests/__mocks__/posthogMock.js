@@ -3,11 +3,9 @@ export const mockIdentify = jest.fn();
 export const mockTrack = jest.fn();
 export const mockPeopleSet = jest.fn();
 
-jest.mock('mixpanel-figma', () => ({
+jest.mock('posthog-js', () => ({
   init: mockInit,
   identify: mockIdentify,
-  track: mockTrack,
-  people: {
-    set: mockPeopleSet,
-  },
+  capture: mockTrack,
+  setPersonProperties: mockPeopleSet,
 }));
