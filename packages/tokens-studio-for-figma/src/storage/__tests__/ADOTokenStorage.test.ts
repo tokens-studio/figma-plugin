@@ -268,6 +268,41 @@ describe('ADOTokenStorage', () => {
     });
   });
 
+  it('creates a new branch from the configured branch when there is no previous branch', async () => {
+    const provider = new ADOTokenStorage({
+      baseUrl,
+      secret,
+      id: repositoryId,
+      name: projectId,
+      branch: 'dev',
+    });
+    provider.changePath('data/tokens.json');
+    provider.selectBranch('new-branch');
+
+    const respond = (value: unknown[]) => () => Promise.resolve({
+      ok: true,
+      json: () => Promise.resolve({ count: value.length, value }),
+    });
+    mockFetch
+      .mockImplementationOnce(respond([{ name: 'refs/heads/dev', objectId: 'dev123' }])) // object id of the source branch
+      .mockImplementationOnce(respond([{ path: '/data/tokens.json' }])) // items
+      .mockImplementationOnce(respond([{ name: 'refs/heads/dev', objectId: 'dev123' }])) // existing branches
+      .mockImplementationOnce(respond([{ name: 'refs/heads/dev', objectId: 'dev123' }])) // source branch
+      .mockImplementationOnce(respond([{ success: true }])) // new branch
+      .mockImplementationOnce(respond([{ commitId: 'dev123' }])) // latest commit
+      .mockImplementationOnce(respond([])); // push
+
+    await provider.writeChangeset({ 'data/tokens.json': '{}' }, 'Update tokens', 'new-branch', true);
+
+    const requests = mockFetch.mock.calls.map(([url, init]) => ({ url: decodeURIComponent(String(url)), body: init?.body }));
+    expect(requests[3].url).toContain('filter=heads/dev');
+    expect(JSON.parse(requests[4].body)).toEqual([{
+      name: 'refs/heads/new-branch',
+      oldObjectId: '0000000000000000000000000000000000000000',
+      newObjectId: 'dev123',
+    }]);
+  });
+
   it('should be able to write', async () => {
     mockFetch.mockImplementationOnce(() => Promise.resolve({
       ok: true,

@@ -64,7 +64,7 @@ export class ADOTokenStorage extends GitTokenStorage {
     id: repositoryId,
     name: projectId,
     branch,
-    previousSourceBranch = 'main',
+    previousSourceBranch,
   }: Pick<
   Extract<StorageTypeCredentials, { provider: StorageProviderType.ADO }>,
   'baseUrl' | 'secret' | 'id' | 'name' | 'branch' | 'previousSourceBranch'
@@ -455,7 +455,7 @@ export class ADOTokenStorage extends GitTokenStorage {
     // Create branch in remote if it does not already exist
     const existingBranches = await this.fetchBranches();
     if (!existingBranches.includes(branch)) {
-      await this.createBranch(branch, this.previousSourceBranch);
+      await this.createBranch(branch, this.previousSourceBranch || this.source);
     }
 
     if (!this.path.endsWith('.json')) {

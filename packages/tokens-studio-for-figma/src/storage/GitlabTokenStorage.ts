@@ -43,7 +43,7 @@ export class GitlabTokenStorage extends GitTokenStorage {
     repoPathWithNamespace: string,
     baseUrl?: string,
     branch = 'main',
-    previousSourceBranch = 'main',
+    previousSourceBranch?: string,
   ) {
     super(secret, '', repository, baseUrl);
 
@@ -86,17 +86,21 @@ export class GitlabTokenStorage extends GitTokenStorage {
     return branches.map((branch) => branch.name);
   }
 
+  private async requestNewBranch(branch: string, source?: string) {
+    const response = await retryWithBackoff(
+      () => this.gitlabClient.Branches.create(
+        this.projectId!,
+        branch,
+        `heads/${source || this.branch}`,
+      ),
+    );
+    return !!response.name;
+  }
+
   public async createBranch(branch: string, source?: string) {
     if (!this.projectId) throw new Error('Project ID not assigned');
     try {
-      const response = await retryWithBackoff(
-        () => this.gitlabClient.Branches.create(
-          this.projectId!,
-          branch,
-          `heads/${source || this.branch}`,
-        ),
-      );
-      return !!response.name;
+      return await this.requestNewBranch(branch, source);
     } catch (err) {
       console.error(err);
       return false;
@@ -283,7 +287,12 @@ export class GitlabTokenStorage extends GitTokenStorage {
 
     if (shouldCreateBranch && !branches.includes(branch)) {
       const sourceBranch = this.previousSourceBranch || this.source;
-      await this.createBranch(branch, sourceBranch);
+      try {
+        await this.requestNewBranch(branch, sourceBranch);
+      } catch (e: any) {
+        // Without the branch there is nothing to commit to, so stop here and show what GitLab answered
+        throw new Error(e?.cause?.description ? String(e.cause.description) : e?.message);
+      }
     }
 
     const tree = await retryWithBackoff(
