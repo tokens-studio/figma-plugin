@@ -3,6 +3,8 @@ import { AnyTokenSet } from '@/types/tokens';
 import { ThemeObjectsList, ThemeObject } from '@/types';
 import { parseBranchesFromResponse } from './fetchBranchesListRest';
 import { studioApiErrorFromResponse } from './StudioApiError';
+import { buildSimpleCollections, readThemesSimpleViewActive } from './simpleView';
+import type { StudioSimpleView } from '@/types/StudioSimpleView';
 
 // Types derived from REST endpoints
 
@@ -35,7 +37,17 @@ export type ProjectData = {
   hasExceededPaginationLimit?: boolean;
   /** The change_set_id for the resolved branch — used for server-side token resolution */
   changeSetId: string;
+  /** Whether the project is in Studio's Simple view, read again on every pull, with its collections and modes. */
+  simpleView: StudioSimpleView;
 };
+
+// The project itself, for `themes_simple_view_active`. A failed read fails the pull like any other read: taking
+// it as "not Simple" would show a Simple project's sets and themes as Advanced, with writes Studio then refuses.
+async function fetchThemesSimpleViewActive(apiBaseUrl: string, projectId: string, headers: HeadersInit): Promise<boolean> {
+  const res = await fetch(`${apiBaseUrl}/api/v1/projects/${projectId}`, { headers });
+  if (!res.ok) throw await studioApiErrorFromResponse(res, 'Failed to fetch project');
+  return readThemesSimpleViewActive(await res.json());
+}
 
 function transformTokenValue(token: any): unknown {
   const value = token.attributes?.value;
@@ -101,11 +113,12 @@ export async function fetchProjectDataRest(
   const branchQuery = `change_set_id=${encodeURIComponent(changeSetId)}`;
 
   // 2. Fetch all required data concurrently
-  const [tokensRes, tokenSetsData, themeGroupsData, themeOptionsData] = await Promise.all([
+  const [tokensRes, tokenSetsData, themeGroupsData, themeOptionsData, themesSimpleViewActive] = await Promise.all([
     fetch(`${apiBaseUrl}/api/v1/projects/${projectId}/tokens?${branchQuery}&per_page=10000`, { headers }),
     fetchAllPages(`${apiBaseUrl}/api/v1/projects/${projectId}/token_sets?${branchQuery}&per_page=100`, headers, 'token sets'),
     fetchAllPages(`${apiBaseUrl}/api/v1/projects/${projectId}/theme_groups?${branchQuery}&per_page=100`, headers, 'theme groups'),
     fetchAllPages(`${apiBaseUrl}/api/v1/projects/${projectId}/theme_options?${branchQuery}&per_page=1000`, headers, 'theme options'),
+    fetchThemesSimpleViewActive(apiBaseUrl, projectId, headers),
   ]);
 
   const handleFetchResponse = async (res: Response, resourceName: string) => {
@@ -337,6 +350,14 @@ export async function fetchProjectDataRest(
     });
   }
 
+  const simpleView: StudioSimpleView = {
+    projectId,
+    active: themesSimpleViewActive,
+    collections: themesSimpleViewActive
+      ? buildSimpleCollections(themeGroupsData.data || [], themeOptionsData.data || [], tokenSetIdToName)
+      : [],
+  };
+
   return {
     tokens,
     themes,
@@ -345,5 +366,6 @@ export async function fetchProjectDataRest(
     tokenSetOrder,
     changeSetId,
     hasExceededPaginationLimit,
+    simpleView,
   };
 }

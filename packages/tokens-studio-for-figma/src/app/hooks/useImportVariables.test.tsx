@@ -45,8 +45,8 @@ describe('useImportVariables', () => {
 
   const sentTypes = () => messageSpy.mock.calls.map(([message]) => message.type);
 
-  const setup = async (api: Record<string, unknown>) => {
-    const mockStore = createMockStore({ uiState: { api, storageType: api } as any });
+  const setup = async (api: Record<string, unknown>, tokenState: Record<string, unknown> = {}) => {
+    const mockStore = createMockStore({ uiState: { api, storageType: api } as any, tokenState: tokenState as any });
     const { result } = renderHook(() => useImportVariables(), {
       wrapper: ({ children }: { children: React.ReactNode }) => (
         <Provider store={mockStore}>
@@ -170,6 +170,25 @@ describe('useImportVariables', () => {
     });
 
     expect(sentTypes()).toContain(AsyncMessageTypes.PULL_VARIABLES);
+  });
+
+  it('says that only existing collections and modes are imported into a project in Simple view', async () => {
+    const { result, mockStore } = await setup(studioApi, {
+      studioSimpleView: { projectId: 'project-1', active: true, collections: [] },
+    });
+
+    let importPromise: Promise<void>;
+    act(() => {
+      importPromise = result.current.importVariables(selectedCollections, options, [], true);
+    });
+
+    await waitFor(() => expect(mockStore.getState().uiState.confirmState.show).toBe(true));
+    expect(mockStore.getState().uiState.confirmState.description).toBe('importVariablesStudioSimpleViewDescription');
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('cancel'));
+      await importPromise;
+    });
   });
 
   it('keeps the dialog closed when the collections cannot be fetched', async () => {
