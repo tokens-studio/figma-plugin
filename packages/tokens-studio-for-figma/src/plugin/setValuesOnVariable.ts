@@ -19,9 +19,9 @@ import {
   ComposedColorReference,
   ComposedColorTokenInfo,
   getComposedColorCandidates,
+  getComposedColorForToken,
   getComposedColorReferenceNames,
   isVariableComposedColor,
-  parseComposedColorReference,
 } from './composedColor';
 
 export type ReferenceVariableType = {
@@ -350,8 +350,11 @@ export default async function setValuesOnVariable(
             const existingVariableValue = variable.valuesByMode[mode];
             const rawValue = typeof token.rawValue === 'string' ? token.rawValue : undefined;
 
-            // Check if the variable already has the correct alias reference before updating
-            if (!hasMetadataChanged && checkVariableAliasEquality(existingVariableValue, rawValue)) {
+            const modifier = token.$extensions?.['studio.tokens']?.modify;
+
+            // Check if the variable already has the correct alias reference before updating.
+            // A modified color never matches a plain alias, even when it references the same token.
+            if (!hasMetadataChanged && !modifier && checkVariableAliasEquality(existingVariableValue, rawValue)) {
               return;
             }
 
@@ -367,8 +370,8 @@ export default async function setValuesOnVariable(
             // skipping the raw write. If the target doesn't exist (e.g. a primitive
             // token like "colors.black" that isn't exported as a variable), the
             // reference pass will silently do nothing and we'd lose the value.
-            const composed = variableType === 'COLOR' && !token.$extensions?.['studio.tokens']?.modify
-              ? parseComposedColorReference(token.rawValue)
+            const composed = variableType === 'COLOR'
+              ? getComposedColorForToken(token.rawValue, modifier)
               : null;
             let willBeAliased = isExtendedCollection && checkCanReferenceVariable(token);
             if (composed) {

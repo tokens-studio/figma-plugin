@@ -7,6 +7,8 @@ import { AsyncMessageTypes, GetThemeInfoMessageResult } from '@/types/AsyncMessa
 import { INTERNAL_THEMES_NO_GROUP } from '@/constants/InternalTokenGroup';
 import updateVariablesFromPlugin from './updateVariablesFromPlugin';
 import { TokenTypes } from '@/constants/TokenTypes';
+import { ColorModifierTypes } from '@/constants/ColorModifierTypes';
+import { ColorSpaceTypes } from '@/constants/ColorSpaceTypes';
 import * as setColorValuesOnVariable from './setColorValuesOnVariable';
 
 describe('updateVariablesFromPlugin', () => {
@@ -117,6 +119,34 @@ describe('updateVariablesFromPlugin', () => {
     expect(mockSetValueForMode).toBeCalledWith('modeID:123', {
       type: 'VARIABLE_ALIAS',
       id: 'VariableID:2345',
+    });
+  });
+
+  it('when the token has an alpha modifier, should keep the link and set the opacity', async () => {
+    const variables = mockLocalVariables.map((variable) => (variable.name === 'fg/muted'
+      ? {
+        ...variable,
+        resolvedType: 'COLOR',
+        valuesByMode: {
+          'modeID:123': {
+            r: 0, g: 0, b: 0, a: 1,
+          },
+        },
+      }
+      : variable));
+    mockGetLocalVariablesAsync.mockImplementation(() => Promise.resolve(variables));
+    mockGetLocalVariableCollectionsAsync.mockImplementation(() => Promise.resolve(mockLocalVariableCollections));
+    await updateVariablesFromPlugin({
+      name: 'fg.default',
+      parent: 'global',
+      rawValue: '{fg.muted}',
+      type: TokenTypes.COLOR,
+      value: '#00000080',
+      $extensions: { 'studio.tokens': { modify: { type: ColorModifierTypes.ALPHA, space: ColorSpaceTypes.SRGB, value: '0.5' } } },
+    });
+    expect(mockSetValueForMode).toHaveBeenLastCalledWith('modeID:123', {
+      color: { type: 'VARIABLE_ALIAS', id: 'VariableID:2345' },
+      opacity: 50,
     });
   });
 

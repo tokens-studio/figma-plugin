@@ -14,7 +14,7 @@ import { checkCanReferenceVariable } from '@/utils/alias/checkCanReferenceVariab
 import { resolveCollectionContext } from './extendedCollections/collectionContext';
 import { applyChildModeValue } from './extendedCollections/applyChildModeValue';
 import {
-  buildComposedColorValue, getComposedColorCandidates, parseComposedColorReference, readVariableValue,
+  buildComposedColorValue, getComposedColorCandidates, getComposedColorForToken, readVariableValue,
 } from './composedColor';
 
 export default async function updateVariablesFromPlugin(payload: UpdateTokenVariablePayload) {
@@ -85,8 +85,8 @@ export default async function updateVariablesFromPlugin(payload: UpdateTokenVari
             ? await figma.variables.getVariableCollectionByIdAsync(theme.$figmaCollectionId)
             : null;
 
-          const composed = payload.type === TokenTypes.COLOR && !payload.$extensions?.['studio.tokens']?.modify
-            ? parseComposedColorReference(payload.rawValue)
+          const composed = payload.type === TokenTypes.COLOR
+            ? getComposedColorForToken(payload.rawValue, payload.$extensions?.['studio.tokens']?.modify)
             : null;
           // No resolved token list here: read the referenced variables' current Figma values
           const variableForToken = (name: string) => nameToVariableMap[name.split('.').join('/')];

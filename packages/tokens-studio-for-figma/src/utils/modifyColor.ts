@@ -6,6 +6,12 @@ import { mix } from './color/mix';
 import { darken } from './color/darken';
 import { lighten } from './color/lighten';
 
+// Opacity tokens can be written as a percentage, e.g. "50%"
+function parseAlpha(value: string) {
+  const percent = String(value).trim().match(/^(.+)%$/);
+  return percent ? Number(percent[1]) / 100 : Number(value);
+}
+
 export function modifyColor(baseColor: string, modifier: ColorModifier) {
   const color = new Color(baseColor);
   let returnedColor = color;
@@ -21,7 +27,7 @@ export function modifyColor(baseColor: string, modifier: ColorModifier) {
         returnedColor = mix(color, modifier.space, Number(modifier.value), new Color(modifier.color));
         break;
       case ColorModifierTypes.ALPHA: {
-        returnedColor = transparentize(color, Number(modifier.value));
+        returnedColor = transparentize(color, parseAlpha(modifier.value));
         break;
       }
       default:
