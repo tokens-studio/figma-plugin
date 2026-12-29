@@ -23,3 +23,4 @@ export * from './renameVariableIdsToTheme';
 export * from './renameVariableNamesToThemes';
 export * from './removeVariableNamesFromThemes';
 export * from './restoreThemeFigmaReferences';
+export * from './studioWrites';
