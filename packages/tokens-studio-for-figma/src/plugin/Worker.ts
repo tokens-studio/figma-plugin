@@ -1,17 +1,19 @@
-import EventEmitter from 'eventemitter3';
 import { CanceledError } from './CanceledError';
 
-type PoolFn = {
-  id: number
-  fn: () => Promise<any>
+type Job = {
+  run: () => Promise<void>
+  cancel: () => void
 };
 
+// How long the worker may keep going before it lets Figma respond to the user
+const SLICE_MS = 50;
+
 export class Worker {
-  private schedulerId = 0;
+  // Jobs that have not started
+  private pool: Set<Job> = new Set();
 
-  private pool: Set<PoolFn> = new Set();
-
-  private emitter = new EventEmitter();
+  // Jobs that have started but not finished
+  private active: Set<Job> = new Set();
 
   private timeoutId: ReturnType<typeof setTimeout> | null = null;
 
@@ -25,51 +27,73 @@ export class Worker {
     this.batchSize = size;
   }
 
-  private tick = async () => {
-    let numberOfJobs = 0;
-
-    const promises: Set<Promise<void>> = new Set();
-
+  private startBatch() {
+    const batch: Promise<void>[] = [];
     // eslint-disable-next-line
-    for (const item of this.pool) {
-      this.pool.delete(item);
-      promises.add(new Promise((resolve) => {
-        item.fn().then((result) => {
-          this.emitter.emit(`completed/${item.id}`, result);
+    for (const job of this.pool) {
+      this.pool.delete(job);
+      this.active.add(job);
+      batch.push(job.run().then(() => {
+        this.active.delete(job);
+      }));
+      if (batch.length >= this.batchSize) break;
+    }
+    return batch;
+  }
+
+  // Browsers hold back repeated timers for at least 4 ms, so a timer after every batch mostly waits. Batches that
+  // finish right away are followed by the next one instead. A batch that waits for Figma holds up the next one for
+  // one timer at most.
+  private async runSlice() {
+    const started: Promise<void>[] = [];
+    const sliceEnd = Date.now() + SLICE_MS;
+    while (this.pool.size > 0) {
+      const batch = this.startBatch();
+      started.push(...batch);
+      // eslint-disable-next-line no-await-in-loop
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 0);
+        Promise.all(batch).then(() => {
+          clearTimeout(timer);
           resolve();
         });
-      }));
-
-      numberOfJobs += 1;
-      if (numberOfJobs >= this.batchSize) {
-        break;
-      }
+      });
+      if (Date.now() >= sliceEnd) break;
     }
+    return started;
+  }
 
+  private tick = async () => {
+    await this.runSlice();
     if (this.timeoutId !== null) {
       this.timeoutId = setTimeout(this.tick, 0);
     }
-
-    await Promise.all(promises);
   };
 
-  public schedule = <R extends any>(fn: () => Promise<R>) => {
-    this.schedulerId += 1;
-    const id = this.schedulerId;
-    const promise = new Promise<R>((res, rej) => {
-      this.emitter.once('canceled', () => {
-        rej(new CanceledError());
-      });
-      this.emitter.once(`completed/${id}`, res);
+  public schedule = <R extends any>(fn: () => Promise<R>) => new Promise<R>((resolve, reject) => {
+    this.pool.add({
+      run: async () => {
+        try {
+          resolve(await fn());
+        } catch (e) {
+          reject(e);
+        }
+      },
+      cancel: () => reject(new CanceledError()),
     });
-    this.pool.add({ id, fn });
-    return promise;
-  };
+  });
+
+  // Like schedule, but resolves as soon as the job calls `release`. The worker still waits for the rest of the job
+  // before it starts the next batch, so layers are written in order.
+  public scheduleUntilReleased = (fn: (release: () => void) => Promise<void>) => new Promise<void>((resolve, reject) => {
+    this.schedule(() => fn(resolve)).then(resolve, reject);
+  });
 
   public cancel = () => {
+    const jobs = [...this.active, ...this.pool];
     this.pool.clear();
-    this.emitter.emit('canceled', Date.now());
-    this.emitter.removeAllListeners();
+    this.active.clear();
+    jobs.forEach((job) => job.cancel());
   };
 
   public start = () => {
@@ -86,7 +110,7 @@ export class Worker {
   public async flush(): Promise<void> {
     // Process all remaining jobs until queue is empty
     while (this.pool.size > 0) {
-      await this.tick();
+      await Promise.all(await this.runSlice());
     }
   }
 }

@@ -31,11 +31,12 @@ export async function updateNodes(
 
   nodes.forEach(({ node, tokens: appliedTokens }) => {
     promises.add(
-      defaultWorker.schedule(async () => {
+      defaultWorker.scheduleUntilReleased(async (release) => {
+        let applying: Promise<void> | undefined;
         try {
           const rawTokenMap = destructureTokenForAlias(tokens, appliedTokens);
           const tokenValues = mapValuesToTokens(tokens, appliedTokens);
-          setValuesOnNode(
+          applying = setValuesOnNode(
             {
               node,
               values: tokenValues,
@@ -48,7 +49,10 @@ export async function updateNodes(
         } finally {
           tracker.next();
           tracker.reportIfNecessary();
+          // Figma may never answer an import, which must not keep the update from completing
+          release();
         }
+        await applying;
       }),
     );
   });

@@ -8,6 +8,9 @@ import { defaultWorker } from './Worker';
 import { ProgressTracker } from './ProgressTracker';
 import { UpdateMode } from '@/constants/UpdateMode';
 
+// How long a scan may block the main thread before it yields
+const SCAN_SLICE_MS = 16;
+
 export type NodeManagerNode = {
   id: string;
   node: BaseNode
@@ -46,7 +49,6 @@ export class NodeManager {
     nodesWithoutPluginData?: boolean;
   }) {
     const tracker = new ProgressTracker(BackgroundJobs.NODEMANAGER_FINDNODESWITHDATA);
-    const promises: Set<Promise<void>> = new Set();
     const returnedNodes: NodeManagerNode[] = [];
 
     // wait for previous update
@@ -75,20 +77,27 @@ export class NodeManager {
     });
 
     this.updating = (async () => {
-      for (let nodeIndex = 0; nodeIndex < relevantNodes.length; nodeIndex += 1) {
-        promises.add(defaultWorker.schedule(async () => {
-          const node = relevantNodes[nodeIndex];
-
-          returnedNodes.push({
-            node: relevantNodes[nodeIndex],
-            tokens: await tokensSharedDataHandler.getAll(node),
-            id: node.id,
-          });
-          tracker.next();
+      // Reading plugin data is synchronous and cheap, so a worker job per node mostly waits for the next
+      // worker tick. Each job reads as many nodes as fit in the time budget instead.
+      let nodeIndex = 0;
+      while (nodeIndex < relevantNodes.length) {
+        // Slices run one after another so that Figma can stay responsive and the scan can be canceled in between
+        // eslint-disable-next-line no-await-in-loop, @typescript-eslint/no-loop-func
+        await defaultWorker.schedule(async () => {
+          const sliceEnd = Date.now() + SCAN_SLICE_MS;
+          do {
+            const node = relevantNodes[nodeIndex];
+            returnedNodes.push({
+              node,
+              tokens: tokensSharedDataHandler.getAll(node),
+              id: node.id,
+            });
+            nodeIndex += 1;
+            tracker.next();
+          } while (nodeIndex < relevantNodes.length && Date.now() < sliceEnd);
           tracker.reportIfNecessary();
-        }));
+        });
       }
-      await Promise.all(promises);
     })();
     await this.waitForUpdating();
 

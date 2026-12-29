@@ -2,6 +2,7 @@ import { MapValuesToTokensResult } from '@/types';
 import { NodeTokenRefMap } from '@/types/NodeTokenRefMap';
 import { isPrimitiveValue } from '@/utils/is';
 import { tryApplyVariableId } from '@/utils/tryApplyVariableId';
+import { setCornerRadiusIfChanged, setNumberIfChanged } from '@/utils/setNumberIfChanged';
 import { transformValue } from './helpers';
 
 export async function applyBorderRadiusValuesOnNode(
@@ -31,32 +32,32 @@ export async function applyBorderRadiusValuesOnNode(
                 && (await tryApplyVariableId(node, 'bottomLeftRadius', data.borderRadius))
               )
             ) {
-              node.cornerRadius = transformValue(String(values.borderRadius), 'borderRadius', baseFontSize);
+              setCornerRadiusIfChanged(node, transformValue(String(values.borderRadius), 'borderRadius', baseFontSize));
             }
           }
           break;
         case 2:
           if ('topLeftRadius' in node) {
-            node.topLeftRadius = transformValue(String(individualBorderRadius[0]), 'borderRadius', baseFontSize);
-            node.topRightRadius = transformValue(String(individualBorderRadius[1]), 'borderRadius', baseFontSize);
-            node.bottomRightRadius = transformValue(String(individualBorderRadius[0]), 'borderRadius', baseFontSize);
-            node.bottomLeftRadius = transformValue(String(individualBorderRadius[1]), 'borderRadius', baseFontSize);
+            setNumberIfChanged(node, 'topLeftRadius', transformValue(String(individualBorderRadius[0]), 'borderRadius', baseFontSize));
+            setNumberIfChanged(node, 'topRightRadius', transformValue(String(individualBorderRadius[1]), 'borderRadius', baseFontSize));
+            setNumberIfChanged(node, 'bottomRightRadius', transformValue(String(individualBorderRadius[0]), 'borderRadius', baseFontSize));
+            setNumberIfChanged(node, 'bottomLeftRadius', transformValue(String(individualBorderRadius[1]), 'borderRadius', baseFontSize));
           }
           break;
         case 3:
           if ('topLeftRadius' in node) {
-            node.topLeftRadius = transformValue(String(individualBorderRadius[0]), 'borderRadius', baseFontSize);
-            node.topRightRadius = transformValue(String(individualBorderRadius[1]), 'borderRadius', baseFontSize);
-            node.bottomRightRadius = transformValue(String(individualBorderRadius[2]), 'borderRadius', baseFontSize);
-            node.bottomLeftRadius = transformValue(String(individualBorderRadius[1]), 'borderRadius', baseFontSize);
+            setNumberIfChanged(node, 'topLeftRadius', transformValue(String(individualBorderRadius[0]), 'borderRadius', baseFontSize));
+            setNumberIfChanged(node, 'topRightRadius', transformValue(String(individualBorderRadius[1]), 'borderRadius', baseFontSize));
+            setNumberIfChanged(node, 'bottomRightRadius', transformValue(String(individualBorderRadius[2]), 'borderRadius', baseFontSize));
+            setNumberIfChanged(node, 'bottomLeftRadius', transformValue(String(individualBorderRadius[1]), 'borderRadius', baseFontSize));
           }
           break;
         case 4:
           if ('topLeftRadius' in node) {
-            node.topLeftRadius = transformValue(String(individualBorderRadius[0]), 'borderRadius', baseFontSize);
-            node.topRightRadius = transformValue(String(individualBorderRadius[1]), 'borderRadius', baseFontSize);
-            node.bottomRightRadius = transformValue(String(individualBorderRadius[2]), 'borderRadius', baseFontSize);
-            node.bottomLeftRadius = transformValue(String(individualBorderRadius[3]), 'borderRadius', baseFontSize);
+            setNumberIfChanged(node, 'topLeftRadius', transformValue(String(individualBorderRadius[0]), 'borderRadius', baseFontSize));
+            setNumberIfChanged(node, 'topRightRadius', transformValue(String(individualBorderRadius[1]), 'borderRadius', baseFontSize));
+            setNumberIfChanged(node, 'bottomRightRadius', transformValue(String(individualBorderRadius[2]), 'borderRadius', baseFontSize));
+            setNumberIfChanged(node, 'bottomLeftRadius', transformValue(String(individualBorderRadius[3]), 'borderRadius', baseFontSize));
           }
           break;
         default:
@@ -70,7 +71,7 @@ export async function applyBorderRadiusValuesOnNode(
       && isPrimitiveValue(values.borderRadiusTopLeft)
     ) {
       if (!(await tryApplyVariableId(node, 'topLeftRadius', data.borderRadiusTopLeft))) {
-        node.topLeftRadius = transformValue(String(values.borderRadiusTopLeft), 'borderRadius', baseFontSize);
+        setNumberIfChanged(node, 'topLeftRadius', transformValue(String(values.borderRadiusTopLeft), 'borderRadius', baseFontSize));
       }
     }
     if (
@@ -80,7 +81,7 @@ export async function applyBorderRadiusValuesOnNode(
       && isPrimitiveValue(values.borderRadiusTopRight)
     ) {
       if (!(await tryApplyVariableId(node, 'topRightRadius', data.borderRadiusTopRight))) {
-        node.topRightRadius = transformValue(String(values.borderRadiusTopRight), 'borderRadius', baseFontSize);
+        setNumberIfChanged(node, 'topRightRadius', transformValue(String(values.borderRadiusTopRight), 'borderRadius', baseFontSize));
       }
     }
     if (
@@ -90,7 +91,7 @@ export async function applyBorderRadiusValuesOnNode(
       && isPrimitiveValue(values.borderRadiusBottomRight)
     ) {
       if (!(await tryApplyVariableId(node, 'bottomRightRadius', data.borderRadiusBottomRight))) {
-        node.bottomRightRadius = transformValue(String(values.borderRadiusBottomRight), 'borderRadius', baseFontSize);
+        setNumberIfChanged(node, 'bottomRightRadius', transformValue(String(values.borderRadiusBottomRight), 'borderRadius', baseFontSize));
       }
     }
     if (
@@ -100,7 +101,7 @@ export async function applyBorderRadiusValuesOnNode(
       && isPrimitiveValue(values.borderRadiusBottomLeft)
     ) {
       if (!(await tryApplyVariableId(node, 'bottomLeftRadius', data.borderRadiusBottomLeft))) {
-        node.bottomLeftRadius = transformValue(String(values.borderRadiusBottomLeft), 'borderRadius', baseFontSize);
+        setNumberIfChanged(node, 'bottomLeftRadius', transformValue(String(values.borderRadiusBottomLeft), 'borderRadius', baseFontSize));
       }
     }
   }

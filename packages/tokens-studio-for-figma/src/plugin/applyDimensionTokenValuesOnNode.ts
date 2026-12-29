@@ -2,6 +2,7 @@ import { MapValuesToTokensResult } from '@/types';
 import { NodeTokenRefMap } from '@/types/NodeTokenRefMap';
 import { isPrimitiveValue } from '@/utils/is';
 import { tryApplyVariableId } from '@/utils/tryApplyVariableId';
+import { setNumberIfChanged, resizeIfChanged } from '@/utils/setNumberIfChanged';
 import { transformValue } from './helpers';
 
 export async function applyDimensionTokenValuesOnNode(
@@ -21,7 +22,7 @@ export async function applyDimensionTokenValuesOnNode(
       }
 
       if (!(await tryApplyVariableId(node, 'itemSpacing', data.dimension))) {
-        node.itemSpacing = transformValue(String(values.dimension), 'spacing', baseFontSize);
+        setNumberIfChanged(node, 'itemSpacing', transformValue(String(values.dimension), 'spacing', baseFontSize));
       }
     } else if ('resize' in node) {
       if (
@@ -31,7 +32,7 @@ export async function applyDimensionTokenValuesOnNode(
         )
       ) {
         const size = transformValue(String(values.dimension), 'sizing', baseFontSize);
-        node.resize(size, size);
+        resizeIfChanged(node, size, size);
       }
     }
   }

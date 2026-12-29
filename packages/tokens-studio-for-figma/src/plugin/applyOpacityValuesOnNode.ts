@@ -2,6 +2,7 @@ import { MapValuesToTokensResult } from '@/types';
 import { NodeTokenRefMap } from '@/types/NodeTokenRefMap';
 import { isPrimitiveValue } from '@/utils/is';
 import { tryApplyVariableId } from '@/utils/tryApplyVariableId';
+import { setNumberIfChanged } from '@/utils/setNumberIfChanged';
 import { transformValue } from './helpers';
 
 export async function applyOpacityValuesOnNode(
@@ -18,6 +19,6 @@ export async function applyOpacityValuesOnNode(
     && isPrimitiveValue(values.opacity)
     && !(await tryApplyVariableId(node, 'opacity', data.opacity))
   ) {
-    node.opacity = transformValue(String(values.opacity), 'opacity', baseFontSize);
+    setNumberIfChanged(node, 'opacity', transformValue(String(values.opacity), 'opacity', baseFontSize));
   }
 }
