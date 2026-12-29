@@ -66,6 +66,7 @@ describe('uiSettings', () => {
       seenTermsUpdate2026: undefined,
       seenTermsUpdate2026Subprocessors: undefined,
       launchScreenPending: undefined,
+      dismissedSubscriptionBanners: undefined,
     }));
   });
 
@@ -113,6 +114,7 @@ describe('uiSettings', () => {
       seenTermsUpdate2026: false,
       seenTermsUpdate2026Subprocessors: false,
       launchScreenPending: false,
+      dismissedSubscriptionBanners: [],
       bitbucketSecurityNoticeViews2026: 0,
     });
   });
@@ -186,6 +188,7 @@ describe('uiSettings', () => {
       seenTermsUpdate2026: false,
       seenTermsUpdate2026Subprocessors: false,
       launchScreenPending: false,
+      dismissedSubscriptionBanners: [],
       bitbucketSecurityNoticeViews2026: 0,
     });
   });

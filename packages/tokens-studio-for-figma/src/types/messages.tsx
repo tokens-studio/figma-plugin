@@ -78,6 +78,7 @@ export type UiSettingsFromPluginMessage = {
     seenTermsUpdate2026?: boolean;
     seenTermsUpdate2026Subprocessors?: boolean;
     launchScreenPending?: boolean;
+    dismissedSubscriptionBanners?: string[];
     bitbucketSecurityNoticeViews2026?: number;
   };
 };
