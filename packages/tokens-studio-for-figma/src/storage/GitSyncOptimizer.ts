@@ -2,6 +2,7 @@ import { RemoteTokenStorageFile, RemoteTokenStorageData } from './RemoteTokenSto
 import { GitStorageSaveOptions, GitStorageSaveOption } from './GitTokenStorage';
 import { SystemFilenames } from '@/constants/SystemFilenames';
 import convertTokensToObject from '@/utils/convertTokensToObject';
+import type { TokenSetChangeType } from '@/utils/findDifferentState';
 
 export type OptimizedSyncResult = {
   filteredFiles: RemoteTokenStorageFile<GitStorageSaveOptions>[];
@@ -13,9 +14,7 @@ export type ChangedState = {
   tokens: Record<string, any[]>;
   themes: any[];
   metadata: any;
-  // Set-level additions/removals (see findDifferentState). Empty sets produce
-  // no token-level changes, so without this they would never be written or deleted.
-  tokenSetChanges?: Record<string, 'NEW' | 'REMOVE'>;
+  tokenSetChanges?: Record<string, TokenSetChangeType>;
 };
 
 /**
@@ -43,8 +42,8 @@ export class GitSyncOptimizer {
     const tokenSetObjects = convertTokensToObject({ ...data.tokens }, saveOptions.storeTokenIdInJsonEditor);
     Object.entries(tokenSetObjects).forEach(([name, tokenSet]) => {
       const hasChanges = changedState.tokens[name];
-      const isNewTokenSet = changedState.tokenSetChanges?.[name] === 'NEW';
-      if ((hasChanges && hasChanges.length > 0) || isNewTokenSet) {
+      const setChange = changedState.tokenSetChanges?.[name];
+      if (hasChanges?.length || setChange === 'NEW' || setChange === 'REORDER') {
         filteredFiles.push({
           type: 'tokenSet',
           name,

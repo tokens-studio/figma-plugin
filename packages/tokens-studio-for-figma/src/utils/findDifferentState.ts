@@ -3,15 +3,13 @@ import { isEqual } from './isEqual';
 import { ThemeObject } from '@/types';
 import { RemoteTokenStorageMetadata } from '@/storage/RemoteTokenStorage';
 
-export type TokenSetChangeType = 'NEW' | 'REMOVE';
+export type TokenSetChangeType = 'NEW' | 'REMOVE' | 'REORDER';
 
 export type CompareStateType<Metadata = null> = {
   tokens: Record<string, ImportToken[]>
   themes: ImportTheme[]
   metadata?: RemoteTokenStorageMetadata | Metadata
-  // Set-level additions/removals. Token-level diffs can't represent an empty
-  // set being added or removed (its token list is empty either way), so those
-  // changes are tracked here. Undefined when there are none.
+  // Empty set additions/removals and reorders have no individual token edits.
   tokenSetChanges?: Record<string, TokenSetChangeType>
 };
 
@@ -36,19 +34,19 @@ export function findDifferentState(baseState: CompareStateType, compareState: Co
       const oldValue = baseState.tokens[tokenSet]?.find((t) => t.name === token.name);
       if (oldValue) {
         const valueChanged = !isEqual(oldValue.value, token.value);
-        const extensionsChanged = !isEqual(oldValue.$extensions, token.$extensions);
-        if (valueChanged || extensionsChanged) {
-          const updatedToken: ImportToken = { ...token };
+        const descriptionChanged = oldValue.description !== token.description;
+        if (
+          valueChanged
+          || descriptionChanged
+          || oldValue.type !== token.type
+          || oldValue.inheritTypeLevel !== token.inheritTypeLevel
+          || !isEqual(oldValue.$deprecated, token.$deprecated)
+          || !isEqual(oldValue.$extensions, token.$extensions)
+        ) {
+          const updatedToken: ImportToken = { ...token, importType: 'UPDATE' };
           if (valueChanged) updatedToken.oldValue = oldValue.value;
-          updatedToken.importType = 'UPDATE';
+          if (descriptionChanged) updatedToken.oldDescription = oldValue.description;
           updatedTokens.push(updatedToken);
-        }
-        if (!isEqual(oldValue.description, token.description)) {
-          updatedTokens.push({
-            ...token,
-            oldDescription: oldValue.description,
-            importType: 'UPDATE',
-          });
         }
       } else {
         newTokens.push({ ...token, importType: 'NEW' });
@@ -62,6 +60,10 @@ export function findDifferentState(baseState: CompareStateType, compareState: Co
       }
     });
     const totalUpdatedTokens = [...newTokens, ...updatedTokens, ...removedTokens];
+    // Any token edit already causes the entire file to be written, including its order.
+    if (!totalUpdatedTokens.length && values.some((token, index) => token.name !== baseState.tokens[tokenSet][index]?.name)) {
+      tokenSetChanges[tokenSet] = 'REORDER';
+    }
     entries.push([tokenSet, totalUpdatedTokens]);
   });
 

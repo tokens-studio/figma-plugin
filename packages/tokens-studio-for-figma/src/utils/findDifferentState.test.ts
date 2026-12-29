@@ -260,6 +260,47 @@ describe('findDifferentState', () => {
     expect(result.tokens.set1[0]).toMatchObject({ name: 'color.primary', importType: 'UPDATE' });
   });
 
+  it('reports a token once when its value, description and deprecation change together', () => {
+    const before = {
+      name: 'blue', type: TokenTypes.COLOR, value: '#00f', description: 'Old',
+    } as const;
+    const after = {
+      ...before, value: '#00a', description: 'New', $deprecated: { severity: 'warning', message: 'Use navy' },
+    } as const;
+    const result = findDifferentState(
+      { tokens: { colors: [before] }, themes: [] },
+      { tokens: { colors: [after] }, themes: [] },
+    );
+
+    expect(result.tokens.colors).toEqual([{
+      ...after, importType: 'UPDATE', oldValue: before.value, oldDescription: before.description,
+    }]);
+  });
+
+  it('detects removal of deprecation and a change to where the token inherits its type', () => {
+    const token = { name: 'colors.blue', type: TokenTypes.COLOR, value: '#0000ff' } as const;
+    const deprecated = { severity: 'warning', message: 'Use navy' } as const;
+    const result = findDifferentState(
+      { tokens: { first: [{ ...token, $deprecated: deprecated }], second: [token] }, themes: [] },
+      { tokens: { first: [token], second: [{ ...token, inheritTypeLevel: 2 }] }, themes: [] },
+    );
+
+    expect(result.tokens.first).toEqual([{ ...token, importType: 'UPDATE' }]);
+    expect(result.tokens.second).toEqual([{ ...token, inheritTypeLevel: 2, importType: 'UPDATE' }]);
+  });
+
+  it('records a reorder once for the set without reporting edits to individual tokens', () => {
+    const a = { name: 'a', type: TokenTypes.COLOR, value: '#000' } as const;
+    const b = { ...a, name: 'b' };
+    const result = findDifferentState(
+      { tokens: { colors: [a, b] }, themes: [] },
+      { tokens: { colors: [b, a] }, themes: [] },
+    );
+
+    expect(result.tokens).toEqual({});
+    expect(result.tokenSetChanges).toEqual({ colors: 'REORDER' });
+  });
+
   it('does not report tokenSetChanges when the same sets exist on both sides', () => {
     const baseState: CompareStateType = {
       tokens: {
@@ -341,7 +382,7 @@ describe('findDifferentState', () => {
 
   it('does NOT add non-empty sets to tokenSetChanges — their token entries are sufficient', () => {
     // Non-empty added/removed sets already produce token-level NEW/REMOVE entries
-    // visible to the GitSyncOptimizer; tokenSetChanges is reserved for empty sets only.
+    // visible to the GitSyncOptimizer.
     const baseState: CompareStateType = {
       tokens: {
         oldSet: [{
