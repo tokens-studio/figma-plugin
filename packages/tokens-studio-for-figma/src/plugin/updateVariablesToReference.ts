@@ -95,18 +95,18 @@ export default async function updateVariablesToReference(
       return localVariable;
     }
 
-    // Remote library variable: share in-flight & completed import promises per key
+    // Remote library variable: share in-flight & completed import promises per key,
+    // clearing failed entries on rejection so subsequent batches can retry cleanly.
     let importPromise = variableImports.get(referenceVariableKey);
     if (!importPromise) {
       const keyToImport = referenceVariableKey;
-      importPromise = (async () => {
-        try {
-          return await figma.variables.importVariableByKeyAsync(keyToImport);
-        } catch (e) {
+      importPromise = Promise.resolve()
+        .then(() => figma.variables.importVariableByKeyAsync(keyToImport))
+        .catch((e) => {
           console.log('error importing variable', e);
+          variableImports.delete(keyToImport);
           return undefined;
-        }
-      })();
+        });
       variableImports.set(referenceVariableKey, importPromise);
     }
 

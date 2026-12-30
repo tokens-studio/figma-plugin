@@ -77,6 +77,7 @@ export default async function updateVariables({
   // For extended collections, variables are inherited from the parent collection
   let variablesInCollection: Variable[];
   let allLocalVariables: Variable[] | undefined = localVariables;
+  let themeSourceVariables: Variable[];
 
   if (isExtendedCollection) {
     // Union of the extended collection's own variables and the parent's variables,
@@ -87,6 +88,7 @@ export default async function updateVariables({
     if (!allLocalVariables) {
       allLocalVariables = await getVariablesWithoutZombies();
     }
+    themeSourceVariables = allLocalVariables;
     const extendedVars = allLocalVariables.filter((v) => v.variableCollectionId === collection.id);
     const parentVars = parentCollectionId
       ? allLocalVariables.filter((v) => v.variableCollectionId === parentCollectionId)
@@ -96,15 +98,22 @@ export default async function updateVariables({
     extendedVars.forEach((v) => byName.set(v.name, v));
     variablesInCollection = Array.from(byName.values());
   } else {
-    // Regular collection: reuse shared localVariables when provided to avoid
-    // calling figma.variables.getLocalVariables() on every theme.
-    const sourceVariables = localVariables ?? figma.variables.getLocalVariables();
-    variablesInCollection = sourceVariables.filter((v) => v.variableCollectionId === collection.id);
+    // Regular collection: read fresh local variables per theme unless caller supplies a snapshot.
+    themeSourceVariables = localVariables ?? figma.variables.getLocalVariables();
+    variablesInCollection = themeSourceVariables.filter((v) => v.variableCollectionId === collection.id);
   }
 
-  const initialCollectionVarIds = localVariables
-    ? new Set(variablesInCollection.map((v) => v.id))
+  // Track initial collection variables by object reference so we never access `.id` on a deleted Variable
+  const initialCollectionVars = localVariables
+    ? new Set<Variable>(variablesInCollection)
     : undefined;
+
+  const themeAliasLookupCache = aliasLookupCache ?? new Map<string, Variable | null>();
+  if (!aliasLookupCache) {
+    themeSourceVariables.forEach((v) => {
+      if (v.id) themeAliasLookupCache.set(v.id, v);
+    });
+  }
 
   const variablesToCreate: VariableToken[] = [];
   // Reverse iterate to keep the last occurrence (override)
@@ -139,30 +148,31 @@ export default async function updateVariables({
     isExtendedCollection,
     new Map(resolvedTokens.map((token) => [token.name, { value: token.value, rawValue: token.rawValue, type: token.type }])),
     allLocalVariables?.map((v) => v.name),
-    aliasLookupCache,
+    themeAliasLookupCache,
   );
 
-  // Keep shared localVariables in sync with any variables created or recreated in setValuesOnVariable
-  if (localVariables && initialCollectionVarIds) {
-    const postCollectionVarIds = new Set(variablesInCollection.map((v) => v.id));
-    const removedDuringSet = new Set<string>();
-    initialCollectionVarIds.forEach((id) => {
-      if (!postCollectionVarIds.has(id)) {
-        removedDuringSet.add(id);
+  // Keep caller-provided localVariables in sync with any variables created or recreated in setValuesOnVariable.
+  // Compare by object reference when removing so we never read `.id` on a deleted Figma Variable.
+  if (localVariables && initialCollectionVars) {
+    const postCollectionVars = new Set<Variable>(variablesInCollection);
+    const removedDuringSet = new Set<Variable>();
+    initialCollectionVars.forEach((v) => {
+      if (!postCollectionVars.has(v)) {
+        removedDuringSet.add(v);
       }
     });
     if (removedDuringSet.size > 0) {
       for (let i = localVariables.length - 1; i >= 0; i -= 1) {
-        if (removedDuringSet.has(localVariables[i].id)) {
+        if (removedDuringSet.has(localVariables[i])) {
           localVariables.splice(i, 1);
         }
       }
     }
-    const existingLocalIds = new Set(localVariables.map((v) => v.id));
+    const existingLocalVars = new Set<Variable>(localVariables);
     variablesInCollection.forEach((v) => {
-      if (!existingLocalIds.has(v.id)) {
+      if (!existingLocalVars.has(v)) {
         localVariables.push(v);
-        existingLocalIds.add(v.id);
+        existingLocalVars.add(v);
       }
     });
   }
@@ -176,22 +186,27 @@ export default async function updateVariables({
   if (!isExtendedCollection && settings.removeStylesAndVariablesWithoutConnection) {
     // O(1) membership check — previous Array.includes was O(N*M) for N tokens x M variables.
     const handledKeys = new Set(Object.values(variableObj.variableKeyMap));
-    const removedIds = new Set<string>();
+    const toRemove: Variable[] = [];
     variablesInCollection.forEach((variable) => {
       if (!handledKeys.has(variable.key)) {
         removedVariables.push(variable.key);
-        removedIds.add(variable.id);
-        aliasLookupCache?.delete(variable.id);
-        variable.remove();
+        themeAliasLookupCache.delete(variable.id);
+        toRemove.push(variable);
       }
     });
-    if (localVariables && removedIds.size > 0) {
+    // Filter out of localVariables by object reference BEFORE calling variable.remove()
+    // so we never access properties on a deleted Variable.
+    if (localVariables && toRemove.length > 0) {
+      const removedSet = new Set<Variable>(toRemove);
       for (let i = localVariables.length - 1; i >= 0; i -= 1) {
-        if (removedIds.has(localVariables[i].id)) {
+        if (removedSet.has(localVariables[i])) {
           localVariables.splice(i, 1);
         }
       }
     }
+    toRemove.forEach((variable) => {
+      variable.remove();
+    });
   }
 
   return {

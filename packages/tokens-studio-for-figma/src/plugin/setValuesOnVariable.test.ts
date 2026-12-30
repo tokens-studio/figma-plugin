@@ -924,5 +924,64 @@ describe('SetValuesOnVariable', () => {
       expect(getByIdAsyncMock).toHaveBeenCalledWith('VariableID:99:99');
       expect(result.variableKeyMap['colors.fetched']).toBe('fetched-key');
     });
+
+    it('ignores non-string variableId values and handles Object.prototype token names safely', async () => {
+      const getByIdAsyncMock = jest.fn();
+      figma.variables.getVariableByIdAsync = getByIdAsyncMock;
+
+      const makeProtoVar = (name: string) => ({
+        id: `VariableID:proto:${name}`,
+        key: `proto-key-${name}`,
+        name,
+        resolvedType: 'COLOR',
+        variableCollectionId: collection.id,
+        valuesByMode: {},
+        codeSyntax: { WEB: `var(--${name})` },
+        description: '',
+        scopes: [],
+        hiddenFromPublishing: false,
+        setValueForMode: mockSetValueForMode,
+        setVariableCodeSyntax: jest.fn(),
+        removeVariableCodeSyntax: jest.fn(),
+      }) as unknown as Variable;
+
+      const vars = [makeProtoVar('toString'), makeProtoVar('valueOf'), makeProtoVar('constructor')];
+      const tokens = [
+        {
+          name: 'toString',
+          path: 'toString',
+          rawValue: '#ff0000',
+          value: '#ff0000',
+          type: TokenTypes.COLOR,
+          variableId: Object.prototype.toString as unknown as string,
+          $extensions: { 'com.figma.codeSyntax': { Android: 'android_val' } },
+        },
+        {
+          name: 'valueOf',
+          path: 'valueOf',
+          rawValue: '#00ff00',
+          value: '#00ff00',
+          type: TokenTypes.COLOR,
+          variableId: Object.prototype.valueOf as unknown as string,
+        },
+        {
+          name: 'constructor',
+          path: 'constructor',
+          rawValue: '#0000ff',
+          value: '#0000ff',
+          type: TokenTypes.COLOR,
+          variableId: Object.prototype.constructor as unknown as string,
+        },
+      ] as SingleToken<true, { path: string; variableId: string }>[];
+
+      const result = await setValuesOnVariable(vars, tokens, collection, mode, baseFontSize, false, null, {}, {});
+
+      expect(getByIdAsyncMock).not.toHaveBeenCalled();
+      expect(result.variableKeyMap.toString).toBe('proto-key-toString');
+      expect(result.variableKeyMap.valueOf).toBe('proto-key-valueOf');
+      expect(result.variableKeyMap.constructor).toBe('proto-key-constructor');
+      expect((vars[0] as any).removeVariableCodeSyntax).toHaveBeenCalledWith('WEB');
+      expect((vars[1] as any).removeVariableCodeSyntax).toHaveBeenCalledWith('WEB');
+    });
   });
 });

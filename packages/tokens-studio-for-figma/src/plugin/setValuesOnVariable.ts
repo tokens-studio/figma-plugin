@@ -147,7 +147,8 @@ export default async function setValuesOnVariable(
 
   tokens.forEach((token) => {
     if (
-      token.variableId
+      typeof token.variableId === 'string'
+      && token.variableId
       && !variablesByKey.has(token.variableId)
       && !variablesById.has(token.variableId)
       && token.variableId.startsWith('VariableID:')
@@ -193,7 +194,7 @@ export default async function setValuesOnVariable(
           // Prioritize finding by variableId (key/id) when present, otherwise fall back to O(1) name matching.
           // This has the nasty side-effect that if font weight changes from string to number, it will not update the variable given we cannot change type.
           // In that case, we should delete the variable and re-create it.
-          let variable = token.variableId
+          let variable = typeof token.variableId === 'string' && token.variableId
             ? (variablesByKey.get(token.variableId) ?? variablesById.get(token.variableId) ?? variableIdCache.get(token.variableId))
             : undefined;
 
@@ -567,7 +568,10 @@ export default async function setValuesOnVariable(
                         // Skip platform (Aggregation mode)
                       } else if (currentSyntaxValue) {
                         // Orphan Purge: Platform missing from this token, check if it exists globally
-                        const providedPlatforms = providedPlatformsByVariable?.[token.name];
+                        const providedPlatforms = providedPlatformsByVariable
+                          && Object.prototype.hasOwnProperty.call(providedPlatformsByVariable, token.name)
+                          ? providedPlatformsByVariable[token.name]
+                          : undefined;
                         if (!providedPlatforms || !providedPlatforms.has(key.toLowerCase())) {
                           currentVar.removeVariableCodeSyntax(figmaPlatform);
                         }
@@ -583,7 +587,9 @@ export default async function setValuesOnVariable(
                     platformsToCheck.forEach((figmaPlatform) => {
                       const currentSyntaxValue = currentVar.codeSyntax?.[figmaPlatform] || '';
                       if (currentSyntaxValue) {
-                        const providedPlatforms = providedPlatformsByVariable[token.name];
+                        const providedPlatforms = Object.prototype.hasOwnProperty.call(providedPlatformsByVariable, token.name)
+                          ? providedPlatformsByVariable[token.name]
+                          : undefined;
                         const platformKey = figmaPlatform.toLowerCase() === 'web' ? 'web' : figmaPlatform.toLowerCase();
                         if (!providedPlatforms || !providedPlatforms.has(platformKey)) {
                           currentVar.removeVariableCodeSyntax(figmaPlatform);

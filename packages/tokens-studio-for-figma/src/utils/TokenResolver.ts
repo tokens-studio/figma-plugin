@@ -194,22 +194,38 @@ class TokenResolver {
 
         // Users can nest references, so we need to make sure to resolve any nested references first.
         let resolvedPath = path;
+        const visitedNestedTokens = new Set<string>(resolvedReferences);
+        if (memoKey) {
+          visitedNestedTokens.add(memoKey);
+        }
 
         // As long as we have matches, we need to resolve them. This is needed for multiple levels of nesting. Performance will suffer, but that's the user's choice.
         while (hasAliasInString(resolvedPath)) {
           const match = resolvedPath.match(AliasRegex);
           const nestedTokenName = getPathName(match![0]);
+          if (visitedNestedTokens.has(nestedTokenName)) {
+            return {
+              ...token,
+              rawValue: token.value,
+              failedToResolve: true,
+            } as ResolveTokenValuesResult;
+          }
+          visitedNestedTokens.add(nestedTokenName);
           const nestedToken = this.tokenMap.get(nestedTokenName);
 
           if (nestedToken && nestedToken.value) {
             const resolvedNestedToken = this.memo.get(nestedTokenName)
               ?? this.resolveReferences(
                 nestedToken.name === nestedTokenName ? nestedToken : { ...nestedToken, name: nestedTokenName } as SingleToken,
-                new Set(resolvedReferences),
+                new Set(visitedNestedTokens),
               );
 
             if (typeof resolvedNestedToken.value === 'string' || typeof resolvedNestedToken.value === 'number') {
-              resolvedPath = resolvedPath.replace(match![0], String(resolvedNestedToken.value));
+              const resolvedNestedValue = String(resolvedNestedToken.value);
+              if (hasAliasInString(resolvedNestedValue)) {
+                break;
+              }
+              resolvedPath = resolvedPath.replace(match![0], resolvedNestedValue);
             } else {
               break;
             }

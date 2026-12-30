@@ -11,13 +11,11 @@ import { ExportTokenSet } from '@/types/ExportTokenSet';
 import { TokenSetStatus } from '@/constants/TokenSetStatus';
 import { UsedTokenSetsMap } from '@/types/UsedTokenSetsMap';
 import { mergeVariableReferencesWithLocalVariables } from './mergeVariableReferences';
-import { LocalVariableInfo } from './createLocalVariablesInPlugin';
+import { canCountRawTokenAsVariable, LocalVariableInfo } from './createLocalVariablesInPlugin';
 import { findCollectionAndModeIdForTheme } from './findCollectionAndModeIdForTheme';
 import { createNecessaryVariableCollections } from './createNecessaryVariableCollections';
 import { tokenTypesToCreateVariable } from '@/constants/VariableTypes';
-import { ResolveTokenValuesResult } from '@/utils/tokenHelpers';
 import { getVariablesWithoutZombies } from './getVariablesWithoutZombies';
-import checkIfTokenCanCreateVariable from '@/utils/checkIfTokenCanCreateVariable';
 import { ProgressTracker } from './ProgressTracker';
 
 /**
@@ -35,8 +33,17 @@ export default async function createLocalVariablesWithoutModesInPlugin(tokens: R
   let referenceVariableCandidates: ReferenceVariableType[] = [];
   const updatedVariableCollections: VariableCollection[] = [];
   let updatedVariables: Variable[] = [];
-  const sharedLocalVariables: Variable[] = [...((await getVariablesWithoutZombies()) ?? [])];
-  const figmaVariablesBeforeCreate = sharedLocalVariables.length;
+  let initialLocalVariables: Variable[];
+  try {
+    initialLocalVariables = await getVariablesWithoutZombies({ throwOnError: true });
+  } catch {
+    return {
+      allVariableCollectionIds,
+      totalVariables: 0,
+    };
+  }
+  let latestLocalVariables = initialLocalVariables;
+  const figmaVariablesBeforeCreate = initialLocalVariables.length;
   const figmaVariableCollectionsBeforeCreate = figma.variables.getLocalVariableCollections().length;
 
   let figmaVariablesAfterCreate = 0;
@@ -76,7 +83,7 @@ export default async function createLocalVariablesWithoutModesInPlugin(tokens: R
         setTokens.forEach((token) => {
           if (
             tokenTypesToCreateVariable.includes(token.type)
-            && checkIfTokenCanCreateVariable(token as ResolveTokenValuesResult, settings)
+            && canCountRawTokenAsVariable(token, settings)
           ) {
             totalVariableTokens += 1;
           }
@@ -86,9 +93,6 @@ export default async function createLocalVariablesWithoutModesInPlugin(tokens: R
 
     // Create a single global progress tracker for all variable creation
     let globalProgressTracker: ProgressTracker | null = null;
-    const aliasLookupCache = new Map<string, Variable | null>(
-      sharedLocalVariables.map((v) => [v.id, v]),
-    );
     if (totalVariableTokens > 10) {
       // First, ensure any previous job is completed to avoid UI counter accumulation
       postToUI({
@@ -128,8 +132,6 @@ export default async function createLocalVariablesWithoutModesInPlugin(tokens: R
             filterByTokenSet: set.set,
             progressTracker: globalProgressTracker,
             serverResolvedTokens,
-            localVariables: sharedLocalVariables,
-            aliasLookupCache,
           });
           figmaVariablesAfterCreate += allVariableObj.removedVariables.length;
           if (Object.keys(allVariableObj.variableIds).length > 0) {
@@ -146,10 +148,11 @@ export default async function createLocalVariablesWithoutModesInPlugin(tokens: R
       }
     }
 
+    latestLocalVariables = await getVariablesWithoutZombies();
     const existingVariables = await mergeVariableReferencesWithLocalVariables(
       [],
       themesToCreateCollections,
-      sharedLocalVariables,
+      latestLocalVariables,
     );
 
     // Complete the variable creation job before starting reference updates
@@ -178,7 +181,7 @@ export default async function createLocalVariablesWithoutModesInPlugin(tokens: R
     updatedVariables = await updateVariablesToReference(
       existingVariables,
       referenceVariableCandidates,
-      sharedLocalVariables,
+      latestLocalVariables,
     );
 
     // Complete reference update job
@@ -190,7 +193,7 @@ export default async function createLocalVariablesWithoutModesInPlugin(tokens: R
     }
   }
 
-  figmaVariablesAfterCreate += sharedLocalVariables.length;
+  figmaVariablesAfterCreate += latestLocalVariables.length;
   const figmaVariableCollectionsAfterCreate = (await figma.variables.getLocalVariableCollectionsAsync())?.length;
 
   if (figmaVariablesAfterCreate === figmaVariablesBeforeCreate) {

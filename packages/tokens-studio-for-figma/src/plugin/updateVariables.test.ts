@@ -761,4 +761,162 @@ describe('updateVariables', () => {
       r: 0, g: 1, b: 0, a: 1,
     });
   });
+
+  it('never reads properties on a variable after remove() is called (orphan removal and type-change recreation)', async () => {
+    const makeStrictRemovableProxy = (target: Record<string, any>) => {
+      let removed = false;
+      const baseRemove = jest.fn(() => {
+        removed = true;
+      });
+      const underlying = { ...target, remove: baseRemove };
+      const proxy = new Proxy(underlying, {
+        get(obj, prop, receiver) {
+          if (removed) {
+            throw new Error(`Accessed property "${String(prop)}" on removed variable`);
+          }
+          return Reflect.get(obj, prop, receiver);
+        },
+      });
+      return { proxy: proxy as unknown as Variable, removeSpy: baseRemove };
+    };
+
+    const { proxy: orphanProxy, removeSpy: orphanRemoveSpy } = makeStrictRemovableProxy({
+      id: 'VariableID:proxy-orphan',
+      key: 'key-proxy-orphan',
+      name: 'old/proxy-orphan',
+      resolvedType: 'COLOR',
+      variableCollectionId: 'VariableCollectionId:1:0',
+      valuesByMode: {},
+      setValueForMode: jest.fn(),
+      description: '',
+      scopes: [],
+      hiddenFromPublishing: false,
+      codeSyntax: {},
+      setVariableCodeSyntax: jest.fn(),
+      removeVariableCodeSyntax: jest.fn(),
+    });
+
+    const { proxy: wrongTypeProxy, removeSpy: wrongTypeRemoveSpy } = makeStrictRemovableProxy({
+      id: 'VariableID:proxy-wrongtype',
+      key: 'key-proxy-wrongtype',
+      name: 'motion/proxy',
+      resolvedType: 'FLOAT',
+      variableCollectionId: 'VariableCollectionId:1:0',
+      valuesByMode: { '1:2': 200 },
+      setValueForMode: jest.fn(),
+      description: '',
+      scopes: [],
+      hiddenFromPublishing: false,
+      codeSyntax: {},
+      setVariableCodeSyntax: jest.fn(),
+      removeVariableCodeSyntax: jest.fn(),
+    });
+
+    const recreatedVar: any = {
+      id: 'VariableID:proxy-recreated',
+      key: 'key-proxy-recreated',
+      name: 'motion/proxy',
+      resolvedType: 'TIMING',
+      variableCollectionId: 'VariableCollectionId:1:0',
+      valuesByMode: {},
+      setValueForMode: jest.fn(),
+      remove: jest.fn(),
+      description: '',
+      scopes: [],
+      hiddenFromPublishing: false,
+      codeSyntax: {},
+      setVariableCodeSyntax: jest.fn(),
+      removeVariableCodeSyntax: jest.fn(),
+    };
+
+    figma.variables.createVariable = jest.fn().mockImplementation((name) => {
+      if (name === '__ts_motion_probe__') return { remove: jest.fn() };
+      return recreatedVar;
+    });
+
+    const sharedLocalVariables: Variable[] = [orphanProxy, wrongTypeProxy];
+    const aliasLookupCache = new Map<string, Variable | null>([
+      ['VariableID:proxy-orphan', orphanProxy],
+      ['VariableID:proxy-wrongtype', wrongTypeProxy],
+    ]);
+
+    const result = await updateVariables({
+      collection: collection as unknown as VariableCollection,
+      mode: '1:2',
+      theme,
+      tokens: {
+        core: [
+          { name: 'motion.proxy', value: '200ms', type: TokenTypes.DURATION },
+        ],
+      },
+      settings: {
+        ...settings,
+        variablesMotion: true,
+        removeStylesAndVariablesWithoutConnection: true,
+      },
+      overallConfig: { core: TokenSetStatus.ENABLED },
+      localVariables: sharedLocalVariables,
+      aliasLookupCache,
+    });
+
+    expect(orphanRemoveSpy).toHaveBeenCalledTimes(1);
+    expect(wrongTypeRemoveSpy).toHaveBeenCalledTimes(1);
+    expect(result.removedVariables).toEqual(['key-proxy-orphan']);
+    expect(sharedLocalVariables).toEqual([recreatedVar]);
+    expect(aliasLookupCache.has('VariableID:proxy-orphan')).toBe(false);
+    expect(aliasLookupCache.has('VariableID:proxy-wrongtype')).toBe(false);
+  });
+
+  it('handles top-level tokens named toString, valueOf, and constructor without crashing', async () => {
+    const createdByName: Record<string, any> = {};
+    figma.variables.getLocalVariables = jest.fn().mockReturnValue([]);
+    figma.variables.createVariable = jest.fn().mockImplementation((name) => {
+      const v = {
+        id: `VariableID:proto:${name}`,
+        key: `key-proto-${name}`,
+        name,
+        resolvedType: 'COLOR',
+        variableCollectionId: 'VariableCollectionId:1:0',
+        valuesByMode: {},
+        setValueForMode: jest.fn(),
+        remove: jest.fn(),
+        description: '',
+        scopes: [],
+        hiddenFromPublishing: false,
+        codeSyntax: {},
+        setVariableCodeSyntax: jest.fn(),
+        removeVariableCodeSyntax: jest.fn(),
+      };
+      createdByName[name] = v;
+      return v;
+    });
+
+    const themeWithEmptyRefs: ThemeObject = {
+      ...theme,
+      $figmaVariableReferences: {},
+    };
+
+    const result = await updateVariables({
+      collection: collection as unknown as VariableCollection,
+      mode: '1:2',
+      theme: themeWithEmptyRefs,
+      tokens: {
+        core: [
+          { name: 'toString', value: '#ff0000', type: TokenTypes.COLOR },
+          { name: 'valueOf', value: '#00ff00', type: TokenTypes.COLOR },
+          { name: 'constructor', value: '#0000ff', type: TokenTypes.COLOR },
+        ],
+      },
+      settings: {
+        ...settings,
+        removeStylesAndVariablesWithoutConnection: false,
+      },
+      overallConfig: { core: TokenSetStatus.ENABLED },
+    });
+
+    expect(result.variableIds.toString).toBe('key-proto-toString');
+    expect(result.variableIds.valueOf).toBe('key-proto-valueOf');
+    expect(result.variableIds.constructor).toBe('key-proto-constructor');
+    expect(Object.keys(createdByName)).toEqual(['toString', 'valueOf', 'constructor']);
+  });
 });

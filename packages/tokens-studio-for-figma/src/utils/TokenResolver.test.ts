@@ -957,4 +957,27 @@ describe('resolve tokens with multiple nested references', () => {
     expect(byName.get('nested.missingKey')?.failedToResolve).toBe(true);
     expect(byName.get('nested.self')?.failedToResolve).toBe(true);
   });
+
+  it('terminates cleanly on circular nested references without hanging or overflowing the stack', () => {
+    const resolvedSelfCycle = defaultTokenResolver.setTokens([
+      { name: 'N', value: '{N}', type: TokenTypes.OTHER },
+      { name: 'T', value: '{x.{N}}', type: TokenTypes.COLOR },
+    ]);
+    const selfCycleByName = new Map(resolvedSelfCycle.map((t) => [t.name, t]));
+    expect(selfCycleByName.get('N')?.failedToResolve).toBe(true);
+    expect(selfCycleByName.get('T')?.failedToResolve).toBe(true);
+
+    const resolvedDirectNestedCycle = defaultTokenResolver.setTokens([
+      { name: 'N', value: '{x.{N}}', type: TokenTypes.COLOR },
+    ]);
+    expect(resolvedDirectNestedCycle[0].failedToResolve).toBe(true);
+
+    const resolvedMutualNestedCycle = defaultTokenResolver.setTokens([
+      { name: 'A', value: '{x.{B}}', type: TokenTypes.COLOR },
+      { name: 'B', value: '{y.{A}}', type: TokenTypes.COLOR },
+    ]);
+    const mutualByName = new Map(resolvedMutualNestedCycle.map((t) => [t.name, t]));
+    expect(mutualByName.get('A')?.failedToResolve).toBe(true);
+    expect(mutualByName.get('B')?.failedToResolve).toBe(true);
+  });
 });

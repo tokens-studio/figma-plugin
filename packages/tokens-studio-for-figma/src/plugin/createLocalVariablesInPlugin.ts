@@ -4,6 +4,7 @@ import {
   AnyTokenList, CodeSyntax, FigmaExtensions, SingleToken,
 } from '@/types/tokens';
 import { TokenSetStatus } from '@/constants/TokenSetStatus';
+import { TokenTypes } from '@/constants/TokenTypes';
 import { tokenTypesToCreateVariable } from '@/constants/VariableTypes';
 import { SettingsState } from '@/app/store/models/settings';
 import updateVariables from './updateVariables';
@@ -27,6 +28,23 @@ export type LocalVariableInfo = {
   modeId: string;
   variableIds: Record<string, string>
 };
+
+const RAW_REF_OR_MATH_RE = /[{+*/()]|\s-\s/;
+
+// Raw spacing/borderRadius tokens containing a reference or math expression (e.g. "{spacing.base} * 2")
+// contain spaces before resolution, so checkIfTokenCanCreateVariable treats them as multi-value.
+// Count them as 1 variable each so the progress bar total never undercounts partway through an export.
+export function canCountRawTokenAsVariable(token: SingleToken, settings: SettingsState): boolean {
+  if (checkIfTokenCanCreateVariable(token as ResolveTokenValuesResult, settings)) {
+    return true;
+  }
+  return Boolean(
+    settings.variablesNumber
+    && (token.type === TokenTypes.SPACING || token.type === TokenTypes.BORDER_RADIUS)
+    && typeof token.value === 'string'
+    && RAW_REF_OR_MATH_RE.test(token.value),
+  );
+}
 
 // Pick the server-resolved delta for a single theme from the per-theme map.
 // Centralised so the theme.id key convention has exactly one owner — a
@@ -55,8 +73,17 @@ export default async function createLocalVariablesInPlugin(tokens: Record<string
   let referenceVariableCandidates: ReferenceVariableType[] = [];
   const updatedVariableCollections: VariableCollection[] = [];
   let updatedVariables: Variable[] = [];
-  const sharedLocalVariables: Variable[] = [...((await getVariablesWithoutZombies()) ?? [])];
-  const figmaVariablesBeforeCreate = sharedLocalVariables.length;
+  let initialLocalVariables: Variable[];
+  try {
+    initialLocalVariables = await getVariablesWithoutZombies({ throwOnError: true });
+  } catch {
+    return {
+      allVariableCollectionIds,
+      totalVariables: 0,
+    };
+  }
+  let latestLocalVariables = initialLocalVariables;
+  const figmaVariablesBeforeCreate = initialLocalVariables.length;
   const figmaVariableCollectionsBeforeCreate = figma.variables.getLocalVariableCollections()?.length;
 
   let figmaVariablesAfterCreate = 0;
@@ -96,14 +123,17 @@ export default async function createLocalVariablesInPlugin(tokens: Record<string
 
       winningByName.forEach(({ token, enabled }) => {
         if (!enabled || !tokenTypesToCreateVariable.includes(token.type)) return;
-        if (checkIfTokenCanCreateVariable(token as ResolveTokenValuesResult, settings)) {
+        if (canCountRawTokenAsVariable(token, settings)) {
           totalVariableTokens += 1;
         }
-        const figmaExtensions = token.$extensions?.['com.figma'] as FigmaExtensions;
-        if (figmaExtensions?.codeSyntax) {
-          const platforms = providedPlatformsByVariable[token.name] || new Set();
-          Object.keys(figmaExtensions.codeSyntax).forEach((key) => {
-            const syntax = getCodeSyntaxValue(figmaExtensions.codeSyntax as CodeSyntax, key);
+        const codeSyntax = (token.$extensions?.['com.figma.codeSyntax']
+          ?? (token.$extensions?.['com.figma'] as FigmaExtensions | undefined)?.codeSyntax) as CodeSyntax | undefined;
+        if (codeSyntax && typeof codeSyntax === 'object') {
+          const platforms = Object.prototype.hasOwnProperty.call(providedPlatformsByVariable, token.name)
+            ? providedPlatformsByVariable[token.name]
+            : new Set<string>();
+          Object.keys(codeSyntax).forEach((key) => {
+            const syntax = getCodeSyntaxValue(codeSyntax, key);
             if (syntax !== undefined) {
               platforms.add(key.toLowerCase());
             }
@@ -122,9 +152,6 @@ export default async function createLocalVariablesInPlugin(tokens: Record<string
     // Create a single global progress tracker for all variable creation
     let globalProgressTracker: ProgressTracker | null = null;
     const metadataUpdateTracker: Record<string, boolean> = {};
-    const aliasLookupCache = new Map<string, Variable | null>(
-      sharedLocalVariables.map((v) => [v.id, v]),
-    );
 
     if (totalVariableTokens > 10) {
       // First, ensure any previous job is completed to avoid UI counter accumulation
@@ -190,8 +217,6 @@ export default async function createLocalVariablesInPlugin(tokens: Record<string
           metadataUpdateTracker,
           providedPlatformsByVariable,
           serverResolvedTokens: deltaFor(serverResolvedTokens, theme.id),
-          localVariables: sharedLocalVariables,
-          aliasLookupCache,
         });
 
         figmaVariablesAfterCreate += allVariableObj.removedVariables.length;
@@ -206,11 +231,13 @@ export default async function createLocalVariablesInPlugin(tokens: Record<string
         updatedVariableCollections.push(collection);
       }
     }
+    // Re-read local variables cleanly before alias linking so any deletions/changes during theme updates are reflected.
+    latestLocalVariables = await getVariablesWithoutZombies();
     // Gather references that we should use. Merge current theme references with the ones from all themes as well as local variables
     const existingVariables = await mergeVariableReferencesWithLocalVariables(
       selectedThemeObjects,
       themeInfo.themes,
-      sharedLocalVariables,
+      latestLocalVariables,
     );
 
     // Complete the variable creation job before starting reference updates
@@ -239,7 +266,7 @@ export default async function createLocalVariablesInPlugin(tokens: Record<string
     updatedVariables = await updateVariablesToReference(
       existingVariables,
       referenceVariableCandidates,
-      sharedLocalVariables,
+      latestLocalVariables,
     );
 
     // Complete reference update job
@@ -251,7 +278,7 @@ export default async function createLocalVariablesInPlugin(tokens: Record<string
     }
   }
 
-  figmaVariablesAfterCreate += sharedLocalVariables.length;
+  figmaVariablesAfterCreate += latestLocalVariables.length;
   const figmaVariableCollectionsAfterCreate = figma.variables.getLocalVariableCollections()?.length;
 
   if (figmaVariablesAfterCreate === figmaVariablesBeforeCreate) {

@@ -401,15 +401,23 @@ describe('updateVariablesToReference', () => {
       expect(result).toHaveLength(2);
     });
 
-    it('deduplicates concurrent in-flight importVariableByKeyAsync calls for remote variables and avoids retrying failed keys', async () => {
+    it('deduplicates concurrent in-flight importVariableByKeyAsync calls within a batch and retries failed keys on subsequent batches', async () => {
       mockGetVariablesWithoutZombies.mockResolvedValue([]);
 
       let resolveRemote!: (v: any) => void;
       const pendingRemote = new Promise((resolve) => {
         resolveRemote = resolve;
       });
+      let flakyAttempts = 0;
       (figma.variables.importVariableByKeyAsync as jest.Mock).mockImplementation((key: string) => {
         if (key === 'K:remote-ok') return pendingRemote;
+        if (key === 'K:remote-flaky') {
+          flakyAttempts += 1;
+          if (flakyAttempts === 1) {
+            return Promise.reject(new Error('transient error'));
+          }
+          return Promise.resolve({ id: 'VariableID:remote:flaky', name: 'remote/flaky', key: 'K:remote-flaky' });
+        }
         return Promise.reject(new Error('not found'));
       });
 
@@ -418,8 +426,14 @@ describe('updateVariablesToReference', () => {
         valuesByMode: {},
         setValueForMode: jest.fn(),
       }));
-      // > 100 failed candidates span 2 batches to prove failed key isn't retried across batches
-      const failTargets = Array.from({ length: 105 }, () => ({
+      // 97 candidates in batch 1 (total 100 with okTargets) share the single failed in-flight call;
+      // 5 candidates in batch 2 retry cleanly and succeed once the failed key is evicted.
+      const batch1FlakyTargets = Array.from({ length: 97 }, () => ({
+        variableCollectionId: 'coll1',
+        valuesByMode: {},
+        setValueForMode: jest.fn(),
+      }));
+      const batch2FlakyTargets = Array.from({ length: 5 }, () => ({
         variableCollectionId: 'coll1',
         valuesByMode: {},
         setValueForMode: jest.fn(),
@@ -427,12 +441,13 @@ describe('updateVariablesToReference', () => {
 
       const figmaVariables = new Map([
         ['remote.ok', 'K:remote-ok'],
-        ['remote.missing', 'K:remote-missing'],
+        ['remote.flaky', 'K:remote-flaky'],
       ]);
 
       const runPromise = updateVariablesToReference(figmaVariables, [
         ...okTargets.map((v) => ({ variable: v as any, modeId: 'm1', referenceVariable: 'remote.ok' })),
-        ...failTargets.map((v) => ({ variable: v as any, modeId: 'm1', referenceVariable: 'remote.missing' })),
+        ...batch1FlakyTargets.map((v) => ({ variable: v as any, modeId: 'm1', referenceVariable: 'remote.flaky' })),
+        ...batch2FlakyTargets.map((v) => ({ variable: v as any, modeId: 'm1', referenceVariable: 'remote.flaky' })),
       ]);
 
       resolveRemote({ id: 'VariableID:remote:ok', name: 'remote/ok', key: 'K:remote-ok' });
@@ -440,9 +455,16 @@ describe('updateVariablesToReference', () => {
 
       const calls = (figma.variables.importVariableByKeyAsync as jest.Mock).mock.calls.map(([k]) => k);
       expect(calls.filter((k) => k === 'K:remote-ok')).toHaveLength(1);
-      expect(calls.filter((k) => k === 'K:remote-missing')).toHaveLength(1);
+      // 1 deduplicated attempt in batch 1 (rejected & evicted) + 1 deduplicated retry in batch 2 (succeeded)
+      expect(calls.filter((k) => k === 'K:remote-flaky')).toHaveLength(2);
       okTargets.forEach((v) => {
         expect(v.setValueForMode).toHaveBeenCalledWith('m1', { type: 'VARIABLE_ALIAS', id: 'VariableID:remote:ok' });
+      });
+      batch1FlakyTargets.forEach((v) => {
+        expect(v.setValueForMode).not.toHaveBeenCalled();
+      });
+      batch2FlakyTargets.forEach((v) => {
+        expect(v.setValueForMode).toHaveBeenCalledWith('m1', { type: 'VARIABLE_ALIAS', id: 'VariableID:remote:flaky' });
       });
     });
   });
