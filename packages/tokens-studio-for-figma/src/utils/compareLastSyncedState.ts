@@ -13,7 +13,7 @@ function needsIdRemoval(token: SingleToken): boolean {
   if (!ext) return false;
   if (ext.id) return true;
   const studio = ext['studio.tokens'] as Record<string, unknown> | undefined;
-  if (studio && ('id' in studio || Object.keys(studio).length === 0)) {
+  if (studio && (typeof studio !== 'object' || 'id' in studio || Object.keys(studio).length === 0)) {
     return true;
   }
   return Object.keys(ext).length === 0;

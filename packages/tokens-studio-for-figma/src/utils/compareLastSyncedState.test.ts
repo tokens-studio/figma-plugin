@@ -1,5 +1,6 @@
 import compact from 'just-compact';
 import { compareLastSyncedState } from './compareLastSyncedState';
+import removeIdPropertyFromTokens from './removeIdPropertyFromTokens';
 import { TokenFormatOptions } from '@/plugin/TokenFormatStoreClass';
 import { TokenTypes } from '@/constants/TokenTypes';
 import type { AnyTokenList } from '@/types/tokens';
@@ -139,6 +140,42 @@ describe('compareLastSyncedState', () => {
     };
 
     expect(compareLastSyncedState(tokensWithEmptyExt, baseThemes, lastSyncedState, TokenFormatOptions.DTCG)).toBe(true);
+  });
+
+  it.each([
+    ['string', 'abc'],
+    ['boolean true', true],
+    ['number', 123],
+  ])('handles primitive $extensions["studio.tokens"] (%s) without throwing and matches removeIdPropertyFromTokens', (_label, studioValue) => {
+    const tokensWithPrimitiveStudio: Record<string, AnyTokenList> = {
+      global: [
+        {
+          name: 'color.primary',
+          value: '#ff0000',
+          type: TokenTypes.COLOR,
+          $extensions: {
+            'studio.tokens': studioValue as unknown as Record<string, unknown>,
+          },
+        },
+      ],
+    };
+    const expectedLastSyncedState = JSON.stringify(
+      compact([removeIdPropertyFromTokens(tokensWithPrimitiveStudio), baseThemes, TokenFormatOptions.DTCG]),
+      null,
+      2,
+    );
+
+    expect(() => compareLastSyncedState(tokensWithPrimitiveStudio, baseThemes, expectedLastSyncedState, TokenFormatOptions.DTCG)).not.toThrow();
+    expect(compareLastSyncedState(tokensWithPrimitiveStudio, baseThemes, expectedLastSyncedState, TokenFormatOptions.DTCG)).toBe(true);
+
+    if (typeof studioValue !== 'string') {
+      const baseLastSyncedState = JSON.stringify(
+        compact([baseTokens, baseThemes, TokenFormatOptions.DTCG]),
+        null,
+        2,
+      );
+      expect(compareLastSyncedState(tokensWithPrimitiveStudio, baseThemes, baseLastSyncedState, TokenFormatOptions.DTCG)).toBe(true);
+    }
   });
 
   it('preserves non-id $extensions fields like color modifiers during comparison', () => {

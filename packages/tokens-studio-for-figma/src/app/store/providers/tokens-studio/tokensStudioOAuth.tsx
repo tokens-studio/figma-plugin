@@ -26,6 +26,7 @@ import { OAuthService } from '../../../services/OAuthService';
 import { applyTokenSetOrder } from '@/utils/tokenset';
 import { TOKENS_STUDIO_APP_URL } from '@/constants/TokensStudio';
 import { TokenFormat } from '@/plugin/TokenFormatStoreClass';
+import removeIdPropertyFromTokens from '@/utils/removeIdPropertyFromTokens';
 import { canSyncWithStudio } from '@/utils/tokensStudio/organizationAccess';
 import { convertTokenValueForStudio } from '../../models/effects/tokenState/utils/sanitizeForStudio';
 import {
@@ -388,7 +389,11 @@ export function useTokensStudioOAuth() {
                 themes: data.themes,
                 metadata: data.metadata,
               });
-              const stringifiedRemoteTokens = JSON.stringify(compact([data.tokens, data.themes, TokenFormat.format]), null, 2);
+              const stringifiedRemoteTokens = JSON.stringify(
+                compact([removeIdPropertyFromTokens(data.tokens), data.themes, TokenFormat.format]),
+                null,
+                2,
+              );
               dispatch.tokenState.setLastSyncedState(stringifiedRemoteTokens);
               dispatch.tokenState.setCollapsedTokenSets([]);
               notifyToUI('Pulled tokens from Tokens Studio OAuth');
@@ -465,15 +470,17 @@ export function useTokensStudioOAuth() {
           return localTheme ? alignObjectKeys(remoteTheme, localTheme) : remoteTheme;
         });
 
+        const normalizedTokens = (newTokens || {}) as any;
+
         dispatch.tokenState.setTokenData({
-          values: (newTokens || {}) as any,
+          values: normalizedTokens,
           themes: alignedNewThemes,
           activeTheme: {},
           hasChangedRemote: false,
         });
 
         dispatch.tokenState.setRemoteData({
-          tokens: (newTokens || {}) as any,
+          tokens: normalizedTokens,
           themes: alignedNewThemes,
           // Theme pushes look groups and sets up here; without them every grouped push re-creates its group.
           metadata: {
@@ -484,7 +491,11 @@ export function useTokensStudioOAuth() {
           },
         });
 
-        const stringifiedRemoteTokens = JSON.stringify(compact([newTokens, alignedNewThemes, TokenFormat.format]), null, 2);
+        const stringifiedRemoteTokens = JSON.stringify(
+          compact([removeIdPropertyFromTokens(normalizedTokens), alignedNewThemes, TokenFormat.format]),
+          null,
+          2,
+        );
         dispatch.tokenState.setLastSyncedState(stringifiedRemoteTokens);
         dispatch.tokenState.setServerResolverContext({
           projectId,

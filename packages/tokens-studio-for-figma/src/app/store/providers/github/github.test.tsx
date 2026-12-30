@@ -146,6 +146,33 @@ describe('useGitHub pushTokensToGitHub', () => {
 
     expect(response.status).toBe('success');
     expect(mockSaveOptimized).toHaveBeenCalledTimes(1);
+    expect(mockSaveOptimized).toHaveBeenCalledWith(
+      {
+        themes: baseThemes,
+        tokens: baseTokens,
+        metadata: { tokenSetOrder: ['global'] },
+      },
+      {
+        commitMessage: 'Update tokens',
+        storeTokenIdInJsonEditor: false,
+      },
+      {
+        tokens: {
+          global: [
+            {
+              name: 'color.primary',
+              value: '#ff0000',
+              oldValue: '#0000ff',
+              type: TokenTypes.COLOR,
+              importType: 'UPDATE',
+            },
+          ],
+        },
+        themes: [],
+        metadata: null,
+        tokenSetChanges: undefined,
+      },
+    );
     expect(mockSave).not.toHaveBeenCalled();
   });
 
@@ -164,6 +191,30 @@ describe('useGitHub pushTokensToGitHub', () => {
 
     expect(response.status).toBe('success');
     expect(mockSaveOptimized).toHaveBeenCalledTimes(1);
+    expect(mockSaveOptimized).toHaveBeenCalledWith(
+      {
+        themes: baseThemes,
+        tokens: baseTokens,
+        metadata: { tokenSetOrder: ['global'] },
+      },
+      {
+        commitMessage: 'Update tokens',
+        storeTokenIdInJsonEditor: false,
+      },
+      {
+        tokens: {},
+        themes: [
+          {
+            id: 'light',
+            name: 'Light',
+            selectedTokenSets: {},
+            importType: 'UPDATE',
+          },
+        ],
+        metadata: null,
+        tokenSetChanges: undefined,
+      },
+    );
     expect(mockSave).not.toHaveBeenCalled();
   });
 
@@ -188,6 +239,23 @@ describe('useGitHub pushTokensToGitHub', () => {
 
     expect(response.status).toBe('success');
     expect(mockSaveOptimized).toHaveBeenCalledTimes(1);
+    expect(mockSaveOptimized).toHaveBeenCalledWith(
+      {
+        themes: baseThemes,
+        tokens: twoSets,
+        metadata: { tokenSetOrder: ['global', 'semantic'] },
+      },
+      {
+        commitMessage: 'Update tokens',
+        storeTokenIdInJsonEditor: false,
+      },
+      {
+        tokens: {},
+        themes: [],
+        metadata: { tokenSetOrder: ['global', 'semantic'] },
+        tokenSetChanges: undefined,
+      },
+    );
     expect(mockSave).not.toHaveBeenCalled();
   });
 
@@ -198,8 +266,7 @@ describe('useGitHub pushTokensToGitHub', () => {
       themes: [],
       metadata: null,
       tokenSetChanges: {
-        added: ['new-set'],
-        deleted: [],
+        'new-set': 'NEW',
       },
     });
 
@@ -207,6 +274,25 @@ describe('useGitHub pushTokensToGitHub', () => {
 
     expect(response.status).toBe('success');
     expect(mockSaveOptimized).toHaveBeenCalledTimes(1);
+    expect(mockSaveOptimized).toHaveBeenCalledWith(
+      {
+        themes: baseThemes,
+        tokens: baseTokens,
+        metadata: { tokenSetOrder: ['global'] },
+      },
+      {
+        commitMessage: 'Update tokens',
+        storeTokenIdInJsonEditor: false,
+      },
+      {
+        tokens: {},
+        themes: [],
+        metadata: null,
+        tokenSetChanges: {
+          'new-set': 'NEW',
+        },
+      },
+    );
     expect(mockSave).not.toHaveBeenCalled();
     diffSpy.mockRestore();
   });

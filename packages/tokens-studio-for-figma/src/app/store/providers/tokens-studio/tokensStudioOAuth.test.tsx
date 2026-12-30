@@ -169,7 +169,29 @@ describe('useTokensStudioOAuth loadProjectTokens', () => {
     expect(fetchProjectDataRest).toHaveBeenCalledWith('token', expect.any(String), 'project-1', 'main');
   });
 
-  it('does not prompt when switching Tokens Studio OAuth project with no local divergence', async () => {
+  it('does not prompt when switching Tokens Studio OAuth project with unmodified tokens containing IDs, and prompts after a local modification', async () => {
+    const projectTokensWithIds = {
+      global: [
+        {
+          name: 'color.primary',
+          value: '#ff0000',
+          type: TokenTypes.COLOR,
+          $extensions: {
+            'studio.tokens': { id: 'studio-token-id-1' },
+            id: 'rest-token-id-1',
+          },
+        },
+      ],
+    };
+    jest.mocked(fetchProjectDataRest).mockResolvedValue({
+      tokens: projectTokensWithIds,
+      themes: [],
+      tokenSetOrder: ['global'],
+      changeSetId: 'change-set-1',
+    } as any);
+
+    await loadProjectTokens()('project-0', 'main', 'free');
+
     store.dispatch.uiState.setLocalApiState({
       provider: StorageProviderType.TOKENS_STUDIO_OAUTH,
       id: 'project-0',
@@ -178,9 +200,34 @@ describe('useTokensStudioOAuth loadProjectTokens', () => {
       orgId: 'free',
     } as any);
 
+    // Switching to another project with no local edits must NOT trigger the unsaved changes dialog
     await loadProjectTokens()('project-1', 'main', 'free');
     expect(mockConfirm).not.toHaveBeenCalled();
     expect(fetchProjectDataRest).toHaveBeenCalledWith('token', expect.any(String), 'project-1', 'main');
+
+    // Modifying a token locally SHOULD trigger the unsaved changes dialog on project switch
+    store.dispatch.tokenState.setTokenData({
+      values: {
+        global: [
+          {
+            name: 'color.primary',
+            value: '#00ff00',
+            type: TokenTypes.COLOR,
+            $extensions: {
+              'studio.tokens': { id: 'studio-token-id-1' },
+              id: 'rest-token-id-1',
+            },
+          },
+        ],
+      },
+      themes: [],
+      activeTheme: {},
+      hasChangedRemote: false,
+    });
+    mockConfirm.mockResolvedValueOnce(false);
+
+    await expect(loadProjectTokens()('project-2', 'main', 'free')).rejects.toThrow('User cancelled pull');
+    expect(mockConfirm).toHaveBeenCalledTimes(1);
   });
 
   it.each([
