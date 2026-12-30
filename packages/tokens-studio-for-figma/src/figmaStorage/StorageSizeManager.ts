@@ -6,12 +6,11 @@ export async function getStorageSize(): Promise<number> {
   const keys = await figma.clientStorage.keysAsync();
   // Get all keys that contain either tokens or themes
   const storageKeys = keys.filter((key) => key.includes('/tokens/'));
-  let totalSize = 0;
-  for (const key of storageKeys) {
-    const value = await figma.clientStorage.getAsync(key);
-    if (value) {
-      totalSize += getUTF16StringSize(value as string);
+  const values = await Promise.all(storageKeys.map((key) => figma.clientStorage.getAsync(key)));
+  return values.reduce((totalSize, value) => {
+    if (typeof value === 'string' && value.length > 0) {
+      return totalSize + getUTF16StringSize(value);
     }
-  }
-  return totalSize;
+    return totalSize;
+  }, 0);
 }

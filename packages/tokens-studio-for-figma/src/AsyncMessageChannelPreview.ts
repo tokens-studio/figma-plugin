@@ -1,4 +1,3 @@
-import hash from 'object-hash';
 import {
   AsyncMessageResults,
   AsyncMessageResultsMap,
@@ -98,6 +97,8 @@ export class AsyncMessageChannelPreview {
   protected ws: WebSocket | null = null;
 
   public isWsConnected: boolean = false;
+
+  protected messageSequence = 0;
 
   constructor(inFigmaSandbox: boolean) {
     this.isInFigmaSandbox = inFigmaSandbox;
@@ -260,11 +261,14 @@ export class AsyncMessageChannelPreview {
     this.$handlers[type] = fn;
   }
 
+  protected createMessageId(): string {
+    this.messageSequence += 1;
+    const role = (this.environment ?? (this.isInFigmaSandbox ? Environment.PLUGIN : Environment.UI)).toLowerCase();
+    return `${role}-${this.messageSequence}-${Date.now()}`;
+  }
+
   public async message<Message extends AsyncMessages>(message: Message) {
-    const messageId = hash({
-      message,
-      datetime: Date.now(),
-    });
+    const messageId = this.createMessageId();
     const promise = new Promise<AsyncMessageResults & { type: Message['type'] }>((resolve, reject) => {
       this.attachMessageListener(
         (msg: IncomingMessageEvent<AsyncMessageResults & { type: Message['type'] }>['data']['pluginMessage']) => {

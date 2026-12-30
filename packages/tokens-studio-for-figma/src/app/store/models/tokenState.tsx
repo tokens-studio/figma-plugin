@@ -61,9 +61,29 @@ import {
 } from '@/types/StorageType';
 import { updateAliasesInState } from '../utils/updateAliasesInState';
 import { CreateSingleTokenData, EditSingleTokenData } from '../useManageTokens';
-import { checkStorageSize } from '@/utils/checkStorageSize';
+import { getUTF8StringSize } from '@/utils/getUTF8StringSize';
 import { compareLastSyncedState } from '@/utils/compareLastSyncedState';
 import { RemoteTokenStorageMetadata } from '@/storage/RemoteTokenStorage';
+
+type CacheableData = Record<string, unknown> | unknown[];
+
+const compressedDataCache = new WeakMap<CacheableData, { compressed: string; sizeInKB: number }>();
+
+function getCompressedWithSize(data: CacheableData | null | undefined): { compressed: string; sizeInKB: number } {
+  if (data && typeof data === 'object') {
+    const cached = compressedDataCache.get(data);
+    if (cached) {
+      return cached;
+    }
+  }
+  const compressed = compressToUTF16(JSON.stringify(data));
+  const sizeInKB = Number((getUTF8StringSize(compressed) / 1024).toFixed(1));
+  const entry = { compressed, sizeInKB };
+  if (data && typeof data === 'object') {
+    compressedDataCache.set(data, entry);
+  }
+  return entry;
+}
 
 /** Context required to call the Studio gRPC-backed resolver endpoint */
 export interface ServerResolverContext {
@@ -652,30 +672,34 @@ export const tokenState = createModel<RootModel>()({
 
       return newState;
     },
-    deleteDuplicateTokens: (state, data: DeleteTokenPayload) => {
-      let i = 0;
-      const newState = {
-        ...state,
-        tokens: {
-          ...state.tokens,
-          [data.parent]:
-            typeof data.index === 'number'
-              ? state.tokens[data.parent].filter((token) => {
-                if (token.name === data.path) {
-                  if (i === data.index) {
-                    i += 1;
-                    return true;
-                  }
-                  i += 1;
-                  return false;
-                }
-                return token.name !== data.path;
-              })
-              : state.tokens[data.parent].filter((token) => token.name !== data.path),
-        },
-      };
+    deleteDuplicateTokens: (state, data: DeleteTokenPayload | DeleteTokenPayload[]) => {
+      const items = Array.isArray(data) ? data : [data];
+      const nextTokens = { ...state.tokens };
 
-      return newState;
+      items.forEach((item) => {
+        const currentSet = nextTokens[item.parent];
+        if (!currentSet) return;
+
+        let i = 0;
+        nextTokens[item.parent] = typeof item.index === 'number'
+          ? currentSet.filter((token) => {
+            if (token.name === item.path) {
+              if (i === item.index) {
+                i += 1;
+                return true;
+              }
+              i += 1;
+              return false;
+            }
+            return token.name !== item.path;
+          })
+          : currentSet.filter((token) => token.name !== item.path);
+      });
+
+      return {
+        ...state,
+        tokens: nextTokens,
+      };
     },
     deleteTokenGroup: (state, data: DeleteTokenGroupPayload) => {
       const newState = {
@@ -1106,8 +1130,8 @@ export const tokenState = createModel<RootModel>()({
       const params = { ...defaults, ...options };
       if (!rootState) return;
       try {
-        const tokensSize = checkStorageSize(rootState.tokenState.tokens);
-        const themesSize = checkStorageSize(rootState.tokenState.themes);
+        const { compressed: compressedTokens, sizeInKB: tokensSize } = getCompressedWithSize(rootState.tokenState.tokens);
+        const { compressed: compressedThemes, sizeInKB: themesSize } = getCompressedWithSize(rootState.tokenState.themes);
 
         // Update the tokensSize in state if it has changed
         if (rootState.tokenState.tokensSize !== tokensSize) {
@@ -1116,8 +1140,10 @@ export const tokenState = createModel<RootModel>()({
 
         // Update the themesSize in state if it has changed
         if (rootState.tokenState.themesSize !== themesSize) {
-          dispatch.tokenState.setThemesSize(Number(themesSize.toFixed(1)));
+          dispatch.tokenState.setThemesSize(themesSize);
         }
+
+        let { checkForChanges } = rootState.tokenState;
 
         // Check if there are unsaved changes before updating
         // Tokens Studio OAuth pushes every change immediately via REST — skip local-change tracking
@@ -1129,6 +1155,8 @@ export const tokenState = createModel<RootModel>()({
             lastSyncedState,
             rootState.tokenState.tokenFormat,
           );
+
+          checkForChanges = hasChanges;
 
           // Update checkForChanges flag before proceeding with updates
           if (hasChanges !== rootState.tokenState.checkForChanges) {
@@ -1155,15 +1183,16 @@ export const tokenState = createModel<RootModel>()({
             },
           },
           () => {
-            // Compress tokens and themes
-            const compressedTokens = compressToUTF16(JSON.stringify(rootState.tokenState.tokens));
-            const compressedThemes = compressToUTF16(JSON.stringify(rootState.tokenState.themes));
-
-            // Update the compressed values in state
-            dispatch.tokenState.setCompressedData({
-              compressedTokens,
-              compressedThemes,
-            });
+            // Update the compressed values in state only if changed
+            if (
+              rootState.tokenState.compressedTokens !== compressedTokens
+              || rootState.tokenState.compressedThemes !== compressedThemes
+            ) {
+              dispatch.tokenState.setCompressedData({
+                compressedTokens,
+                compressedThemes,
+              });
+            }
 
             updateTokensOnSources({
               tokens: params.shouldUpdateNodes ? rootState.tokenState.tokens : null,
@@ -1181,14 +1210,14 @@ export const tokenState = createModel<RootModel>()({
               api: rootState.uiState.api,
               storageType: rootState.uiState.storageType,
               shouldUpdateRemote: params.updateRemote && rootState.settings.updateRemote,
-              checkForChanges: rootState.tokenState.checkForChanges,
+              checkForChanges,
               shouldSwapStyles: rootState.settings.shouldSwapStyles,
               collapsedTokenSets: rootState.tokenState.collapsedTokenSets,
               storeTokenIdInJsonEditor: rootState.settings.storeTokenIdInJsonEditor,
               dispatch,
               tokenFormat: rootState.tokenState.tokenFormat,
-              tokensSize: rootState.tokenState.tokensSize,
-              themesSize: rootState.tokenState.themesSize,
+              tokensSize,
+              themesSize,
               serverResolvedTokens: rootState.tokenState.serverResolvedTokens,
             });
           },

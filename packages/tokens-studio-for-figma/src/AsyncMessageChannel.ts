@@ -1,4 +1,3 @@
-import hash from 'object-hash';
 import {
   AsyncMessageResults, AsyncMessageResultsMap, AsyncMessages, AsyncMessagesMap, AsyncMessageTypes,
 } from './types/AsyncMessages';
@@ -37,8 +36,16 @@ class AsyncMessageChannel {
 
   protected isInFigmaSandbox = false;
 
+  protected messageSequence = 0;
+
   constructor(inFigmaSandbox: boolean) {
     this.isInFigmaSandbox = inFigmaSandbox;
+  }
+
+  protected createMessageId(): string {
+    this.messageSequence += 1;
+    const role = this.isInFigmaSandbox ? 'plugin' : 'ui';
+    return `${role}-${this.messageSequence}-${Date.now()}`;
   }
 
   public attachMessageListener<Message>(callback: (msg: Message) => void | false | Promise<void | false>) {
@@ -116,13 +123,10 @@ class AsyncMessageChannel {
   }
 
   public async message<Message extends AsyncMessages>(message: Message) {
-    const messageId = hash({
-      message,
-      datetime: Date.now(),
-    });
+    const messageId = this.createMessageId();
     const promise = new Promise<AsyncMessageResults & { type: Message['type'] }>((resolve, reject) => {
       this.attachMessageListener((msg: IncomingMessageEvent<AsyncMessageResults & { type: Message['type'] }>['data']['pluginMessage']) => {
-        if (msg.id === messageId) {
+        if (msg?.id === messageId) {
           if ('message' in msg) {
             resolve(msg.message);
           } else {

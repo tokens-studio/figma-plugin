@@ -1,4 +1,5 @@
 import { init, RematchStore } from '@rematch/core';
+import { compressToUTF16 } from 'lz-string';
 import { RootModel } from '@/types/RootModel';
 import { models } from './index';
 import { TokenTypes } from '@/constants/TokenTypes';
@@ -10,6 +11,18 @@ import updateTokensOnSources from '../updateSources';
 import { INTERNAL_THEMES_NO_GROUP } from '@/constants/InternalTokenGroup';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 import { UpdateMode } from '@/constants/UpdateMode';
+import { getUTF8StringSize } from '@/utils/getUTF8StringSize';
+import { getUTF16StringSize } from '@/utils/getUTF16StringSize';
+import { checkStorageSize } from '@/utils/checkStorageSize';
+import { TokenFormatOptions } from '@/plugin/TokenFormatStoreClass';
+
+jest.mock('lz-string', () => {
+  const actual = jest.requireActual('lz-string');
+  return {
+    ...actual,
+    compressToUTF16: jest.fn(actual.compressToUTF16),
+  };
+});
 
 const mockedUpdateTokensOnSources = updateTokensOnSources as jest.MockedFunction<typeof updateTokensOnSources>;
 
@@ -2579,5 +2592,323 @@ describe('pushThemesToStudio', () => {
     await dispatchPush(StorageProviderType.GITHUB);
 
     expect(mockPushThemes).not.toHaveBeenCalled();
+  });
+});
+
+describe('updateDocument compression deduplication and caching', () => {
+  it('compresses tokens and themes at most once per unique object reference across updateDocument calls', async () => {
+    const compressMock = compressToUTF16 as jest.Mock;
+    const freshTokens = {
+      global: [
+        { name: 'color.primary', value: '#ff0000', type: TokenTypes.COLOR },
+      ],
+      secondary: [
+        { name: 'color.secondary', value: '#00ff00', type: TokenTypes.COLOR },
+      ],
+    };
+    const freshThemes = [
+      { id: 'light', name: 'Light', selectedTokenSets: { global: TokenSetStatus.ENABLED } },
+    ];
+    const store: Store = init<RootModel>({
+      redux: {
+        initialState: {
+          tokenState: {
+            tokens: freshTokens,
+            themes: freshThemes,
+            usedTokenSet: { global: TokenSetStatus.ENABLED, secondary: TokenSetStatus.DISABLED },
+            activeTheme: {},
+            activeTokenSet: 'global',
+            collapsedTokenSets: [],
+            collapsedTokens: [],
+            lastSyncedState: '[]',
+            tokenFormat: 'legacy',
+            tokensSize: 0,
+            themesSize: 0,
+            compressedTokens: '',
+            compressedThemes: '',
+          },
+          uiState: {
+            storageType: { provider: StorageProviderType.LOCAL },
+          },
+          settings: {
+            updateRemote: false,
+            updateOnChange: false,
+            shouldSwapStyles: false,
+            storeTokenIdInJsonEditor: false,
+          },
+        },
+      },
+      models,
+    });
+
+    mockedUpdateTokensOnSources.mockClear();
+    compressMock.mockClear();
+
+    // First updateDocument: compresses tokens once and themes once (not twice each!)
+    await store.dispatch.tokenState.updateDocument({ shouldUpdateNodes: false });
+    expect(compressMock).toHaveBeenCalledTimes(2);
+    const actualCompress = jest.requireActual('lz-string').compressToUTF16;
+    expect(store.getState().tokenState.compressedTokens).toBe(actualCompress(JSON.stringify(freshTokens)));
+    expect(store.getState().tokenState.compressedThemes).toBe(actualCompress(JSON.stringify(freshThemes)));
+
+    compressMock.mockClear();
+
+    // Toggling used token set does not change tokens or themes references -> 0 compressions!
+    await store.dispatch.tokenState.toggleUsedTokenSet('secondary');
+    expect(compressMock).toHaveBeenCalledTimes(0);
+
+    // Changing active theme does not change tokens or themes references -> 0 compressions!
+    await store.dispatch.tokenState.setActiveTheme({ newActiveTheme: { [INTERNAL_THEMES_NO_GROUP]: 'light' }, shouldUpdateNodes: false });
+    expect(compressMock).toHaveBeenCalledTimes(0);
+
+    // Editing a token changes tokens reference only -> compresses tokens once, reuses cached themes (1 call total)
+    await store.dispatch.tokenState.editToken({
+      parent: 'global',
+      name: 'color.primary',
+      value: '#0000ff',
+      type: TokenTypes.COLOR,
+      shouldUpdate: true,
+    } as UpdateTokenPayload);
+    expect(compressMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('batches multiple duplicate deletions into a single updateDocument call', async () => {
+    const store: Store = init<RootModel>({
+      redux: {
+        initialState: {
+          tokenState: {
+            tokens: {
+              global: [
+                { name: 'dup.a', value: '1', type: TokenTypes.OTHER },
+                { name: 'dup.a', value: '2', type: TokenTypes.OTHER },
+                { name: 'dup.b', value: '3', type: TokenTypes.OTHER },
+                { name: 'dup.b', value: '4', type: TokenTypes.OTHER },
+              ],
+            },
+            themes: [],
+            usedTokenSet: { global: TokenSetStatus.ENABLED },
+            activeTheme: {},
+            activeTokenSet: 'global',
+            collapsedTokenSets: [],
+            collapsedTokens: [],
+            lastSyncedState: '[]',
+            tokensSize: 0,
+            themesSize: 0,
+          },
+          uiState: {
+            storageType: { provider: StorageProviderType.LOCAL },
+          },
+          settings: {
+            updateRemote: false,
+            updateOnChange: false,
+            storeTokenIdInJsonEditor: false,
+          },
+        },
+      },
+      models,
+    });
+
+    mockedUpdateTokensOnSources.mockClear();
+
+    await store.dispatch.tokenState.deleteDuplicateTokens([
+      { parent: 'global', path: 'dup.a', index: 1 },
+      { parent: 'global', path: 'dup.b', index: 0 },
+    ]);
+
+    expect(store.getState().tokenState.tokens.global).toEqual([
+      { name: 'dup.a', value: '2', type: TokenTypes.OTHER },
+      { name: 'dup.b', value: '3', type: TokenTypes.OTHER },
+    ]);
+    expect(mockedUpdateTokensOnSources).toHaveBeenCalledTimes(1);
+  });
+
+  it('measures tokensSize and themesSize in UTF-8 bytes matching checkStorageSize', async () => {
+    const tokens = {
+      global: Array.from({ length: 120 }, (_, i) => ({
+        name: `color.palette.${i}`,
+        value: `#${((i * 1037389) % 0x1000000).toString(16).padStart(6, '0')}`,
+        type: TokenTypes.COLOR,
+      })),
+    };
+    const themes = [
+      { id: 'light', name: 'Light Theme', selectedTokenSets: { global: TokenSetStatus.ENABLED } },
+    ];
+    const actualCompress = jest.requireActual('lz-string').compressToUTF16;
+    const compressedTokens = actualCompress(JSON.stringify(tokens));
+    const compressedThemes = actualCompress(JSON.stringify(themes));
+
+    // Confirm UTF-8 byte length differs from UTF-16 byte length for compressed UTF-16 output
+    const utf8TokensKB = Number((getUTF8StringSize(compressedTokens) / 1024).toFixed(1));
+    const utf16TokensKB = Number((getUTF16StringSize(compressedTokens) / 1024).toFixed(1));
+    expect(utf8TokensKB).not.toBe(utf16TokensKB);
+    expect(utf8TokensKB).toBe(checkStorageSize(tokens));
+
+    const store: Store = init<RootModel>({
+      redux: {
+        initialState: {
+          tokenState: {
+            tokens,
+            themes,
+            usedTokenSet: { global: TokenSetStatus.ENABLED },
+            activeTheme: {},
+            activeTokenSet: 'global',
+            collapsedTokenSets: [],
+            collapsedTokens: [],
+            lastSyncedState: '[]',
+            tokensSize: 0,
+            themesSize: 0,
+            compressedTokens: '',
+            compressedThemes: '',
+          },
+          uiState: {
+            storageType: { provider: StorageProviderType.LOCAL },
+          },
+          settings: {
+            updateRemote: false,
+            updateOnChange: false,
+            storeTokenIdInJsonEditor: false,
+          },
+        },
+      },
+      models,
+    });
+
+    mockedUpdateTokensOnSources.mockClear();
+    await store.dispatch.tokenState.updateDocument({ shouldUpdateNodes: false });
+
+    const expectedThemesKB = Number((getUTF8StringSize(compressedThemes) / 1024).toFixed(1));
+    expect(store.getState().tokenState.tokensSize).toBe(utf8TokensKB);
+    expect(store.getState().tokenState.themesSize).toBe(expectedThemesKB);
+    expect(mockedUpdateTokensOnSources).toHaveBeenCalledWith(expect.objectContaining({
+      tokensSize: utf8TokensKB,
+      themesSize: expectedThemesKB,
+    }));
+  });
+
+  it('aborts updateDocument without overwriting cached tokens when compressToUTF16 throws', async () => {
+    const compressMock = compressToUTF16 as jest.Mock;
+    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const existingCompressed = 'previously-cached-compressed-tokens';
+    const freshTokens = {
+      global: [{ name: 'color.broken', value: '#123456', type: TokenTypes.COLOR }],
+    };
+
+    const store: Store = init<RootModel>({
+      redux: {
+        initialState: {
+          tokenState: {
+            tokens: freshTokens,
+            themes: [],
+            usedTokenSet: { global: TokenSetStatus.ENABLED },
+            activeTheme: {},
+            activeTokenSet: 'global',
+            collapsedTokenSets: [],
+            collapsedTokens: [],
+            lastSyncedState: '[]',
+            tokensSize: 5,
+            themesSize: 1,
+            compressedTokens: existingCompressed,
+            compressedThemes: 'previously-cached-themes',
+          },
+          uiState: {
+            storageType: { provider: StorageProviderType.GITHUB },
+          },
+          settings: {
+            updateRemote: false,
+            updateOnChange: false,
+            storeTokenIdInJsonEditor: false,
+          },
+        },
+      },
+      models,
+    });
+
+    mockedUpdateTokensOnSources.mockClear();
+    compressMock.mockImplementationOnce(() => {
+      throw new Error('Compression failed');
+    });
+
+    await store.dispatch.tokenState.updateDocument({ shouldUpdateNodes: false });
+
+    expect(mockedUpdateTokensOnSources).not.toHaveBeenCalled();
+    expect(store.getState().tokenState.compressedTokens).toBe(existingCompressed);
+    expect(consoleErrorSpy).toHaveBeenCalledWith('Error updating document', expect.any(Error));
+    consoleErrorSpy.mockRestore();
+  });
+
+  it('sends fresh checkForChanges: true in UPDATE on the first edit of a synced remote file', async () => {
+    const syncedTokens = {
+      global: [
+        { name: 'color.primary', value: '#ff0000', type: TokenTypes.COLOR },
+      ],
+    };
+    const syncedThemes: any[] = [];
+    const lastSyncedState = JSON.stringify([syncedTokens, syncedThemes, TokenFormatOptions.Legacy], null, 2);
+
+    const store: Store = init<RootModel>({
+      redux: {
+        initialState: {
+          tokenState: {
+            tokens: syncedTokens,
+            themes: syncedThemes,
+            usedTokenSet: { global: TokenSetStatus.ENABLED },
+            activeTheme: {},
+            activeTokenSet: 'global',
+            collapsedTokenSets: [],
+            collapsedTokens: [],
+            lastSyncedState,
+            checkForChanges: false,
+            tokenFormat: TokenFormatOptions.Legacy,
+            tokensSize: 0,
+            themesSize: 0,
+            compressedTokens: '',
+            compressedThemes: '',
+          },
+          uiState: {
+            storageType: { provider: StorageProviderType.GITHUB },
+          },
+          settings: {
+            updateRemote: false,
+            updateOnChange: false,
+            shouldSwapStyles: false,
+            storeTokenIdInJsonEditor: false,
+          },
+        },
+      },
+      models,
+    });
+
+    mockedUpdateTokensOnSources.mockClear();
+
+    // Single edit on a synced remote file: checkForChanges flips false -> true
+    await store.dispatch.tokenState.editToken({
+      parent: 'global',
+      name: 'color.primary',
+      value: '#00ff00',
+      type: TokenTypes.COLOR,
+      shouldUpdate: true,
+    } as UpdateTokenPayload);
+
+    expect(store.getState().tokenState.checkForChanges).toBe(true);
+    expect(mockedUpdateTokensOnSources).toHaveBeenCalledTimes(1);
+    expect(mockedUpdateTokensOnSources).toHaveBeenLastCalledWith(expect.objectContaining({
+      checkForChanges: true,
+    }));
+
+    // Reverting back to the synced value flips checkForChanges true -> false in the same UPDATE
+    mockedUpdateTokensOnSources.mockClear();
+    await store.dispatch.tokenState.editToken({
+      parent: 'global',
+      name: 'color.primary',
+      value: '#ff0000',
+      type: TokenTypes.COLOR,
+      shouldUpdate: true,
+    } as UpdateTokenPayload);
+
+    expect(store.getState().tokenState.checkForChanges).toBe(false);
+    expect(mockedUpdateTokensOnSources).toHaveBeenCalledTimes(1);
+    expect(mockedUpdateTokensOnSources).toHaveBeenLastCalledWith(expect.objectContaining({
+      checkForChanges: false,
+    }));
   });
 });

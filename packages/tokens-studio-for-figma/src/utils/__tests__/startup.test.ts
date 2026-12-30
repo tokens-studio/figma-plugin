@@ -1,14 +1,21 @@
 import { mockRootGetSharedPluginData, mockRootSetSharedPluginData } from '../../../tests/__mocks__/figmaMock';
 import { StorageProviderType } from '@/constants/StorageProviderType';
+import { TokenSetStatus } from '@/constants/TokenSetStatus';
 import { startup } from '../plugin';
 import { TokenTypes } from '@/constants/TokenTypes';
 
 describe('startup', () => {
+  beforeEach(() => {
+    mockRootGetSharedPluginData.mockReset();
+    mockRootSetSharedPluginData.mockReset();
+  });
+
   it('should work for an empty document', async () => {
     const result = await startup();
     expect(result).toEqual({
       settings: {},
       activeTheme: {},
+      usedTokenSet: null,
       lastOpened: 0,
       onboardingExplainer: {
         exportSets: true,
@@ -51,6 +58,7 @@ describe('startup', () => {
     expect(result).toEqual({
       settings: {},
       activeTheme: {},
+      usedTokenSet: null,
       lastOpened: 0,
       onboardingExplainer: {
         exportSets: true,
@@ -88,6 +96,33 @@ describe('startup', () => {
       selectedExportThemes: [],
       activeOrganizationId: null,
     });
+  });
+
+  it('preserves usedTokenSet when cached remote tokens are missing (localTokenData is null)', async () => {
+    const savedUsedTokenSet = {
+      global: TokenSetStatus.ENABLED,
+      brand: TokenSetStatus.ENABLED,
+      semantic: TokenSetStatus.SOURCE,
+    };
+    mockRootGetSharedPluginData.mockImplementation((_namespace: string, key: string) => {
+      if (key === 'storageType') {
+        return JSON.stringify({
+          provider: StorageProviderType.GITHUB,
+          id: 'org/repo',
+          branch: 'main',
+          filePath: 'tokens.json',
+          internalId: 'gh-1',
+        });
+      }
+      if (key === 'usedTokenSet') {
+        return JSON.stringify(savedUsedTokenSet);
+      }
+      return '';
+    });
+
+    const result = await startup();
+    expect(result.localTokenData).toBeNull();
+    expect(result.usedTokenSet).toEqual(savedUsedTokenSet);
   });
 });
 
