@@ -131,4 +131,64 @@ describe('createLocalVariablesInPlugin — per-theme serverResolvedTokens slicin
       expect(arg.serverResolvedTokens).toBeNull();
     }
   });
+
+  it('calls generateTokensToCreate only once per selected theme and resolves one theme at a time', async () => {
+    const events: string[] = [];
+    const origCreateVariable = figma.variables.createVariable;
+    const origGetLocalVariablesAsync = figma.variables.getLocalVariablesAsync;
+    const origGetLocalVariables = figma.variables.getLocalVariables;
+    const getLocalVariablesAsyncSpy = jest.fn().mockResolvedValue([]);
+    const getLocalVariablesSpy = jest.fn().mockReturnValue([]);
+    figma.variables.getLocalVariablesAsync = getLocalVariablesAsyncSpy;
+    figma.variables.getLocalVariables = getLocalVariablesSpy;
+    mockGenerate.mockImplementation((arg) => {
+      events.push(`generate:${arg.theme.id}`);
+      return {
+        tokensToCreate: [{
+          name: 'color.bg',
+          value: arg.theme.id === 'light' ? '#ffffff' : '#000000',
+          rawValue: arg.theme.id === 'light' ? '#ffffff' : '#000000',
+          type: TokenTypes.COLOR,
+        } as SingleToken],
+        resolvedTokens: [],
+      };
+    });
+    const setValueForMode = jest.fn((modeId: string) => {
+      events.push(`set:${modeId}`);
+    });
+    figma.variables.createVariable = jest.fn(() => ({
+      id: 'VariableID:per-theme:1',
+      key: 'per-theme-key-1',
+      name: 'color/bg',
+      resolvedType: 'COLOR',
+      variableCollectionId: 'VariableCollectionId:1',
+      valuesByMode: {},
+      codeSyntax: {},
+      description: '',
+      scopes: [],
+      hiddenFromPublishing: false,
+      setValueForMode,
+      setVariableCodeSyntax: jest.fn(),
+      removeVariableCodeSyntax: jest.fn(),
+      remove: jest.fn(),
+    } as unknown as Variable));
+
+    try {
+      await createLocalVariablesInPlugin(tokens, settings, ['light', 'dark'], null);
+    } finally {
+      figma.variables.createVariable = origCreateVariable;
+      figma.variables.getLocalVariablesAsync = origGetLocalVariablesAsync;
+      figma.variables.getLocalVariables = origGetLocalVariables;
+      mockGenerate.mockImplementation(() => ({ tokensToCreate: [], resolvedTokens: [] }));
+    }
+
+    expect(mockGenerate).toHaveBeenCalledTimes(2);
+    const themeIds = mockGenerate.mock.calls.map(([arg]) => arg.theme.id);
+    expect(themeIds).toEqual(['light', 'dark']);
+    // Re-reads local variables per theme and again before alias linking
+    expect(getLocalVariablesSpy).toHaveBeenCalledTimes(2);
+    expect(getLocalVariablesAsyncSpy).toHaveBeenCalledTimes(2);
+    // Proves O(1 theme) peak memory: light finishes writing variables before dark is resolved
+    expect(events).toEqual(['generate:light', 'set:light-mode', 'generate:dark', 'set:dark-mode']);
+  });
 });

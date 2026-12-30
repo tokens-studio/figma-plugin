@@ -874,4 +874,167 @@ describe('resolve tokens with multiple nested references', () => {
     const resolvedTokens = defaultTokenResolver.setTokens(nestedTokens);
     expect(resolvedTokens).toEqual(resolvedTokensOutput);
   });
+
+  it('detects unresolved nested aliases in composite tokens without js-yaml and handles consecutive failed aliases cleanly', () => {
+    const resolvedTokens = defaultTokenResolver.setTokens([
+      { name: 'broken.a', value: '{missing.one}', type: TokenTypes.COLOR },
+      { name: 'broken.b', value: '{missing.two}', type: TokenTypes.COLOR },
+      {
+        name: 'typo.partial',
+        type: TokenTypes.TYPOGRAPHY,
+        value: {
+          fontFamily: 'Inter',
+          fontSize: '{missing.size}',
+        },
+      },
+      {
+        name: 'typo.aliasBroken',
+        type: TokenTypes.TYPOGRAPHY,
+        value: '{typo.partial}',
+      },
+      {
+        name: 'typo.good',
+        type: TokenTypes.TYPOGRAPHY,
+        value: {
+          fontFamily: 'Inter',
+          fontSize: '16px',
+        },
+      },
+      {
+        name: 'typo.aliasGood',
+        type: TokenTypes.TYPOGRAPHY,
+        value: '{typo.good}',
+      },
+      {
+        name: 'empty.text',
+        type: TokenTypes.TEXT,
+        value: '',
+      },
+      {
+        name: 'shadow.arrayBroken',
+        type: TokenTypes.BOX_SHADOW,
+        value: [
+          {
+            x: '0',
+            y: '2',
+            blur: '{missing.blur}',
+            spread: '0',
+            color: '#000000',
+            type: 'dropShadow',
+          },
+        ],
+      },
+      {
+        name: 'shadow.aliasBroken',
+        type: TokenTypes.BOX_SHADOW,
+        value: '{shadow.arrayBroken}',
+      },
+      {
+        name: 'nested.missingKey',
+        type: TokenTypes.COLOR,
+        value: '{colors.{unknownKey}.500}',
+      },
+      {
+        name: 'nested.key',
+        type: TokenTypes.OTHER,
+        value: 'self',
+      },
+      {
+        name: 'nested.self',
+        type: TokenTypes.COLOR,
+        value: '{nested.{nested.key}}',
+      },
+    ]);
+
+    const byName = new Map(resolvedTokens.map((t) => [t.name, t]));
+    expect(byName.get('broken.a')?.failedToResolve).toBe(true);
+    expect(byName.get('broken.b')?.failedToResolve).toBe(true);
+    expect(byName.get('typo.aliasBroken')?.failedToResolve).toBe(true);
+    expect(byName.get('typo.aliasGood')?.failedToResolve).toBeUndefined();
+    expect(byName.get('typo.aliasGood')?.value).toEqual({ fontFamily: 'Inter', fontSize: '16px' });
+    expect(byName.get('empty.text')?.value).toEqual('');
+    expect(byName.get('shadow.aliasBroken')?.failedToResolve).toBe(true);
+    expect(byName.get('nested.missingKey')?.failedToResolve).toBe(true);
+    expect(byName.get('nested.self')?.failedToResolve).toBe(true);
+  });
+
+  it('terminates cleanly on circular nested references without hanging or overflowing the stack', () => {
+    const resolvedSelfCycle = defaultTokenResolver.setTokens([
+      { name: 'N', value: '{N}', type: TokenTypes.OTHER },
+      { name: 'T', value: '{x.{N}}', type: TokenTypes.COLOR },
+    ]);
+    const selfCycleByName = new Map(resolvedSelfCycle.map((t) => [t.name, t]));
+    expect(selfCycleByName.get('N')?.failedToResolve).toBe(true);
+    expect(selfCycleByName.get('T')?.failedToResolve).toBe(true);
+
+    const resolvedDirectNestedCycle = defaultTokenResolver.setTokens([
+      { name: 'N', value: '{x.{N}}', type: TokenTypes.COLOR },
+    ]);
+    expect(resolvedDirectNestedCycle[0].failedToResolve).toBe(true);
+
+    const resolvedMutualNestedCycle = defaultTokenResolver.setTokens([
+      { name: 'A', value: '{x.{B}}', type: TokenTypes.COLOR },
+      { name: 'B', value: '{y.{A}}', type: TokenTypes.COLOR },
+    ]);
+    const mutualByName = new Map(resolvedMutualNestedCycle.map((t) => [t.name, t]));
+    expect(mutualByName.get('A')?.failedToResolve).toBe(true);
+    expect(mutualByName.get('B')?.failedToResolve).toBe(true);
+  });
+
+  it('resolves repeated and aliased sibling nested selectors without corrupting memoized tokens', () => {
+    // Same selector referenced twice in one path
+    const repeatedSelector = defaultTokenResolver.setTokens([
+      { name: 'mode', value: 'light', type: TokenTypes.OTHER },
+      { name: 'colors.light.btn.light', value: '#ff0000', type: TokenTypes.COLOR },
+      { name: 'T', value: '{colors.{mode}.btn.{mode}}', type: TokenTypes.COLOR },
+    ]);
+    const repeatedByName = new Map(repeatedSelector.map((t) => [t.name, t]));
+    expect(repeatedByName.get('T')?.value).toEqual('#ff0000');
+    expect(repeatedByName.get('T')?.failedToResolve).toBeUndefined();
+
+    // Aliased sibling selector with T listed before variant and mode
+    const aliasedSelector = defaultTokenResolver.setTokens([
+      { name: 'T', value: '{c.{mode}.{variant}}', type: TokenTypes.COLOR },
+      { name: 'variant', value: '{mode}', type: TokenTypes.OTHER },
+      { name: 'mode', value: 'light', type: TokenTypes.OTHER },
+      { name: 'c.light.light', value: '#00ff00', type: TokenTypes.COLOR },
+    ]);
+    const aliasedByName = new Map(aliasedSelector.map((t) => [t.name, t]));
+    expect(aliasedByName.get('T')?.value).toEqual('#00ff00');
+    expect(aliasedByName.get('T')?.failedToResolve).toBeUndefined();
+    expect(aliasedByName.get('variant')?.value).toEqual('light');
+
+    // Indirect chain without corrupting memoized sibling (T listed first)
+    const indirectChain = defaultTokenResolver.setTokens([
+      { name: 'T', value: '{c.{x}.{y}}', type: TokenTypes.COLOR },
+      { name: 'y', value: '{z}', type: TokenTypes.OTHER },
+      { name: 'z', value: '{x}', type: TokenTypes.OTHER },
+      { name: 'x', value: 'light', type: TokenTypes.OTHER },
+      { name: 'c.light.light', value: '#0000ff', type: TokenTypes.COLOR },
+    ]);
+    const indirectByName = new Map(indirectChain.map((t) => [t.name, t]));
+    expect(indirectByName.get('T')?.value).toEqual('#0000ff');
+    expect(indirectByName.get('T')?.failedToResolve).toBeUndefined();
+    expect(indirectByName.get('y')?.value).toEqual('light');
+    expect(indirectByName.get('y')?.failedToResolve).toBeUndefined();
+    expect(indirectByName.get('z')?.value).toEqual('light');
+  });
+
+  it('terminates cleanly when a nested selector resolves to a literal "$&" replacement pattern', () => {
+    const resolvedMissingTarget = defaultTokenResolver.setTokens([
+      { name: 'dollar', value: '$&', type: TokenTypes.OTHER },
+      { name: 'T', value: '{colors.{dollar}.500}', type: TokenTypes.COLOR },
+    ]);
+    const missingByName = new Map(resolvedMissingTarget.map((t) => [t.name, t]));
+    expect(missingByName.get('T')?.failedToResolve).toBe(true);
+
+    const resolvedExistingTarget = defaultTokenResolver.setTokens([
+      { name: 'dollar', value: '$&', type: TokenTypes.OTHER },
+      { name: 'colors.$&.500', value: '#123456', type: TokenTypes.COLOR },
+      { name: 'T', value: '{colors.{dollar}.500}', type: TokenTypes.COLOR },
+    ]);
+    const existingByName = new Map(resolvedExistingTarget.map((t) => [t.name, t]));
+    expect(existingByName.get('T')?.value).toEqual('#123456');
+    expect(existingByName.get('T')?.failedToResolve).toBeUndefined();
+  });
 });

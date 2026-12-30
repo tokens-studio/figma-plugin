@@ -9,8 +9,14 @@ import { getVariablesWithoutZombies } from './getVariablesWithoutZombies';
 // IMPORTANT: We include ALL variable references from themes without filtering.
 // Remote/library variables may not be immediately importable, but updateVariablesToReference
 // will attempt to import them and fall back to finding them by name if import fails.
-export async function mergeVariableReferencesWithLocalVariables(themes: ThemeObject[] = [], allThemes: ThemeObject[] = []): Promise<Map<string, string>> {
-  const localVariables = await getVariablesWithoutZombies();
+export async function mergeVariableReferencesWithLocalVariables(
+  themes: ThemeObject[] = [],
+  allThemes: ThemeObject[] = [],
+  preFetchedLocalVariables?: Variable[],
+): Promise<Map<string, string>> {
+  const localVariables = Array.isArray(preFetchedLocalVariables)
+    ? preFetchedLocalVariables
+    : await getVariablesWithoutZombies();
 
   const variables = new Map();
   themes.forEach((theme) => {

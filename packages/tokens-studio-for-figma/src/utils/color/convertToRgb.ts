@@ -1,20 +1,26 @@
 import { parseToRgba, toHex } from 'color2k';
 import convertOpacityToFigma from '@/plugin/figmaTransforms/opacity';
 
+const HEX_REGEX = /#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})/g;
+const HSLA_REGEX = /(hsla?\(.*?\))/g;
+const RGBA_REGEX = /(rgba?\(.*?\))/g;
+const COLOR_FN_CHECK_REGEX = /(?:rgb|hsl)/i;
+
 // Convert non-conform colors to RGB value that can be used throughout the plugin
 export function convertToRgb(color: string): string {
   try {
     if (typeof color !== 'string') {
       return color;
     }
-    const hexRegex = /#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})/g;
-    const hslaRegex = /(hsla?\(.*?\))/g;
-    const rgbaRegex = /(rgba?\(.*?\))/g;
+    // Fast-path: skip matchAll regex work unless the string contains rgb/hsl
+    if (!COLOR_FN_CHECK_REGEX.test(color)) {
+      return color;
+    }
     let returnedColor = color;
 
     try {
-      const matchesRgba = Array.from(returnedColor.matchAll(rgbaRegex), (m) => m[0]);
-      const matchesHsla = Array.from(returnedColor.matchAll(hslaRegex), (m) => m[0]);
+      const matchesRgba = Array.from(returnedColor.matchAll(RGBA_REGEX), (m) => m[0]);
+      const matchesHsla = Array.from(returnedColor.matchAll(HSLA_REGEX), (m) => m[0]);
       if (matchesHsla.length > 0) {
         matchesHsla.forEach((match) => {
           returnedColor = returnedColor.replace(match, toHex(match));
@@ -24,7 +30,7 @@ export function convertToRgb(color: string): string {
         matchesRgba.forEach((match) => {
           const matchedString = match;
           const matchedColor = match.replace(/rgba?\(/g, '').replace(')', '');
-          const matchesHexInsideRgba = matchedColor.match(hexRegex);
+          const matchesHexInsideRgba = matchedColor.match(HEX_REGEX);
           let r;
           let g;
           let b;

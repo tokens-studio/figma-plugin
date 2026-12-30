@@ -19,12 +19,17 @@ export function mapTokensToVariableInfo(
   // numbers would double-convert. Pass their value through unchanged.
   const skipTransform = token.type === TokenTypes.DURATION || token.type === TokenTypes.CUBIC_BEZIER;
 
+  const variableReferences = theme.$figmaVariableReferences;
+  const variableId = variableReferences && Object.prototype.hasOwnProperty.call(variableReferences, token.name)
+    ? variableReferences[token.name]
+    : '';
+
   return {
     ...token,
     value: (!skipTransform && (typeof token.value === 'string' || typeof token.value === 'number'))
       ? transformValue(String(token.value), token.type, effectiveBaseFontSize, true)
       : token.value,
     path: token.name.split('.').join('/'),
-    variableId: theme.$figmaVariableReferences?.[token.name] ?? '',
+    variableId,
   } as VariableToken;
 }

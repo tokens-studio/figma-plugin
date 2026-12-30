@@ -168,6 +168,7 @@ describe('updateVariablesToReference', () => {
       key: libraryVariableKey,
       id: 'VariableID:remote:123',
       variableCollectionId: libraryCollectionId,
+      remote: true,
     };
 
     // Mock getVariablesWithoutZombies to return the library variable
@@ -360,6 +361,111 @@ describe('updateVariablesToReference', () => {
       expect(target.setValueForMode).toHaveBeenCalledWith('mode1', expect.objectContaining({
         r: 1, g: 0, b: 0, a: 0.4,
       }));
+    });
+  });
+
+  describe('local variable reuse and remote import deduplication', () => {
+    it('reuses local same-collection and cross-collection variables directly without calling importVariableByKeyAsync', async () => {
+      const sameCollTarget = {
+        id: 'VariableID:local:same',
+        name: 'color/primary',
+        key: 'K:local-same',
+        variableCollectionId: 'coll1',
+        remote: false,
+      };
+      const crossCollTarget = {
+        id: 'VariableID:local:cross',
+        name: 'primitive/blue',
+        key: 'K:local-cross',
+        variableCollectionId: 'coll-primitives',
+        remote: false,
+      };
+      mockGetVariablesWithoutZombies.mockResolvedValue([sameCollTarget as any, crossCollTarget as any]);
+
+      const alias1 = { variableCollectionId: 'coll1', valuesByMode: {}, setValueForMode: jest.fn() };
+      const alias2 = { variableCollectionId: 'coll1', valuesByMode: {}, setValueForMode: jest.fn() };
+
+      const figmaVariables = new Map([
+        ['color.primary', 'K:other-key'],
+        ['primitive.blue', 'K:local-cross'],
+      ]);
+
+      const result = await updateVariablesToReference(figmaVariables, [
+        { variable: alias1 as any, modeId: 'm1', referenceVariable: 'color.primary' },
+        { variable: alias2 as any, modeId: 'm1', referenceVariable: 'primitive.blue' },
+      ]);
+
+      expect(figma.variables.importVariableByKeyAsync).not.toHaveBeenCalled();
+      expect(alias1.setValueForMode).toHaveBeenCalledWith('m1', { type: 'VARIABLE_ALIAS', id: 'VariableID:local:same' });
+      expect(alias2.setValueForMode).toHaveBeenCalledWith('m1', { type: 'VARIABLE_ALIAS', id: 'VariableID:local:cross' });
+      expect(result).toHaveLength(2);
+    });
+
+    it('deduplicates concurrent in-flight importVariableByKeyAsync calls within a batch and retries failed keys on subsequent batches', async () => {
+      mockGetVariablesWithoutZombies.mockResolvedValue([]);
+
+      let resolveRemote!: (v: any) => void;
+      const pendingRemote = new Promise((resolve) => {
+        resolveRemote = resolve;
+      });
+      let flakyAttempts = 0;
+      (figma.variables.importVariableByKeyAsync as jest.Mock).mockImplementation((key: string) => {
+        if (key === 'K:remote-ok') return pendingRemote;
+        if (key === 'K:remote-flaky') {
+          flakyAttempts += 1;
+          if (flakyAttempts === 1) {
+            return Promise.reject(new Error('transient error'));
+          }
+          return Promise.resolve({ id: 'VariableID:remote:flaky', name: 'remote/flaky', key: 'K:remote-flaky' });
+        }
+        return Promise.reject(new Error('not found'));
+      });
+
+      const okTargets = Array.from({ length: 3 }, () => ({
+        variableCollectionId: 'coll1',
+        valuesByMode: {},
+        setValueForMode: jest.fn(),
+      }));
+      // 97 candidates in batch 1 (total 100 with okTargets) share the single failed in-flight call;
+      // 5 candidates in batch 2 retry cleanly and succeed once the failed key is evicted.
+      const batch1FlakyTargets = Array.from({ length: 97 }, () => ({
+        variableCollectionId: 'coll1',
+        valuesByMode: {},
+        setValueForMode: jest.fn(),
+      }));
+      const batch2FlakyTargets = Array.from({ length: 5 }, () => ({
+        variableCollectionId: 'coll1',
+        valuesByMode: {},
+        setValueForMode: jest.fn(),
+      }));
+
+      const figmaVariables = new Map([
+        ['remote.ok', 'K:remote-ok'],
+        ['remote.flaky', 'K:remote-flaky'],
+      ]);
+
+      const runPromise = updateVariablesToReference(figmaVariables, [
+        ...okTargets.map((v) => ({ variable: v as any, modeId: 'm1', referenceVariable: 'remote.ok' })),
+        ...batch1FlakyTargets.map((v) => ({ variable: v as any, modeId: 'm1', referenceVariable: 'remote.flaky' })),
+        ...batch2FlakyTargets.map((v) => ({ variable: v as any, modeId: 'm1', referenceVariable: 'remote.flaky' })),
+      ]);
+
+      resolveRemote({ id: 'VariableID:remote:ok', name: 'remote/ok', key: 'K:remote-ok' });
+      await runPromise;
+
+      const calls = (figma.variables.importVariableByKeyAsync as jest.Mock).mock.calls.map(([k]) => k);
+      expect(calls.filter((k) => k === 'K:remote-ok')).toHaveLength(1);
+      // 1 deduplicated attempt in batch 1 (rejected & evicted) + 1 deduplicated retry in batch 2 (succeeded)
+      expect(calls.filter((k) => k === 'K:remote-flaky')).toHaveLength(2);
+      okTargets.forEach((v) => {
+        expect(v.setValueForMode).toHaveBeenCalledWith('m1', { type: 'VARIABLE_ALIAS', id: 'VariableID:remote:ok' });
+      });
+      batch1FlakyTargets.forEach((v) => {
+        expect(v.setValueForMode).not.toHaveBeenCalled();
+      });
+      batch2FlakyTargets.forEach((v) => {
+        expect(v.setValueForMode).toHaveBeenCalledWith('m1', { type: 'VARIABLE_ALIAS', id: 'VariableID:remote:flaky' });
+      });
     });
   });
 });

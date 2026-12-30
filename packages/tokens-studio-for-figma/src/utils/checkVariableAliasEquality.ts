@@ -9,7 +9,11 @@ import { normalizeVariableName } from '@/utils/normalizeVariableName';
  * @param rawValue - The raw value from the token (e.g., "{accent.default}")
  * @returns true if the alias already points to the correct variable, false otherwise
  */
-export function checkVariableAliasEquality(existingValue: VariableValue, rawValue?: string): boolean {
+export function checkVariableAliasEquality(
+  existingValue: VariableValue,
+  rawValue?: string,
+  variablesById?: Map<string, Variable | null>,
+): boolean {
   // Only proceed if we have an alias reference and a rawValue with reference syntax
   if (
     !isVariableWithAliasReference(existingValue)
@@ -24,8 +28,16 @@ export function checkVariableAliasEquality(existingValue: VariableValue, rawValu
     // Extract reference name from token's rawValue (e.g., "{accent.default}" -> "accent.default")
     const referenceName = rawValue.slice(1, -1);
 
-    // Get the referenced variable name from the alias
-    const referencedVariable = figma.variables.getVariableById(existingValue.id);
+    // Get the referenced variable name from the alias (cached in variablesById when provided)
+    let referencedVariable: Variable | null | undefined;
+    if (variablesById?.has(existingValue.id)) {
+      referencedVariable = variablesById.get(existingValue.id);
+    } else {
+      referencedVariable = figma.variables.getVariableById(existingValue.id);
+      if (variablesById) {
+        variablesById.set(existingValue.id, referencedVariable ?? null);
+      }
+    }
     const referencedVariableName = referencedVariable?.name;
 
     if (!referencedVariableName) {
