@@ -210,14 +210,13 @@ class TokenResolver {
               failedToResolve: true,
             } as ResolveTokenValuesResult;
           }
-          visitedNestedTokens.add(nestedTokenName);
           const nestedToken = this.tokenMap.get(nestedTokenName);
 
           if (nestedToken && nestedToken.value) {
             const resolvedNestedToken = this.memo.get(nestedTokenName)
               ?? this.resolveReferences(
                 nestedToken.name === nestedTokenName ? nestedToken : { ...nestedToken, name: nestedTokenName } as SingleToken,
-                new Set(visitedNestedTokens),
+                new Set([...visitedNestedTokens, nestedTokenName]),
               );
 
             if (typeof resolvedNestedToken.value === 'string' || typeof resolvedNestedToken.value === 'number') {
@@ -225,7 +224,7 @@ class TokenResolver {
               if (hasAliasInString(resolvedNestedValue)) {
                 break;
               }
-              resolvedPath = resolvedPath.replace(match![0], resolvedNestedValue);
+              resolvedPath = resolvedPath.replace(match![0], () => resolvedNestedValue);
             } else {
               break;
             }

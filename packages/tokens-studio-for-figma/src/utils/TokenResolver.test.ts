@@ -980,4 +980,61 @@ describe('resolve tokens with multiple nested references', () => {
     expect(mutualByName.get('A')?.failedToResolve).toBe(true);
     expect(mutualByName.get('B')?.failedToResolve).toBe(true);
   });
+
+  it('resolves repeated and aliased sibling nested selectors without corrupting memoized tokens', () => {
+    // Same selector referenced twice in one path
+    const repeatedSelector = defaultTokenResolver.setTokens([
+      { name: 'mode', value: 'light', type: TokenTypes.OTHER },
+      { name: 'colors.light.btn.light', value: '#ff0000', type: TokenTypes.COLOR },
+      { name: 'T', value: '{colors.{mode}.btn.{mode}}', type: TokenTypes.COLOR },
+    ]);
+    const repeatedByName = new Map(repeatedSelector.map((t) => [t.name, t]));
+    expect(repeatedByName.get('T')?.value).toEqual('#ff0000');
+    expect(repeatedByName.get('T')?.failedToResolve).toBeUndefined();
+
+    // Aliased sibling selector with T listed before variant and mode
+    const aliasedSelector = defaultTokenResolver.setTokens([
+      { name: 'T', value: '{c.{mode}.{variant}}', type: TokenTypes.COLOR },
+      { name: 'variant', value: '{mode}', type: TokenTypes.OTHER },
+      { name: 'mode', value: 'light', type: TokenTypes.OTHER },
+      { name: 'c.light.light', value: '#00ff00', type: TokenTypes.COLOR },
+    ]);
+    const aliasedByName = new Map(aliasedSelector.map((t) => [t.name, t]));
+    expect(aliasedByName.get('T')?.value).toEqual('#00ff00');
+    expect(aliasedByName.get('T')?.failedToResolve).toBeUndefined();
+    expect(aliasedByName.get('variant')?.value).toEqual('light');
+
+    // Indirect chain without corrupting memoized sibling (T listed first)
+    const indirectChain = defaultTokenResolver.setTokens([
+      { name: 'T', value: '{c.{x}.{y}}', type: TokenTypes.COLOR },
+      { name: 'y', value: '{z}', type: TokenTypes.OTHER },
+      { name: 'z', value: '{x}', type: TokenTypes.OTHER },
+      { name: 'x', value: 'light', type: TokenTypes.OTHER },
+      { name: 'c.light.light', value: '#0000ff', type: TokenTypes.COLOR },
+    ]);
+    const indirectByName = new Map(indirectChain.map((t) => [t.name, t]));
+    expect(indirectByName.get('T')?.value).toEqual('#0000ff');
+    expect(indirectByName.get('T')?.failedToResolve).toBeUndefined();
+    expect(indirectByName.get('y')?.value).toEqual('light');
+    expect(indirectByName.get('y')?.failedToResolve).toBeUndefined();
+    expect(indirectByName.get('z')?.value).toEqual('light');
+  });
+
+  it('terminates cleanly when a nested selector resolves to a literal "$&" replacement pattern', () => {
+    const resolvedMissingTarget = defaultTokenResolver.setTokens([
+      { name: 'dollar', value: '$&', type: TokenTypes.OTHER },
+      { name: 'T', value: '{colors.{dollar}.500}', type: TokenTypes.COLOR },
+    ]);
+    const missingByName = new Map(resolvedMissingTarget.map((t) => [t.name, t]));
+    expect(missingByName.get('T')?.failedToResolve).toBe(true);
+
+    const resolvedExistingTarget = defaultTokenResolver.setTokens([
+      { name: 'dollar', value: '$&', type: TokenTypes.OTHER },
+      { name: 'colors.$&.500', value: '#123456', type: TokenTypes.COLOR },
+      { name: 'T', value: '{colors.{dollar}.500}', type: TokenTypes.COLOR },
+    ]);
+    const existingByName = new Map(resolvedExistingTarget.map((t) => [t.name, t]));
+    expect(existingByName.get('T')?.value).toEqual('#123456');
+    expect(existingByName.get('T')?.failedToResolve).toBeUndefined();
+  });
 });
