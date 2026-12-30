@@ -1,10 +1,11 @@
-import { trySetStyleId } from '../trySetStyleId';
+import { clearStyleImportCache, trySetStyleId } from '../trySetStyleId';
 import { mockGetStyleById, mockImportStyleByKeyAsync } from '../../../tests/__mocks__/figmaMock';
 import { defaultTokenValueRetriever } from '@/plugin/TokenValueRetriever';
 import { ApplyVariablesStylesOrRawValues } from '@/constants/ApplyVariablesStyleOrder';
 
 describe('trySetStyleId', () => {
   beforeEach(() => {
+    clearStyleImportCache();
     mockImportStyleByKeyAsync.mockImplementation(() => Promise.reject());
     defaultTokenValueRetriever.applyVariablesStylesOrRawValue = ApplyVariablesStylesOrRawValues.VARIABLES_STYLES;
   });
@@ -164,5 +165,81 @@ describe('trySetStyleId', () => {
     );
     expect(await trySetStyleId(node, 'text', 'S:1234,')).toBe(true);
     expect(node.textStyleId).toEqual('S:1234,');
+  });
+
+  it('deduplicates concurrent in-flight importStyleByKeyAsync calls and caches positive imports', async () => {
+    mockGetStyleById.mockReturnValue(null);
+    let resolveImport!: (val: { id: string }) => void;
+    mockImportStyleByKeyAsync.mockImplementation(
+      () => new Promise((resolve) => {
+        resolveImport = resolve;
+      }),
+    );
+
+    const node1 = { fillStyleId: '' } as unknown as RectangleNode;
+    const node2 = { fillStyleId: '' } as unknown as RectangleNode;
+
+    const pending = Promise.all([
+      trySetStyleId(node1, 'fill', 'S:remote1,'),
+      trySetStyleId(node2, 'fill', 'S:remote1,'),
+    ]);
+
+    expect(mockImportStyleByKeyAsync).toHaveBeenCalledTimes(1);
+    expect(mockImportStyleByKeyAsync).toHaveBeenCalledWith('remote1');
+
+    resolveImport({ id: 'S:remote1,2:1' });
+    expect(await pending).toEqual([true, true]);
+    expect(node1.fillStyleId).toEqual('S:remote1,2:1');
+    expect(node2.fillStyleId).toEqual('S:remote1,2:1');
+
+    // Subsequent call within same run hits cache without calling importStyleByKeyAsync again
+    const node3 = { fillStyleId: '' } as unknown as RectangleNode;
+    expect(await trySetStyleId(node3, 'fill', 'S:remote1,')).toBe(true);
+    expect(mockImportStyleByKeyAsync).toHaveBeenCalledTimes(1);
+    expect(node3.fillStyleId).toEqual('S:remote1,2:1');
+  });
+
+  it('retries transient remote style import failures and recovers on subsequent layers', async () => {
+    mockGetStyleById.mockReturnValue(null);
+    mockImportStyleByKeyAsync
+      .mockRejectedValueOnce(new Error('transient network error'))
+      .mockResolvedValueOnce({ id: 'S:flaky1,2:1' });
+
+    const node1 = { fillStyleId: '' } as unknown as RectangleNode;
+    const node2 = { fillStyleId: '' } as unknown as RectangleNode;
+    const node3 = { fillStyleId: '' } as unknown as RectangleNode;
+
+    expect(await trySetStyleId(node1, 'fill', 'S:flaky1,')).toBe(false);
+    expect(await trySetStyleId(node2, 'fill', 'S:flaky1,')).toBe(true);
+    expect(await trySetStyleId(node3, 'fill', 'S:flaky1,')).toBe(true);
+    expect(node2.fillStyleId).toEqual('S:flaky1,2:1');
+    expect(node3.fillStyleId).toEqual('S:flaky1,2:1');
+    expect(mockImportStyleByKeyAsync).toHaveBeenCalledTimes(2);
+  });
+
+  it('negative-caches failed remote style imports after 3 attempts until cache is cleared', async () => {
+    mockGetStyleById.mockReturnValue(null);
+    mockImportStyleByKeyAsync.mockRejectedValue(new Error('Style not found'));
+
+    const node1 = { fillStyleId: '' } as unknown as RectangleNode;
+    const node2 = { fillStyleId: '' } as unknown as RectangleNode;
+
+    expect(await trySetStyleId(node1, 'fill', 'S:missing1,')).toBe(false);
+    expect(await trySetStyleId(node2, 'fill', 'S:missing1,')).toBe(false);
+    expect(await trySetStyleId(node2, 'fill', 'S:missing1,')).toBe(false);
+    expect(await trySetStyleId(node2, 'fill', 'S:missing1,')).toBe(false);
+    expect(mockImportStyleByKeyAsync).toHaveBeenCalledTimes(3);
+
+    clearStyleImportCache();
+    expect(await trySetStyleId(node2, 'fill', 'S:missing1,')).toBe(false);
+    expect(mockImportStyleByKeyAsync).toHaveBeenCalledTimes(4);
+  });
+
+  it('returns false without hanging when style is neither local nor a remote key', async () => {
+    mockGetStyleById.mockReturnValue(null);
+    const node = { fillStyleId: '' } as unknown as RectangleNode;
+
+    expect(await trySetStyleId(node, 'fill', 'invalid-style-id')).toBe(false);
+    expect(mockImportStyleByKeyAsync).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,7 @@
 import { TokenTypes } from '@/constants/TokenTypes';
 import { defaultTokenValueRetriever } from '../TokenValueRetriever';
 import setColorValuesOnTarget from '../setColorValuesOnTarget';
+import * as tryApplyColorVariableIdModule from '@/utils/tryApplyColorVariableId';
 import { mockImportVariableByKeyAsync, mockSetBoundVariableForPaint } from '../../../tests/__mocks__/figmaMock';
 
 describe('setColorValuesOnTarget', () => {
@@ -352,5 +353,115 @@ describe('setColorValuesOnTarget', () => {
       opacity: 1,
       color: { r: 0, g: 1, b: 0 },
     }]);
+  });
+
+  it('does not call getVariableReference for raw hex color values', async () => {
+    const getVariableRefSpy = jest.spyOn(defaultTokenValueRetriever, 'getVariableReference');
+    const mockNode = {
+      type: 'RECTANGLE',
+      fills: [],
+    } as unknown as RectangleNode;
+
+    await setColorValuesOnTarget({ target: mockNode, token: 'red', key: 'fills' });
+
+    expect(getVariableRefSpy).not.toHaveBeenCalled();
+    getVariableRefSpy.mockRestore();
+  });
+
+  it('handles reference to a gradient token, object fill gradients, unresolved stop references, and undefined rawValue', async () => {
+    defaultTokenValueRetriever.initiate({
+      tokens: [
+        {
+          name: 'ref-gradient',
+          type: TokenTypes.COLOR,
+          value: 'linear-gradient(90deg, #000000 0%, #ffffff 100%)',
+          rawValue: '{gradient}',
+        },
+        {
+          name: 'gradient-fill-object',
+          type: TokenTypes.GRADIENT,
+          value: { fill: 'linear-gradient(90deg, #000000 0%, #ffffff 100%)' } as any,
+          rawValue: 'linear-gradient(90deg, #000000 0%, #ffffff 100%)',
+        },
+        {
+          name: 'gradient-unresolved-stop-ref',
+          type: TokenTypes.GRADIENT,
+          value: '{angle: 90, kind: linear}' as any,
+          rawValue: {
+            kind: 'linear',
+            angle: 90,
+            stops: [
+              { color: '{missing.color}', position: 0 },
+              { color: '#ffffff', position: 1 },
+            ],
+          } as any,
+        },
+        {
+          name: 'no-raw-value',
+          type: TokenTypes.COLOR,
+          value: '#ff0000',
+          rawValue: undefined as any,
+        },
+      ],
+      createStylesWithVariableReferences: false,
+    });
+
+    const node1 = { type: 'RECTANGLE', fills: [] } as unknown as RectangleNode;
+    await setColorValuesOnTarget({ target: node1, token: 'ref-gradient', key: 'fills' });
+    expect((node1.fills as Paint[])[0].type).toBe('GRADIENT_LINEAR');
+
+    const node2 = { type: 'RECTANGLE', fills: [] } as unknown as RectangleNode;
+    await setColorValuesOnTarget({ target: node2, token: 'gradient-fill-object', key: 'fills' });
+    expect((node2.fills as Paint[])[0].type).toBe('GRADIENT_LINEAR');
+
+    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const node3 = { type: 'RECTANGLE', fills: [] } as unknown as RectangleNode;
+    await setColorValuesOnTarget({ target: node3, token: 'gradient-unresolved-stop-ref', key: 'fills' });
+    expect(node3.fills).toEqual([]);
+    consoleErrorSpy.mockRestore();
+
+    const node4 = { type: 'RECTANGLE', fills: figma.mixed } as unknown as RectangleNode;
+    await setColorValuesOnTarget({ target: node4, token: 'no-raw-value', key: 'fills' });
+    expect(node4.fills).toBe(figma.mixed);
+  });
+
+  it('catches errors when binding a variable paint or setting paints on target fails', async () => {
+    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    // Variable binding throws inside tryApplyColorVariableId
+    mockImportVariableByKeyAsync.mockReset();
+    mockImportVariableByKeyAsync.mockResolvedValueOnce({
+      id: 'VariableID:err',
+      key: '123',
+      name: 'red',
+    });
+    const tryApplySpy = jest.spyOn(tryApplyColorVariableIdModule, 'tryApplyColorVariableId')
+      .mockRejectedValueOnce(new Error('bind paint error'));
+
+    const mockStyle = { paints: [] } as unknown as PaintStyle;
+    await setColorValuesOnTarget({ target: mockStyle, token: 'ref-red', key: 'paints' });
+    expect(consoleErrorSpy).toHaveBeenCalledWith('Error setting bound variable for paint', expect.any(Error));
+    // Falls back to applying solid paint
+    expect(mockStyle.paints).toEqual([{
+      type: 'SOLID',
+      opacity: 1,
+      color: { r: 1, g: 0, b: 0 },
+    }]);
+    tryApplySpy.mockRestore();
+
+    // Outer catch when target throws on paints setter
+    const throwingStyle = {
+      get paints() {
+        return [];
+      },
+      set paints(_val: Paint[]) {
+        throw new Error('readonly target');
+      },
+    } as unknown as PaintStyle;
+
+    await setColorValuesOnTarget({ target: throwingStyle, token: 'red', key: 'paints' });
+    expect(consoleErrorSpy).toHaveBeenCalledWith('Error setting color', expect.any(Error));
+
+    consoleErrorSpy.mockRestore();
   });
 });

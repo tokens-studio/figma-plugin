@@ -1,4 +1,4 @@
-import { clone, figmaRGBToHex } from '@figma-plugin/helpers';
+import { figmaRGBToHex } from '@figma-plugin/helpers';
 import { Properties } from '@/constants/Properties';
 import { SingleColorToken } from '@/types/tokens';
 import convertVariableTypeToProperty from '@/utils/convertVariableTypeToProperty';
@@ -9,20 +9,37 @@ export type SelectionVariable = {
   value?: string;
 };
 
-export default function getAppliedVariablesFromNode(node: BaseNode): SelectionVariable[] {
+function getVariableByIdCached(
+  variableId: string,
+  variableCache?: Map<string, Variable | null>,
+): Variable | null {
+  if (variableCache && variableCache.has(variableId)) {
+    return variableCache.get(variableId) ?? null;
+  }
+  const variable = figma.variables.getVariableById(variableId);
+  if (variableCache) {
+    variableCache.set(variableId, variable ?? null);
+  }
+  return variable;
+}
+
+export default function getAppliedVariablesFromNode(
+  node: BaseNode,
+  variableCache?: Map<string, Variable | null>,
+): SelectionVariable[] {
   const localVariables: SelectionVariable[] = [];
   if (node.type !== 'DOCUMENT' && node.type !== 'PAGE' && node.boundVariables) {
     Object.entries(node.boundVariables).forEach(([key, value]) => {
       if ('fills' in node && key === 'fills' && Array.isArray(value)) {
-        const variableId = node.boundVariables?.fills?.[0].id;
+        const variableId = node.boundVariables?.fills?.[0]?.id;
         if (variableId) {
-          const variable = figma.variables.getVariableById(variableId);
-          if (variable) {
-            const paint = clone(node.fills);
+          const variable = getVariableByIdCached(variableId, variableCache);
+          if (variable && Array.isArray(node.fills) && node.fills.length > 0) {
+            const firstPaint = node.fills[0];
             let variableObject: SingleColorToken | null = {} as SingleColorToken;
-            if (paint[0].type === 'SOLID') {
-              const { r, g, b } = paint[0].color;
-              const a = paint[0].opacity;
+            if (firstPaint?.type === 'SOLID') {
+              const { r, g, b } = firstPaint.color;
+              const a = firstPaint.opacity;
               variableObject.value = figmaRGBToHex({
                 r,
                 g,
@@ -41,16 +58,16 @@ export default function getAppliedVariablesFromNode(node: BaseNode): SelectionVa
         }
       }
       if (key === 'strokes' && Array.isArray(value)) {
-        const variableId = node.boundVariables?.strokes?.[0].id;
+        const variableId = node.boundVariables?.strokes?.[0]?.id;
 
         if (variableId) {
-          const variable = figma.variables.getVariableById(variableId);
-          if (variable && 'strokes' in node && typeof node.strokes !== 'undefined') {
-            const paint = clone(node.strokes);
+          const variable = getVariableByIdCached(variableId, variableCache);
+          if (variable && 'strokes' in node && Array.isArray(node.strokes) && node.strokes.length > 0) {
+            const firstPaint = node.strokes[0];
             let variableObject: SingleColorToken | null = {} as SingleColorToken;
-            if (paint[0].type === 'SOLID') {
-              const { r, g, b } = paint[0].color;
-              const a = paint[0].opacity;
+            if (firstPaint?.type === 'SOLID') {
+              const { r, g, b } = firstPaint.color;
+              const a = firstPaint.opacity;
               variableObject.value = figmaRGBToHex({
                 r,
                 g,
@@ -71,7 +88,7 @@ export default function getAppliedVariablesFromNode(node: BaseNode): SelectionVa
       if (!Array.isArray(value) && key in node) {
         const variableId = value.id;
         if (variableId && typeof variableId === 'string') {
-          const variable = figma.variables.getVariableById(variableId);
+          const variable = getVariableByIdCached(variableId, variableCache);
           if (variable) {
             localVariables.push({
               name: variable?.name.split('/').join('.'),

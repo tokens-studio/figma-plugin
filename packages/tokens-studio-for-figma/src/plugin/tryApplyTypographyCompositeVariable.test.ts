@@ -3,6 +3,7 @@ import { defaultTokenValueRetriever } from './TokenValueRetriever';
 import { SingleTypographyToken } from '@/types/tokens';
 import { ResolvedTypographyObject } from './ResolvedTypographyObject';
 import { ApplyVariablesStylesOrRawValues } from '@/constants/ApplyVariablesStyleOrder';
+import { resetListAvailableFontsCache } from './listAvailableFonts';
 
 describe('tryApplyTypographyCompositeVariable', () => {
   let target: TextNode | TextStyle;
@@ -11,6 +12,7 @@ describe('tryApplyTypographyCompositeVariable', () => {
   let baseFontSize: string;
 
   beforeEach(() => {
+    resetListAvailableFontsCache();
     target = {} as TextNode | TextStyle;
     value = {};
     resolvedValue = {};
@@ -198,5 +200,49 @@ describe('tryApplyTypographyCompositeVariable', () => {
     });
 
     expect(target.letterSpacing).toEqual({ unit: 'PIXELS', value: 8 });
+  });
+
+  it('deduplicates font loading to once per unique font across typography properties and nodes', async () => {
+    const loadFontSpy = jest.spyOn(figma, 'loadFontAsync').mockResolvedValue(undefined);
+
+    const makeTextNode = () => ({
+      fontName: { family: 'Arial', style: 'Regular' },
+    }) as unknown as TextNode;
+
+    const fullTypographyValue: SingleTypographyToken['value'] = {
+      fontFamily: 'Inter',
+      fontWeight: 'Bold',
+      fontSize: '24px',
+      lineHeight: '32px',
+      letterSpacing: '0.5px',
+      paragraphSpacing: '8px',
+      paragraphIndent: '4px',
+      textCase: 'uppercase',
+      textDecoration: 'underline',
+    };
+
+    const node1 = makeTextNode();
+    const node2 = makeTextNode();
+
+    await tryApplyTypographyCompositeVariable({
+      target: node1,
+      value: fullTypographyValue,
+      resolvedValue: {},
+      baseFontSize,
+    });
+    await tryApplyTypographyCompositeVariable({
+      target: node2,
+      value: fullTypographyValue,
+      resolvedValue: {},
+      baseFontSize,
+    });
+
+    expect(node1.fontName).toEqual({ family: 'Inter', style: 'Bold' });
+    expect(node2.fontName).toEqual({ family: 'Inter', style: 'Bold' });
+    expect(node1.fontSize).toBe(24);
+    expect(node2.fontSize).toBe(24);
+    // Inter/Bold loaded exactly once across BOTH nodes and all 9 typography properties!
+    expect(loadFontSpy).toHaveBeenCalledTimes(1);
+    expect(loadFontSpy).toHaveBeenCalledWith({ family: 'Inter', style: 'Bold' });
   });
 });

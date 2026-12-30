@@ -52,6 +52,7 @@ export async function getThemeReferences(prefixStylesWithThemeName?: boolean) {
 
   // We'll also add local variables to the references in case of where we work with local sets
   const localVariables = await getVariablesWithoutZombies();
+  defaultTokenValueRetriever.setLocalVariables(localVariables);
 
   localVariables.forEach((variable) => {
     const normalizedVariableName = normalizeVariableName(variable.name); // adjusting variable name to match the token name

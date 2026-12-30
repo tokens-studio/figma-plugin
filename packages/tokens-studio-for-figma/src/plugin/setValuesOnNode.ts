@@ -66,7 +66,8 @@ export default async function setValuesOnNode({
       await applyColorTokenOnNode(node, data, values);
       await applyPositionTokenOnNode(node, data, values, baseFontSize);
       await applyTypographyTokenOnNode(node, data, values, baseFontSize);
-      await applyAssetTokenValuesOnNode(node, data, values);
+      // Do not await image downloads so slow/hanging hosts never block updates or mode/style swaps
+      applyAssetTokenValuesOnNode(node, data, values);
       await applyDimensionTokenValuesOnNode(node, data, values, baseFontSize);
       await applyNumberTokenValuesOnNode(node, data, values, baseFontSize);
       await applyBooleanTokenValuesOnNode(node, data, values);

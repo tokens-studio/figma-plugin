@@ -1,5 +1,5 @@
 import { NodeManagerNode } from './NodeManager';
-import { transformPluginDataToSelectionValues } from './pluginData';
+import { sendPluginValues, transformPluginDataToSelectionValues } from './pluginData';
 
 describe('pluginData', () => {
   it('transformPluginDataToSelectionValues', () => {
@@ -121,5 +121,53 @@ describe('pluginData', () => {
         value: 'semantic.fg.accent',
       },
     ]);
+  });
+
+  it('caches getVariableById and getStyleById and avoids duplicate reads in sendPluginValues', async () => {
+    const getVariableByIdMock = jest.fn().mockImplementation((id: string) => ({
+      id,
+      name: 'color/brand/500',
+    }));
+    const getStyleByIdMock = jest.fn().mockImplementation((id: string) => ({
+      id,
+      name: 'semantic/border/default',
+      paints: [{
+        type: 'SOLID',
+        color: { r: 0.2, g: 0.4, b: 0.6 },
+        opacity: 1,
+      }],
+    }));
+    figma.variables.getVariableById = getVariableByIdMock;
+    figma.getStyleById = getStyleByIdMock;
+
+    const nodes: NodeManagerNode[] = Array.from({ length: 5 }, (_, idx) => ({
+      id: `10:${idx}`,
+      node: {
+        id: `10:${idx}`,
+        name: `Layer ${idx}`,
+        type: 'RECTANGLE',
+        fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0 }, opacity: 1 }],
+        strokes: [{ type: 'SOLID', color: { r: 0, g: 0, b: 1 }, opacity: 1 }],
+        strokeStyleId: 'S:shared-stroke,',
+        boundVariables: {
+          fills: [{ id: 'VariableID:shared-fill' }],
+        },
+        getSharedPluginData: jest.fn(() => ''),
+      } as unknown as BaseNode,
+      tokens: idx === 0 ? { fill: 'color.override' } : {},
+    }));
+
+    const result = await sendPluginValues({ nodes, shouldSendSelectionValues: true });
+
+    // Only 1 variable lookup and 1 style lookup across all 5 nodes AND across both selectionValues + mainNodeSelectionValues
+    expect(getVariableByIdMock).toHaveBeenCalledTimes(1);
+    expect(getStyleByIdMock).toHaveBeenCalledTimes(1);
+    // Node 0 had plugin token 'fill', so its fill variable is NOT duplicated in selectionValues
+    const fillEntries = result.selectionValues?.filter((g) => g.type === 'fill');
+    expect(fillEntries).toHaveLength(5); // 1 token entry (node 0) + 4 variable entries (nodes 1..4)
+    expect(fillEntries?.[0].appliedType).toBe('token');
+    expect(fillEntries?.slice(1).every((g) => g.appliedType === 'variable')).toBe(true);
+    // mainNodeSelectionValues includes styles, variables, and tokens for every node
+    expect(result.mainNodeSelectionValues.length).toBeGreaterThan(0);
   });
 });

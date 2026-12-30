@@ -86,6 +86,7 @@ describe('getThemeReferences', () => {
 
     const result = await getThemeReferences();
 
+    expect(defaultTokenValueRetriever.setLocalVariables).toHaveBeenCalledWith(localVariables);
     expect(result).toEqual({
       figmaStyleReferences: new Map([
         ['token2', 'style1'],

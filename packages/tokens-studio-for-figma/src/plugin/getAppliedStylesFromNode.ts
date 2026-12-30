@@ -16,10 +16,15 @@ export type SelectionStyle = {
   type: Properties
 };
 
-function getStyleFromNode(node: BaseNode, styleIdBackupKey: string, styleType: 'fills' | 'strokes'): SelectionStyle[] {
+function getStyleFromNode(
+  node: BaseNode,
+  styleIdBackupKey: string,
+  styleType: 'fills' | 'strokes',
+  styleCache?: Map<string, BaseStyle | null>,
+): SelectionStyle[] {
   const localStyles: SelectionStyle[] = [];
 
-  const localStyle = getLocalStyle(node, styleIdBackupKey, styleType);
+  const localStyle = getLocalStyle(node, styleIdBackupKey, styleType, styleCache);
   if (localStyle) {
     const paint = localStyle.paints[0];
     let styleObject: SingleColorToken | null = {} as SingleColorToken;
@@ -44,11 +49,14 @@ function getStyleFromNode(node: BaseNode, styleIdBackupKey: string, styleType: '
   return localStyles;
 }
 
-export default function getAppliedStylesFromNode(node: BaseNode): SelectionStyle[] {
+export default function getAppliedStylesFromNode(
+  node: BaseNode,
+  styleCache?: Map<string, BaseStyle | null>,
+): SelectionStyle[] {
   const localStyles: SelectionStyle[] = [];
   if ('effects' in node) {
     const styleIdBackupKey = 'effectStyleId_original';
-    const localStyle = getLocalStyle(node, styleIdBackupKey, 'effects');
+    const localStyle = getLocalStyle(node, styleIdBackupKey, 'effects', styleCache);
     if (localStyle && localStyle.effects.every((effect) => effect.type === 'DROP_SHADOW' || effect.type === 'INNER_SHADOW')) {
       const effects = localStyle.effects as Effect[];
       // convert paint to object containg x, y, spread, color
@@ -85,17 +93,17 @@ export default function getAppliedStylesFromNode(node: BaseNode): SelectionStyle
 
   if ('fills' in node) {
     const styleIdBackupKey = 'fillStyleId_original';
-    localStyles.push(...getStyleFromNode(node, styleIdBackupKey, 'fills'));
+    localStyles.push(...getStyleFromNode(node, styleIdBackupKey, 'fills', styleCache));
   }
 
   if ('strokes' in node) {
     const styleIdBackupKey = 'strokeStyleId_original';
-    localStyles.push(...getStyleFromNode(node, styleIdBackupKey, 'strokes'));
+    localStyles.push(...getStyleFromNode(node, styleIdBackupKey, 'strokes', styleCache));
   }
 
   if (node.type === 'TEXT') {
     const styleIdBackupKey = 'textStyleId_original';
-    const localStyle = getLocalStyle(node, styleIdBackupKey, 'typography');
+    const localStyle = getLocalStyle(node, styleIdBackupKey, 'typography', styleCache);
 
     if (localStyle) {
       const fontFamily = localStyle.fontName.family;

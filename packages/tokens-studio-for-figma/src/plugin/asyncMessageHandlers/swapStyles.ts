@@ -46,7 +46,7 @@ export async function swapStyles(activeTheme: Record<string, string>, themes: Th
     return;
   }
 
-  getRootNode(updateMode).forEach((layer) => {
-    applySiblingStyleId(layer, allStyleIds, mappedStyleReferences, activeThemes);
-  });
+  await Promise.all(
+    getRootNode(updateMode).map((layer) => applySiblingStyleId(layer, allStyleIds, mappedStyleReferences, activeThemes)),
+  );
 }

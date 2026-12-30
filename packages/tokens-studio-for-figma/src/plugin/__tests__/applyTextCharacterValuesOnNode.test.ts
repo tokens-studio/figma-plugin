@@ -1,4 +1,6 @@
 import { applyTextCharacterValuesOnNode } from '../applyTextCharacterValuesOnNode';
+import { resetFontCaches } from '../listAvailableFonts';
+import * as tryApplyVariableIdModule from '@/utils/tryApplyVariableId';
 
 // Mock the formatValueForDisplay function by extracting it from the module
 // Since it's a private function, we'll test it indirectly through the public function
@@ -20,6 +22,7 @@ describe('applyTextCharacterValuesOnNode', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    resetFontCaches();
     mockNode.characters = '';
   });
 
@@ -193,6 +196,60 @@ describe('applyTextCharacterValuesOnNode', () => {
       await applyTextCharacterValuesOnNode(mockNode, mockData, values);
 
       expect(mockNode.characters).toBe('Primary brand color');
+    });
+
+    it('should handle primitive value property and load node font only once when multiple properties apply', async () => {
+      (figma.loadFontAsync as jest.Mock).mockClear();
+      const values = {
+        tokenValue: 'raw-val',
+        value: '16px',
+        tokenName: 'spacing.md',
+        description: 'Medium spacing',
+      };
+
+      await applyTextCharacterValuesOnNode(mockNode, mockData, values);
+
+      expect(figma.loadFontAsync).toHaveBeenCalledTimes(1);
+      expect(mockNode.characters).toBe('Medium spacing');
+    });
+
+    it('should apply text token characters when variable binding returns false and skip when true', async () => {
+      const tryApplySpy = jest.spyOn(tryApplyVariableIdModule, 'tryApplyVariableId');
+
+      tryApplySpy.mockResolvedValueOnce(false);
+      await applyTextCharacterValuesOnNode(mockNode, { text: 'copy.greeting' } as any, { text: 'Hello' });
+      expect(mockNode.characters).toBe('Hello');
+
+      mockNode.characters = 'Unchanged';
+      tryApplySpy.mockResolvedValueOnce(true);
+      await applyTextCharacterValuesOnNode(mockNode, { text: 'copy.greeting' } as any, { text: 'Hello' });
+      expect(mockNode.characters).toBe('Unchanged');
+
+      tryApplySpy.mockRestore();
+    });
+
+    it('should skip setting characters when node has mixed fontName or no characters property', async () => {
+      const mixedNode = {
+        name: '__mixed',
+        fontName: figma.mixed,
+        characters: 'initial',
+      } as any;
+      const nonTextNode = {
+        name: '__rect',
+      } as any;
+      const values = {
+        tokenValue: 'a',
+        text: 'b',
+        value: 'c',
+        tokenName: 'd',
+        description: 'e',
+      };
+
+      await applyTextCharacterValuesOnNode(mixedNode, { text: 'copy.title' } as any, values);
+      await applyTextCharacterValuesOnNode(nonTextNode, { text: 'copy.title' } as any, values);
+
+      expect(mixedNode.characters).toBe('initial');
+      expect((nonTextNode as any).characters).toBeUndefined();
     });
   });
 });

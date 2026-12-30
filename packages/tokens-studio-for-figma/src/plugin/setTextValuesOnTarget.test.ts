@@ -1,6 +1,7 @@
 import { TokenTypes } from '@/constants/TokenTypes';
 import { defaultTokenValueRetriever } from './TokenValueRetriever';
 import { setTextValuesOnTarget } from './setTextValuesOnTarget';
+import * as typographyCompositeModule from './tryApplyTypographyCompositeVariable';
 import { SingleToken } from '@/types/tokens';
 import { ResolvedTypographyObject } from './ResolvedTypographyObject';
 
@@ -85,12 +86,21 @@ const tokenWithoutValue: SingleToken = {
 };
 
 const tokenWithStringValue: SingleToken = {
-  name: 'type.withoutvalue',
+  name: 'text.withStringValue',
   type: TokenTypes.TYPOGRAPHY,
   value: 'large',
+  resolvedValueWithReferences: 'large',
 };
 
-const tokens: SingleToken[] = [typographyToken, typographyTokenWithReferences, fontSizeLarge, lineHeightLarge, letterSpacingLarge, numericalWeightToken, tokenWithoutValue, tokenWithStringValue, typographyTokenWithNumericalWeight, typographyTokenWithNumericalWeightReference];
+const typographyTokenWithDescription: SingleToken = {
+  name: 'text.withDescription',
+  type: TokenTypes.TYPOGRAPHY,
+  value: typographyTokenValue,
+  resolvedValueWithReferences: typographyTokenValue,
+  description: 'Large display text',
+};
+
+const tokens: SingleToken[] = [typographyToken, typographyTokenWithReferences, fontSizeLarge, lineHeightLarge, letterSpacingLarge, numericalWeightToken, tokenWithoutValue, tokenWithStringValue, typographyTokenWithNumericalWeight, typographyTokenWithNumericalWeightReference, typographyTokenWithDescription];
 
 describe('setTextValuesOnTarget', () => {
   let textNodeMock;
@@ -185,5 +195,33 @@ describe('setTextValuesOnTarget', () => {
     expect(textNodeMock).toEqual({
       ...textNodeMock,
     });
+  });
+
+  it('returns early when token does not exist in retriever', async () => {
+    await setTextValuesOnTarget(textNodeMock, 'text.missingToken');
+    expect(textNodeMock.fontName).toEqual({ family: 'Inter', style: 'Regular' });
+  });
+
+  it('applies token description to target when present', async () => {
+    loadFontAsyncSpy.mockImplementation(() => Promise.resolve());
+    await setTextValuesOnTarget(textNodeMock, 'text.withDescription');
+    expect(textNodeMock.description).toBe('Large display text');
+  });
+
+  it('catches and logs errors thrown while applying typography values', async () => {
+    const consoleLogSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
+    const applySpy = jest.spyOn(typographyCompositeModule, 'tryApplyTypographyCompositeVariable')
+      .mockRejectedValueOnce(new Error('typography failure'));
+
+    await expect(setTextValuesOnTarget(textNodeMock, 'text.large')).resolves.toBeUndefined();
+    expect(consoleLogSpy).toHaveBeenCalledWith(
+      'Error setting font on target',
+      textNodeMock,
+      'text.large',
+      expect.any(Error),
+    );
+
+    applySpy.mockRestore();
+    consoleLogSpy.mockRestore();
   });
 });

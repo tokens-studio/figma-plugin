@@ -79,13 +79,19 @@ export class NodeManager {
         promises.add(defaultWorker.schedule(async () => {
           const node = relevantNodes[nodeIndex];
 
-          returnedNodes.push({
-            node: relevantNodes[nodeIndex],
-            tokens: await tokensSharedDataHandler.getAll(node),
-            id: node.id,
-          });
-          tracker.next();
-          tracker.reportIfNecessary();
+          try {
+            const tokens = await tokensSharedDataHandler.getAll(node);
+            returnedNodes.push({
+              node,
+              tokens,
+              id: node.id,
+            });
+          } catch (e) {
+            console.log('Error reading plugin data for node', e);
+          } finally {
+            tracker.next();
+            tracker.reportIfNecessary();
+          }
         }));
       }
       await Promise.all(promises);
