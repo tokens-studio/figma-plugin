@@ -31,5 +31,4 @@ export function getResolvedToken(
 
 export const TokensContext = createContext<TokensContextValue>({
   resolvedTokens: [],
-  resolvedTokensMap: new Map(),
 });

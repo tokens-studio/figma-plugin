@@ -75,6 +75,41 @@ describe('TokenButtonContent', () => {
     expect(getByRole('button')).toHaveStyle({ borderRadius: '13px' });
   });
 
+  it('rounds numeric border radius values and clears inline borderRadius for multi-value or unresolved tokens', () => {
+    const numericRadius = { name: 'radius.num', type: TokenTypes.BORDER_RADIUS, value: 12 } as unknown as ResolveTokenValuesResult;
+    const multiRadius = { name: 'radius.num', type: TokenTypes.BORDER_RADIUS, value: '4px 8px' } as ResolveTokenValuesResult;
+    const mockStore = createMockStore({ uiState: { displayType: 'GRID' } });
+
+    const { getByRole, rerender } = render(
+      <Provider store={mockStore}>
+        <TokensContext.Provider value={{ resolvedTokens: [numericRadius] }}>
+          <TokenButtonContent token={numericRadius} type={TokenTypes.BORDER_RADIUS} active={false} onClick={jest.fn()} />
+        </TokensContext.Provider>
+      </Provider>,
+    );
+    expect(getByRole('button').style.borderRadius).toBe('12px');
+
+    // Updating from a plain numeric radius to a multi-value string must clear the inline borderRadius
+    rerender(
+      <Provider store={mockStore}>
+        <TokensContext.Provider value={{ resolvedTokens: [multiRadius] }}>
+          <TokenButtonContent token={multiRadius} type={TokenTypes.BORDER_RADIUS} active={false} onClick={jest.fn()} />
+        </TokensContext.Provider>
+      </Provider>,
+    );
+    expect(getByRole('button').style.borderRadius).toBe('');
+
+    // Unresolved borderRadius token (displayValue is undefined) also leaves inline borderRadius unset
+    rerender(
+      <Provider store={mockStore}>
+        <TokensContext.Provider value={{ resolvedTokens: [] }}>
+          <TokenButtonContent token={multiRadius} type={TokenTypes.BORDER_RADIUS} active={false} onClick={jest.fn()} />
+        </TokensContext.Provider>
+      </Provider>,
+    );
+    expect(getByRole('button').style.borderRadius).toBe('');
+  });
+
   it('applies dynamic color swatch background via inline style using resolvedTokensMap', () => {
     const mockStore = createMockStore({ uiState: { displayType: 'GRID' } });
     const resolvedTokensMap = createResolvedTokensMap([brand]);

@@ -1,6 +1,8 @@
+import React from 'react';
+import { render } from '@testing-library/react';
 import { TokenTypes } from '@/constants/TokenTypes';
 import { ResolveTokenValuesResult } from '@/utils/tokenHelpers';
-import { createResolvedTokensMap, getResolvedToken } from './TokensContext';
+import { TokensContext, createResolvedTokensMap, getResolvedToken } from './TokensContext';
 
 const makeToken = (name: string, value: string): ResolveTokenValuesResult => ({
   name,
@@ -45,6 +47,32 @@ describe('TokensContext helpers', () => {
 
       expect(getResolvedToken({ resolvedTokens }, 'spacing.lg')).toBe(token);
       expect(getResolvedToken({ resolvedTokens }, 'spacing.missing')).toBeUndefined();
+    });
+
+    it('omits resolvedTokensMap on the default TokensContext so direct resolvedTokens mutation still falls back', () => {
+      const brokenCard = {
+        name: 'card',
+        value: { fill: '{missing}', sizing: '4' },
+        rawValue: { fill: '{missing}', sizing: '4' },
+        type: TokenTypes.COMPOSITION,
+        failedToResolve: true,
+      } as ResolveTokenValuesResult;
+
+      let defaultCtx: { resolvedTokens: ResolveTokenValuesResult[]; resolvedTokensMap?: Map<string, ResolveTokenValuesResult> } | undefined;
+      const Consumer = () => {
+        defaultCtx = React.useContext(TokensContext);
+        return null;
+      };
+
+      render(React.createElement(Consumer));
+      expect(defaultCtx?.resolvedTokensMap).toBeUndefined();
+
+      try {
+        defaultCtx!.resolvedTokens = [brokenCard];
+        expect(getResolvedToken(defaultCtx!, 'card')).toBe(brokenCard);
+      } finally {
+        defaultCtx!.resolvedTokens = [];
+      }
     });
   });
 });

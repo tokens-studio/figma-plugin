@@ -35,6 +35,17 @@ import { IconJson } from '@/icons';
 import { storageTypeSelector } from '@/selectors/storageTypeSelector';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 import { TokenTypes } from '@/constants/TokenTypes';
+import tokenTypes from '@/config/tokenType.defs.json';
+import { TokenTypeSchema } from '@/types/tokens';
+
+const STATIC_TOKEN_SCHEMAS = new Map<string, TokenTypeSchema>(
+  Object.entries(tokenTypes).map(([key, def]) => {
+    const schema = { ...def } as Record<string, unknown>;
+    delete schema.isPro;
+    return [key, schema as unknown as TokenTypeSchema];
+  }),
+);
+const EMPTY_TOKEN_SCHEMA = {} as TokenTypeSchema;
 
 const StatusToast = ({ open, error }: { open: boolean; error: string | null }) => {
   const [isOpen, setOpen] = React.useState(open);
@@ -156,10 +167,10 @@ function Tokens({ isActive }: { isActive: boolean }) {
           || storageType?.provider === StorageProviderType.TOKENS_STUDIO_OAUTH
           || Boolean(values)
         ))
-        .map(([key, { values, isPro, ...schema }]) => ({
+        .map(([key, { values, isPro }]) => ({
           key,
           values,
-          schema,
+          schema: STATIC_TOKEN_SCHEMAS.get(key) ?? EMPTY_TOKEN_SCHEMA,
           isPro,
         }));
     }

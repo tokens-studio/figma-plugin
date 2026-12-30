@@ -91,9 +91,15 @@ export default function TokenButtonContent({
         } as React.CSSProperties;
       }
       case TokenTypes.BORDER_RADIUS: {
-        return {
-          borderRadius: `${displayValue}px`,
-        };
+        if (typeof displayValue === 'string' || typeof displayValue === 'number') {
+          const trimmed = String(displayValue).trim();
+          if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
+            return {
+              borderRadius: `${trimmed}px`,
+            };
+          }
+        }
+        return undefined;
       }
       default: {
         return undefined;
