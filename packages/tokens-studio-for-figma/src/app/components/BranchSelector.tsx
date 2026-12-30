@@ -27,7 +27,7 @@ import CreateBranchModal from './modals/CreateBranchModal';
 import Modal from './Modal';
 
 import { BranchSelectorPopover } from './BranchSelectorPopover';
-import { useChangedState } from '@/hooks/useChangedState';
+import { useHasChanges } from '@/hooks/useChangedState';
 
 export default function BranchSelector() {
   const { confirm } = useConfirm();
@@ -37,7 +37,7 @@ export default function BranchSelector() {
   } = useRemoteTokens();
   const dispatch = useDispatch<Dispatch>();
   const { setStorageType } = useStorage();
-  const { hasChanges } = useChangedState();
+  const hasChanges = useHasChanges();
 
   const branchState = useSelector(branchSelector);
   const localApiState = useSelector(localApiStateSelector);

@@ -13,8 +13,8 @@ import {
   usedTokenSetSelector,
   editProhibitedSelector,
   localApiStateSelector,
+  hasChangesSelector,
 } from '@/selectors';
-import { useChangedState } from '@/hooks/useChangedState';
 import { isEqual } from '@/utils/isEqual';
 import { StorageTypeCredentials } from '@/types/StorageType';
 import { StorageProviderType } from '@/constants/StorageProviderType';
@@ -28,6 +28,7 @@ import { applyTokenSetOrder } from '@/utils/tokenset';
 import { TOKENS_STUDIO_APP_URL } from '@/constants/TokensStudio';
 import { RestTimeoutError } from '@/utils/tokensStudio/RestTimeoutError';
 import { TokenFormat } from '@/plugin/TokenFormatStoreClass';
+import removeIdPropertyFromTokens from '@/utils/removeIdPropertyFromTokens';
 import { canSyncWithStudio } from '@/utils/tokensStudio/organizationAccess';
 import { followRenamedSet, followUsedTokenSets, rekeyActiveTheme } from '@/utils/tokensStudio/simpleViewReload';
 import { convertTokenValueForStudio } from '../../models/effects/tokenState/utils/sanitizeForStudio';
@@ -427,7 +428,6 @@ export function useTokensStudioOAuth() {
   const dispatch = useDispatch<Dispatch>();
   const { confirm } = useConfirm();
   const { t } = useTranslation(['sync', 'branch', 'general', 'storage']);
-  const { hasChanges } = useChangedState();
   const editProhibited = useSelector(editProhibitedSelector);
   const localApiState = useSelector(localApiStateSelector);
 
@@ -553,7 +553,11 @@ export function useTokensStudioOAuth() {
                 themes: data.themes,
                 metadata: data.metadata,
               });
-              const stringifiedRemoteTokens = JSON.stringify(compact([data.tokens, data.themes, TokenFormat.format]), null, 2);
+              const stringifiedRemoteTokens = JSON.stringify(
+                compact([removeIdPropertyFromTokens(data.tokens), data.themes, TokenFormat.format]),
+                null,
+                2,
+              );
               dispatch.tokenState.setLastSyncedState(stringifiedRemoteTokens);
               dispatch.tokenState.setCollapsedTokenSets([]);
               notifyToUI('Pulled tokens from Tokens Studio OAuth');
@@ -593,6 +597,7 @@ export function useTokensStudioOAuth() {
         throw new Error(message);
       }
 
+      const hasChanges = hasChangesSelector(store.getState());
       if (hasChanges && !editProhibited && localApiState?.provider !== StorageProviderType.LOCAL) {
         const confirmResult = await confirm({
           text: t('unSavedChanges', { ns: 'branch' }) as string,
@@ -631,15 +636,17 @@ export function useTokensStudioOAuth() {
           return localTheme ? alignObjectKeys(remoteTheme, localTheme) : remoteTheme;
         });
 
+        const normalizedTokens = (newTokens || {}) as any;
+
         dispatch.tokenState.setTokenData({
-          values: (newTokens || {}) as any,
+          values: normalizedTokens,
           themes: alignedNewThemes,
           activeTheme: {},
           hasChangedRemote: false,
         });
 
         dispatch.tokenState.setRemoteData({
-          tokens: (newTokens || {}) as any,
+          tokens: normalizedTokens,
           themes: alignedNewThemes,
           // Theme pushes look groups and sets up here; without them every grouped push re-creates its group.
           metadata: {
@@ -650,7 +657,11 @@ export function useTokensStudioOAuth() {
           },
         });
 
-        const stringifiedRemoteTokens = JSON.stringify(compact([newTokens, alignedNewThemes, TokenFormat.format]), null, 2);
+        const stringifiedRemoteTokens = JSON.stringify(
+          compact([removeIdPropertyFromTokens(normalizedTokens), alignedNewThemes, TokenFormat.format]),
+          null,
+          2,
+        );
         dispatch.tokenState.setLastSyncedState(stringifiedRemoteTokens);
         dispatch.tokenState.setServerResolverContext({
           projectId,
@@ -677,7 +688,7 @@ export function useTokensStudioOAuth() {
         useAuthStore.setState({ isLoading: false });
       }
     },
-    [dispatch, hasChanges, editProhibited, localApiState, confirm, t],
+    [dispatch, editProhibited, localApiState, confirm, t],
   );
 
   return useMemo(

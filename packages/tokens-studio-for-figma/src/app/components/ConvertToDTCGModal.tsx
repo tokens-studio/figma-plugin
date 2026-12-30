@@ -8,7 +8,7 @@ import Modal from './Modal';
 import { Dispatch } from '../store';
 import { TokenFormatOptions } from '@/plugin/TokenFormatStoreClass';
 import { tokenFormatSelector } from '@/selectors/tokenFormatSelector';
-import { useChangedState } from '@/hooks/useChangedState';
+import { useHasChanges } from '@/hooks/useChangedState';
 import { ErrorMessage } from './ErrorMessage';
 import { showConvertTokenFormatModalSelector } from '@/selectors/showConvertTokenFormatModalSelector';
 import useRemoteTokens from '../store/remoteTokens';
@@ -17,11 +17,10 @@ import legacyConvertImage from '@/app/assets/hints/legacyformat.png';
 import { storageTypeSelector } from '@/selectors';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 
-export function ConvertToDTCGModal() {
+function ConvertToDTCGModalContent() {
   const dispatch = useDispatch<Dispatch>();
-  const showConvertTokenFormatModal = useSelector(showConvertTokenFormatModalSelector);
   const tokenFormat = useSelector(tokenFormatSelector);
-  const { hasChanges } = useChangedState();
+  const hasChanges = useHasChanges();
   const { pushTokens } = useRemoteTokens();
   const { t } = useTranslation(['storage']);
   const storageType = useSelector(storageTypeSelector);
@@ -50,7 +49,7 @@ export function ConvertToDTCGModal() {
   const hasRemoteChanges = hasChanges && storageType.provider !== StorageProviderType.LOCAL;
 
   return (
-    <Modal title={isDTCG ? t('w3cformatmodaltitle') : t('w3cconverttitle')} isOpen={showConvertTokenFormatModal} close={handleClose} showClose>
+    <Modal title={isDTCG ? t('w3cformatmodaltitle') : t('w3cconverttitle')} isOpen close={handleClose} showClose>
       <Stack direction="column" align="start" gap={4} css={{ color: '$fgMuted', fontSize: '$xsmall' }}>
         <Box as="img" src={isDTCG ? legacyConvertImage : w3cConvertImage} css={{ borderRadius: '$small' }} />
         <Box>
@@ -66,4 +65,14 @@ export function ConvertToDTCGModal() {
       </Stack>
     </Modal>
   );
+}
+
+export function ConvertToDTCGModal() {
+  const showConvertTokenFormatModal = useSelector(showConvertTokenFormatModalSelector);
+
+  if (!showConvertTokenFormatModal) {
+    return null;
+  }
+
+  return <ConvertToDTCGModalContent />;
 }

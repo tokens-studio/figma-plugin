@@ -368,4 +368,110 @@ describe('findDifferentState', () => {
     expect(result.tokens.newSet).toEqual([expect.objectContaining({ name: 'token2', importType: 'NEW' })]);
     expect(result.tokens.oldSet).toEqual([expect.objectContaining({ name: 'token1', importType: 'REMOVE' })]);
   });
+
+  it('preserves first-match semantics on duplicate token names in baseState', () => {
+    const baseState: CompareStateType = {
+      tokens: {
+        set1: [
+          {
+            name: 'dup', value: 'first', description: 'd1', type: TokenTypes.COLOR,
+          },
+          {
+            name: 'dup', value: 'second', description: 'd2', type: TokenTypes.COLOR,
+          },
+        ],
+      },
+      themes: [],
+      metadata: null,
+    };
+    const compareState: CompareStateType = {
+      tokens: {
+        set1: [
+          {
+            name: 'dup', value: 'first', description: 'd1', type: TokenTypes.COLOR,
+          },
+          {
+            name: 'dup', value: 'second', description: 'd2', type: TokenTypes.COLOR,
+          },
+        ],
+      },
+      themes: [],
+      metadata: null,
+    };
+
+    const result = findDifferentState(baseState, compareState);
+
+    // The 2nd compareState entry compares against the 1st baseState entry (matching Array.prototype.find)
+    expect(result.tokens.set1).toEqual([
+      expect.objectContaining({
+        name: 'dup', value: 'second', oldValue: 'first', importType: 'UPDATE',
+      }),
+      expect.objectContaining({
+        name: 'dup', description: 'd2', oldDescription: 'd1', importType: 'UPDATE',
+      }),
+    ]);
+  });
+
+  it('reports all duplicate baseState entries as REMOVE when name is absent in compareState', () => {
+    const baseState: CompareStateType = {
+      tokens: {
+        set1: [
+          {
+            name: 'dup', value: 'first', description: '', type: TokenTypes.COLOR,
+          },
+          {
+            name: 'dup', value: 'second', description: '', type: TokenTypes.COLOR,
+          },
+        ],
+      },
+      themes: [],
+      metadata: null,
+    };
+    const compareState: CompareStateType = {
+      tokens: { set1: [] },
+      themes: [],
+      metadata: null,
+    };
+
+    const result = findDifferentState(baseState, compareState);
+
+    expect(result.tokens.set1).toEqual([
+      expect.objectContaining({ name: 'dup', value: 'first', importType: 'REMOVE' }),
+      expect.objectContaining({ name: 'dup', value: 'second', importType: 'REMOVE' }),
+    ]);
+  });
+
+  it('detects added, updated, and removed themes and preserves first-match semantics on duplicate theme ids', () => {
+    const baseState: CompareStateType = {
+      tokens: {},
+      themes: [
+        { id: 't1', name: 'Light', selectedTokenSets: {} },
+        { id: 't1', name: 'Light Duplicate', selectedTokenSets: {} },
+        { id: 't2', name: 'Dark', selectedTokenSets: {} },
+      ],
+      metadata: null,
+    };
+    const compareState: CompareStateType = {
+      tokens: {},
+      themes: [
+        { id: 't1', name: 'Light Updated', selectedTokenSets: {} },
+        { id: 't3', name: 'High Contrast', selectedTokenSets: {} },
+      ],
+      metadata: null,
+    };
+
+    const result = findDifferentState(baseState, compareState);
+
+    expect(result.themes).toEqual([
+      {
+        id: 't3', name: 'High Contrast', selectedTokenSets: {}, importType: 'NEW',
+      },
+      {
+        id: 't1', name: 'Light Updated', selectedTokenSets: {}, importType: 'UPDATE',
+      },
+      {
+        id: 't2', name: 'Dark', selectedTokenSets: {}, importType: 'REMOVE',
+      },
+    ]);
+  });
 });

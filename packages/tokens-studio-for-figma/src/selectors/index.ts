@@ -17,6 +17,8 @@ export * from './ignoreFirstPartForStylesSelector';
 export * from './apiProvidersSelector';
 export * from './activeApiProviderSelector';
 export * from './hasUnsavedChangesSelector';
+export * from './hasChangesSelector';
+export * from './checkForChangesSelector';
 export * from './activeTabSelector';
 export * from './projectURLSelector';
 export * from './lastSyncedStateSelector';

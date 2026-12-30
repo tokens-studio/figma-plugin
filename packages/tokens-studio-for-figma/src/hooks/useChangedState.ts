@@ -1,65 +1,95 @@
-import { useCallback, useMemo, useEffect } from 'react';
+import { useMemo, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
-  lastSyncedStateSelector,
   remoteDataSelector,
   storageTypeSelector,
   themesListSelector,
   tokensSelector,
 } from '@/selectors';
+import { hasChangesSelector } from '@/selectors/hasChangesSelector';
+import { checkForChangesSelector } from '@/selectors/checkForChangesSelector';
 import { tokenSetMetadataSelector } from '@/selectors/tokenSetMetadataSelector';
-import { findDifferentState } from '@/utils/findDifferentState';
+import { CompareStateType, findDifferentState } from '@/utils/findDifferentState';
 import { StorageProviderType } from '@/constants/StorageProviderType';
-import { compareLastSyncedState } from '@/utils/compareLastSyncedState';
-import { tokenFormatSelector } from '@/selectors/tokenFormatSelector';
+import { Dispatch } from '@/app/store';
 
-export function useChangedState() {
+// Only Tokens Studio OAuth persists tokenSetsData in its metadata payload; git-based
+// providers write only { tokenSetOrder }, so including tokenSetsData here would produce
+// a permanent metadata diff (baseState from remote lacks it), triggering empty pushes.
+export function buildChangedStateMetadata(
+  provider: StorageProviderType,
+  tokenSetOrder: string[],
+  tokenSetMetadata: Record<string, { isDynamic?: boolean; id?: string }>,
+) {
+  if (provider === StorageProviderType.LOCAL) return {};
+  if (provider === StorageProviderType.TOKENS_STUDIO_OAUTH) {
+    return { tokenSetOrder, tokenSetsData: tokenSetMetadata };
+  }
+  return { tokenSetOrder };
+}
+
+/**
+ * Memoized check for whether local tokens/themes/format differ from `lastSyncedState`.
+ * Does not run push/pull diffing (`findDifferentState`) or dispatch side effects.
+ */
+export function useHasChanges(): boolean {
+  return useSelector(hasChangesSelector);
+}
+
+/**
+ * Computes only the requested push or pull diff via `findDifferentState`.
+ * Intended for UI surfaces that actually render the diff list (e.g. Push/Pull modals).
+ */
+export function useChangedStateDiff(type: 'push' | 'pull'): CompareStateType {
   const remoteData = useSelector(remoteDataSelector);
   const tokens = useSelector(tokensSelector);
   const themes = useSelector(themesListSelector);
   const storageType = useSelector(storageTypeSelector);
-  const lastSyncedState = useSelector(lastSyncedStateSelector);
-  const tokenFormat = useSelector(tokenFormatSelector);
   const tokenSetMetadata = useSelector(tokenSetMetadataSelector);
-  const dispatch = useDispatch();
 
-  // Only Tokens Studio OAuth persists tokenSetsData in its metadata payload; git-based
-  // providers write only { tokenSetOrder }, so including tokenSetsData here would produce
-  // a permanent metadata diff (baseState from remote lacks it), triggering empty pushes.
-  const buildMetadata = useCallback((tokenSetOrder: string[]) => {
-    if (storageType.provider === StorageProviderType.LOCAL) return {};
-    if (storageType.provider === StorageProviderType.TOKENS_STUDIO_OAUTH) {
-      return { tokenSetOrder, tokenSetsData: tokenSetMetadata };
-    }
-    return { tokenSetOrder };
-  }, [storageType.provider, tokenSetMetadata]);
-
-  const changedPushState = useMemo(() => {
-    const tokenSetOrder = Object.keys(tokens);
-    return findDifferentState(remoteData, {
+  return useMemo(() => {
+    const localState: CompareStateType = {
       tokens,
       themes,
-      metadata: buildMetadata(tokenSetOrder),
-    });
-  }, [remoteData, tokens, themes, buildMetadata]);
+      metadata: buildChangedStateMetadata(storageType.provider, Object.keys(tokens), tokenSetMetadata),
+    };
+    return type === 'push'
+      ? findDifferentState(remoteData, localState)
+      : findDifferentState(localState, remoteData);
+  }, [type, remoteData, tokens, themes, storageType.provider, tokenSetMetadata]);
+}
 
-  const changedPullState = useMemo(() => {
-    const tokenSetOrder = Object.keys(tokens);
-    return findDifferentState(
-      {
-        tokens,
-        themes,
-        metadata: buildMetadata(tokenSetOrder),
-      },
-      remoteData,
-    );
-  }, [remoteData, tokens, themes, buildMetadata]);
+/**
+ * Single-owner hook that keeps `tokenState.checkForChanges` in Redux (and Figma clientStorage)
+ * synchronized with `hasChanges` without running full push/pull diffs.
+ */
+export function useSyncCheckForChanges(): void {
+  const hasChanges = useHasChanges();
+  const storageType = useSelector(storageTypeSelector);
+  const checkForChanges = useSelector(checkForChangesSelector);
+  const dispatch = useDispatch<Dispatch>();
 
-  const hasChanges = useMemo(() => {
-    const hasChanged = !compareLastSyncedState(tokens, themes, lastSyncedState, tokenFormat);
+  useEffect(() => {
+    // Studio OAuth pushes every change immediately via REST — no local-only changes exist
+    const nextCheckForChanges = storageType.provider === StorageProviderType.TOKENS_STUDIO_OAUTH
+      ? false
+      : hasChanges;
+    if (checkForChanges !== nextCheckForChanges) {
+      dispatch.tokenState.updateCheckForChanges(nextCheckForChanges);
+    }
+  }, [hasChanges, checkForChanges, dispatch.tokenState, storageType.provider]);
+}
 
-    return hasChanged;
-  }, [tokens, themes, lastSyncedState, tokenFormat]);
+/**
+ * Combined hook preserved for backwards compatibility. Prefer `useHasChanges()` for dirty-state
+ * checks and `useChangedStateDiff('push' | 'pull')` when rendering diff lists.
+ */
+export function useChangedState() {
+  const changedPushState = useChangedStateDiff('push');
+  const changedPullState = useChangedStateDiff('pull');
+  const hasChanges = useHasChanges();
+  const storageType = useSelector(storageTypeSelector);
+  const dispatch = useDispatch<Dispatch>();
 
   // Move the dispatch call to useEffect to avoid setState during render
   useEffect(() => {

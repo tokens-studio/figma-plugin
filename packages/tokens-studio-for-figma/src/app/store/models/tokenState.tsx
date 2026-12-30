@@ -62,7 +62,7 @@ import {
 import { updateAliasesInState } from '../utils/updateAliasesInState';
 import { CreateSingleTokenData, EditSingleTokenData } from '../useManageTokens';
 import { checkStorageSize } from '@/utils/checkStorageSize';
-import { compareLastSyncedState } from '@/utils/compareLastSyncedState';
+import { hasChangesSelector } from '@/selectors/hasChangesSelector';
 import { RemoteTokenStorageMetadata } from '@/storage/RemoteTokenStorage';
 
 /** Context required to call the Studio gRPC-backed resolver endpoint */
@@ -1121,19 +1121,13 @@ export const tokenState = createModel<RootModel>()({
 
         // Check if there are unsaved changes before updating
         // Tokens Studio OAuth pushes every change immediately via REST — skip local-change tracking
-        if (rootState.uiState.storageType.provider !== StorageProviderType.TOKENS_STUDIO_OAUTH) {
-          const { lastSyncedState } = rootState.tokenState;
-          const hasChanges = !compareLastSyncedState(
-            rootState.tokenState.tokens,
-            rootState.tokenState.themes,
-            lastSyncedState,
-            rootState.tokenState.tokenFormat,
-          );
+        const checkForChanges = rootState.uiState.storageType.provider === StorageProviderType.TOKENS_STUDIO_OAUTH
+          ? false
+          : hasChangesSelector(rootState);
 
-          // Update checkForChanges flag before proceeding with updates
-          if (hasChanges !== rootState.tokenState.checkForChanges) {
-            dispatch.tokenState.updateCheckForChanges(hasChanges);
-          }
+        // Update checkForChanges flag before proceeding with updates
+        if (checkForChanges !== rootState.tokenState.checkForChanges) {
+          dispatch.tokenState.updateCheckForChanges(checkForChanges);
         }
 
         wrapTransaction(
@@ -1181,7 +1175,7 @@ export const tokenState = createModel<RootModel>()({
               api: rootState.uiState.api,
               storageType: rootState.uiState.storageType,
               shouldUpdateRemote: params.updateRemote && rootState.settings.updateRemote,
-              checkForChanges: rootState.tokenState.checkForChanges,
+              checkForChanges,
               shouldSwapStyles: rootState.settings.shouldSwapStyles,
               collapsedTokenSets: rootState.tokenState.collapsedTokenSets,
               storeTokenIdInJsonEditor: rootState.settings.storeTokenIdInJsonEditor,

@@ -2581,3 +2581,221 @@ describe('pushThemesToStudio', () => {
     expect(mockPushThemes).not.toHaveBeenCalled();
   });
 });
+
+describe('updateDocument checkForChanges', () => {
+  beforeEach(() => {
+    mockedUpdateTokensOnSources.mockClear();
+  });
+
+  const syncedTokens: Record<string, AnyTokenList> = {
+    global: [
+      {
+        name: 'color.primary',
+        value: '#ff0000',
+        type: TokenTypes.COLOR,
+      },
+    ],
+  };
+
+  it('sends checkForChanges: true during startup recovery even before checkForChanges is synced in state', () => {
+    const store: Store = init<RootModel>({ models });
+    const { tokenFormat } = store.getState().tokenState;
+    store.dispatch.uiState.setStorage({
+      provider: StorageProviderType.GITHUB,
+      id: 'owner/repo',
+      name: 'repo',
+      internalId: 'gh-1',
+    });
+    store.dispatch.tokenState.setLastSyncedState(
+      JSON.stringify([syncedTokens, [], tokenFormat], null, 2),
+    );
+    // Simulate recovered local edits while checkForChanges is still false (before <CheckForChangesSync /> mounts)
+    store.dispatch.tokenState.setTokenData({
+      values: {
+        global: [
+          {
+            name: 'color.primary',
+            value: '#00ff00',
+            type: TokenTypes.COLOR,
+          },
+        ],
+      },
+      themes: [],
+      activeTheme: {},
+      hasChangedRemote: false,
+    });
+    expect(store.getState().tokenState.checkForChanges).toBe(false);
+
+    store.dispatch.tokenState.setActiveTheme({
+      newActiveTheme: {},
+      shouldUpdateNodes: false,
+    });
+
+    expect(store.getState().tokenState.checkForChanges).toBe(true);
+    expect(mockedUpdateTokensOnSources).toHaveBeenCalledWith(
+      expect.objectContaining({
+        checkForChanges: true,
+      }),
+    );
+  });
+
+  it('sends checkForChanges: true on the very first edit after sync and false when reverted', () => {
+    const store: Store = init<RootModel>({ models });
+    store.dispatch.uiState.setStorage({
+      provider: StorageProviderType.GITHUB,
+      id: 'owner/repo',
+      name: 'repo',
+      internalId: 'gh-1',
+    });
+    store.dispatch.tokenState.setTokenData({
+      values: syncedTokens,
+      themes: [],
+      activeTheme: {},
+      hasChangedRemote: false,
+    });
+    const { tokens, themes, tokenFormat } = store.getState().tokenState;
+    store.dispatch.tokenState.setLastSyncedState(
+      JSON.stringify([tokens, themes, tokenFormat], null, 2),
+    );
+    expect(store.getState().tokenState.checkForChanges).toBe(false);
+
+    store.dispatch.tokenState.editToken({
+      parent: 'global',
+      name: 'color.primary',
+      value: '#0000ff',
+      type: TokenTypes.COLOR,
+      shouldUpdate: true,
+    } as UpdateTokenPayload);
+
+    expect(store.getState().tokenState.checkForChanges).toBe(true);
+    expect(mockedUpdateTokensOnSources).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        checkForChanges: true,
+      }),
+    );
+
+    store.dispatch.tokenState.editToken({
+      parent: 'global',
+      name: 'color.primary',
+      value: '#ff0000',
+      type: TokenTypes.COLOR,
+      shouldUpdate: true,
+    } as UpdateTokenPayload);
+
+    expect(store.getState().tokenState.checkForChanges).toBe(false);
+    expect(mockedUpdateTokensOnSources).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        checkForChanges: false,
+      }),
+    );
+  });
+
+  it('always sends checkForChanges: false for Tokens Studio OAuth', () => {
+    const store: Store = init<RootModel>({ models });
+    const { tokenFormat } = store.getState().tokenState;
+    store.dispatch.uiState.setStorage({
+      provider: StorageProviderType.TOKENS_STUDIO_OAUTH,
+      id: 'project-1',
+      name: 'Studio Project',
+      branch: 'main',
+      orgId: 'org-1',
+    } as any);
+    store.dispatch.tokenState.setLastSyncedState(
+      JSON.stringify([syncedTokens, [], tokenFormat], null, 2),
+    );
+    store.dispatch.tokenState.updateCheckForChanges(true);
+    store.dispatch.tokenState.setTokenData({
+      values: {
+        global: [
+          {
+            name: 'color.primary',
+            value: '#00ff00',
+            type: TokenTypes.COLOR,
+          },
+        ],
+      },
+      themes: [],
+      activeTheme: {},
+      hasChangedRemote: false,
+    });
+
+    store.dispatch.tokenState.updateDocument({ shouldUpdateNodes: false });
+
+    expect(store.getState().tokenState.checkForChanges).toBe(false);
+    expect(mockedUpdateTokensOnSources).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        checkForChanges: false,
+      }),
+    );
+  });
+
+  it('keeps checkForChanges synced when themes change and size updates', () => {
+    const store: Store = init<RootModel>({ models });
+    store.dispatch.uiState.setStorage({
+      provider: StorageProviderType.GITHUB,
+      id: 'owner/repo',
+      name: 'repo',
+      internalId: 'gh-1',
+    });
+    store.dispatch.tokenState.setTokenData({
+      values: syncedTokens,
+      themes: [
+        {
+          id: 'theme-1',
+          name: 'Light Theme With Long Description',
+          selectedTokenSets: { global: TokenSetStatus.ENABLED },
+        },
+      ],
+      activeTheme: {},
+      hasChangedRemote: false,
+    });
+    const { tokenFormat } = store.getState().tokenState;
+    store.dispatch.tokenState.setLastSyncedState(
+      JSON.stringify([syncedTokens, [], tokenFormat], null, 2),
+    );
+    store.dispatch.tokenState.setThemesSize(0);
+
+    store.dispatch.tokenState.updateDocument({ shouldUpdateNodes: false });
+
+    expect(store.getState().tokenState.themesSize).toBeGreaterThan(0);
+    expect(store.getState().tokenState.checkForChanges).toBe(true);
+    expect(mockedUpdateTokensOnSources).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        checkForChanges: true,
+      }),
+    );
+  });
+
+  it('renames tokens and updates aliases across selected sets via renameTokenAcrossSets', () => {
+    const store: Store = init<RootModel>({ models });
+    store.dispatch.tokenState.setTokenData({
+      values: {
+        global: [
+          { name: 'color.primary', value: '#ff0000', type: TokenTypes.COLOR },
+          { name: 'color.alias', value: '{color.primary}', type: TokenTypes.COLOR },
+        ],
+        other: [
+          { name: 'color.primary', value: '#00ff00', type: TokenTypes.COLOR },
+        ],
+      },
+      themes: [],
+      activeTheme: {},
+      hasChangedRemote: false,
+    });
+
+    store.dispatch.tokenState.renameTokenAcrossSets({
+      oldName: 'color.primary',
+      newName: 'color.brand',
+      type: TokenTypes.COLOR,
+      tokenSets: ['global'],
+    });
+
+    expect(store.getState().tokenState.tokens.global).toEqual([
+      expect.objectContaining({ name: 'color.brand', value: '#ff0000' }),
+      expect.objectContaining({ name: 'color.alias', value: '{color.brand}' }),
+    ]);
+    expect(store.getState().tokenState.tokens.other).toEqual([
+      expect.objectContaining({ name: 'color.primary', value: '#00ff00' }),
+    ]);
+  });
+});
