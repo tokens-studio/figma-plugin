@@ -199,7 +199,25 @@ describe('trySetStyleId', () => {
     expect(node3.fillStyleId).toEqual('S:remote1,2:1');
   });
 
-  it('negative-caches failed remote style imports until cache is cleared', async () => {
+  it('retries transient remote style import failures and recovers on subsequent layers', async () => {
+    mockGetStyleById.mockReturnValue(null);
+    mockImportStyleByKeyAsync
+      .mockRejectedValueOnce(new Error('transient network error'))
+      .mockResolvedValueOnce({ id: 'S:flaky1,2:1' });
+
+    const node1 = { fillStyleId: '' } as unknown as RectangleNode;
+    const node2 = { fillStyleId: '' } as unknown as RectangleNode;
+    const node3 = { fillStyleId: '' } as unknown as RectangleNode;
+
+    expect(await trySetStyleId(node1, 'fill', 'S:flaky1,')).toBe(false);
+    expect(await trySetStyleId(node2, 'fill', 'S:flaky1,')).toBe(true);
+    expect(await trySetStyleId(node3, 'fill', 'S:flaky1,')).toBe(true);
+    expect(node2.fillStyleId).toEqual('S:flaky1,2:1');
+    expect(node3.fillStyleId).toEqual('S:flaky1,2:1');
+    expect(mockImportStyleByKeyAsync).toHaveBeenCalledTimes(2);
+  });
+
+  it('negative-caches failed remote style imports after 3 attempts until cache is cleared', async () => {
     mockGetStyleById.mockReturnValue(null);
     mockImportStyleByKeyAsync.mockRejectedValue(new Error('Style not found'));
 
@@ -208,11 +226,13 @@ describe('trySetStyleId', () => {
 
     expect(await trySetStyleId(node1, 'fill', 'S:missing1,')).toBe(false);
     expect(await trySetStyleId(node2, 'fill', 'S:missing1,')).toBe(false);
-    expect(mockImportStyleByKeyAsync).toHaveBeenCalledTimes(1);
+    expect(await trySetStyleId(node2, 'fill', 'S:missing1,')).toBe(false);
+    expect(await trySetStyleId(node2, 'fill', 'S:missing1,')).toBe(false);
+    expect(mockImportStyleByKeyAsync).toHaveBeenCalledTimes(3);
 
     clearStyleImportCache();
     expect(await trySetStyleId(node2, 'fill', 'S:missing1,')).toBe(false);
-    expect(mockImportStyleByKeyAsync).toHaveBeenCalledTimes(2);
+    expect(mockImportStyleByKeyAsync).toHaveBeenCalledTimes(4);
   });
 
   it('returns false without hanging when style is neither local nor a remote key', async () => {

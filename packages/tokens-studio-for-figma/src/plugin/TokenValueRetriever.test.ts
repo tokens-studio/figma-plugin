@@ -92,7 +92,38 @@ describe('TokenValueRetriever', () => {
     expect(r3).toBe(remoteVariable);
   });
 
-  it('negative-caches failed or missing variable imports without retrying', async () => {
+  it('retries transient variable import failures and caches the variable once it succeeds', async () => {
+    const remoteVariable = {
+      id: 'VariableID:remote:flaky',
+      key: 'flaky-key',
+      name: 'color/flaky',
+    } as unknown as Variable;
+
+    mockImportVariableByKeyAsync
+      .mockRejectedValueOnce(new Error('transient network error'))
+      .mockResolvedValueOnce(remoteVariable);
+
+    retriever.initiate({
+      tokens: [{
+        name: 'color.flaky',
+        type: TokenTypes.COLOR,
+        value: '#123456',
+        rawValue: '#123456',
+      }],
+      variableReferences: new Map([['color.flaky', 'flaky-key']]),
+    });
+
+    const first = await retriever.getVariableReference('color.flaky');
+    const second = await retriever.getVariableReference('color.flaky');
+    const third = await retriever.getVariableReference('color.flaky');
+
+    expect(first).toBeNull();
+    expect(second).toBe(remoteVariable);
+    expect(third).toBe(remoteVariable);
+    expect(mockImportVariableByKeyAsync).toHaveBeenCalledTimes(2);
+  });
+
+  it('negative-caches variable imports after 3 consecutive failures without retrying further', async () => {
     mockImportVariableByKeyAsync.mockRejectedValue(new Error('not found'));
 
     retriever.initiate({
@@ -105,12 +136,13 @@ describe('TokenValueRetriever', () => {
       variableReferences: new Map([['color.missing', 'missing-key']]),
     });
 
-    const first = await retriever.getVariableReference('color.missing');
-    const second = await retriever.getVariableReference('color.missing');
+    expect(await retriever.getVariableReference('color.missing')).toBeNull();
+    expect(await retriever.getVariableReference('color.missing')).toBeNull();
+    expect(await retriever.getVariableReference('color.missing')).toBeNull();
+    expect(await retriever.getVariableReference('color.missing')).toBeNull();
+    expect(await retriever.getVariableReference('color.missing')).toBeNull();
 
-    expect(first).toBeNull();
-    expect(second).toBeNull();
-    expect(mockImportVariableByKeyAsync).toHaveBeenCalledTimes(1);
+    expect(mockImportVariableByKeyAsync).toHaveBeenCalledTimes(3);
   });
 
   it('clears local and imported variable caches on clearCache', async () => {
@@ -194,21 +226,27 @@ describe('TokenValueRetriever', () => {
     mockGetStyleById.mockReturnValueOnce(null);
     expect(await retriever.resolveStyleId('invalid-style-id')).toBeNull();
 
-    // Remote style resolves to null/undefined
-    mockGetStyleById.mockReturnValueOnce(null);
-    mockImportStyleByKeyAsync.mockResolvedValueOnce(undefined);
+    // Remote style resolves to null/undefined: retries up to 3 times before negative-caching
+    mockGetStyleById.mockReturnValue(null);
+    mockImportStyleByKeyAsync.mockResolvedValue(undefined);
     expect(await retriever.resolveStyleId('S:emptyRemote,1:2')).toBeNull();
-    // Second call hits cached null local lookup and reuses cached import promise
     expect(await retriever.resolveStyleId('S:emptyRemote,1:2')).toBeNull();
-    expect(mockImportStyleByKeyAsync).toHaveBeenCalledTimes(1);
+    expect(await retriever.resolveStyleId('S:emptyRemote,1:2')).toBeNull();
+    // 4th call hits cached null import promise without calling importStyleByKeyAsync again
+    expect(await retriever.resolveStyleId('S:emptyRemote,1:2')).toBeNull();
+    expect(mockImportStyleByKeyAsync).toHaveBeenCalledTimes(3);
 
-    // Remote style import rejects
-    mockGetStyleById.mockReturnValueOnce(null);
-    mockImportStyleByKeyAsync.mockRejectedValueOnce(new Error('network error'));
-    expect(await retriever.resolveStyleId('S:failingRemote,1:3')).toBeNull();
+    // Remote style transient rejection recovers on retry and caches the resolved ID
+    mockImportStyleByKeyAsync.mockReset();
+    mockImportStyleByKeyAsync
+      .mockRejectedValueOnce(new Error('network error'))
+      .mockResolvedValueOnce({ id: 'S:flakyRemote,1:3' });
+    expect(await retriever.resolveStyleId('S:flakyRemote,1:3')).toBeNull();
+    expect(await retriever.resolveStyleId('S:flakyRemote,1:3')).toBe('S:flakyRemote,1:3');
+    expect(await retriever.resolveStyleId('S:flakyRemote,1:3')).toBe('S:flakyRemote,1:3');
+    expect(mockImportStyleByKeyAsync).toHaveBeenCalledTimes(2);
 
     // Remote style succeeds and clearStyleImportCache resets caches
-    mockGetStyleById.mockReturnValueOnce(null);
     mockImportStyleByKeyAsync.mockResolvedValueOnce({ id: 'S:okRemote,1:4' });
     expect(await retriever.resolveStyleId('S:okRemote,1:4')).toBe('S:okRemote,1:4');
     retriever.clearStyleImportCache();

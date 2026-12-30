@@ -1,6 +1,5 @@
 import { NodeManagerNode } from './NodeManager';
 import { sendPluginValues, transformPluginDataToSelectionValues } from './pluginData';
-import { withSkipInvisibleInstanceChildren } from './withSkipInvisibleInstanceChildren';
 
 describe('pluginData', () => {
   it('transformPluginDataToSelectionValues', () => {
@@ -170,41 +169,5 @@ describe('pluginData', () => {
     expect(fillEntries?.slice(1).every((g) => g.appliedType === 'variable')).toBe(true);
     // mainNodeSelectionValues includes styles, variables, and tokens for every node
     expect(result.mainNodeSelectionValues.length).toBeGreaterThan(0);
-  });
-
-  it('restores figma.skipInvisibleInstanceChildren even on error and handles overlapping calls', async () => {
-    figma.skipInvisibleInstanceChildren = false;
-
-    const observed: boolean[] = [];
-    await expect(
-      withSkipInvisibleInstanceChildren(async () => {
-        observed.push(figma.skipInvisibleInstanceChildren);
-        throw new Error('traversal failure');
-      }),
-    ).rejects.toThrow('traversal failure');
-
-    expect(observed).toEqual([true]);
-    expect(figma.skipInvisibleInstanceChildren).toBe(false);
-
-    // Overlapping async calls keep skipInvisibleInstanceChildren = true until all finish
-    let releaseFirst!: () => void;
-    const firstGate = new Promise<void>((resolve) => {
-      releaseFirst = resolve;
-    });
-
-    const first = withSkipInvisibleInstanceChildren(async () => {
-      await firstGate;
-      return figma.skipInvisibleInstanceChildren;
-    });
-    const second = withSkipInvisibleInstanceChildren(async () => {
-      expect(figma.skipInvisibleInstanceChildren).toBe(true);
-      return figma.skipInvisibleInstanceChildren;
-    });
-
-    await second;
-    expect(figma.skipInvisibleInstanceChildren).toBe(true);
-    releaseFirst();
-    expect(await first).toBe(true);
-    expect(figma.skipInvisibleInstanceChildren).toBe(false);
   });
 });

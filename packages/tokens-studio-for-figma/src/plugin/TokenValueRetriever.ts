@@ -3,6 +3,8 @@ import { RawVariableReferenceMap } from '@/types/RawVariableReferenceMap';
 import { AnyTokenList } from '@/types/tokens';
 import { resetFontCaches } from './listAvailableFonts';
 
+const MAX_IMPORT_FAILURES = 3;
+
 export class TokenValueRetriever {
   public tokens: Map<string, any> = new Map();
 
@@ -14,9 +16,13 @@ export class TokenValueRetriever {
 
   private inFlightVariableImports: Map<string, Promise<Variable | null>> = new Map();
 
+  private variableImportFailures: Map<string, number> = new Map();
+
   private localStyleIdCache: Map<string, string | null> = new Map();
 
   private styleImportPromises: Map<string, Promise<string | null>> = new Map();
+
+  private styleImportFailures: Map<string, number> = new Map();
 
   private styleReferences: Map<string, string> = new Map();
 
@@ -75,6 +81,7 @@ export class TokenValueRetriever {
     this.variableReferences = variableReferences || new Map();
     this.cachedVariableReferences = new Map();
     this.inFlightVariableImports.clear();
+    this.variableImportFailures.clear();
     this.clearStyleImportCache();
     resetFontCaches();
     if (localVariables) {
@@ -127,17 +134,27 @@ export class TokenValueRetriever {
       importPromise = (async () => {
         try {
           const foundVariable = await figma.variables.importVariableByKeyAsync(variableMapped);
-          return foundVariable ?? null;
+          if (foundVariable) {
+            this.variableImportFailures.delete(variableMapped);
+            return foundVariable;
+          }
         } catch (e) {
           console.log('error importing variable', e);
-          return null;
         }
+        const failures = (this.variableImportFailures.get(variableMapped) ?? 0) + 1;
+        this.variableImportFailures.set(variableMapped, failures);
+        if (failures < MAX_IMPORT_FAILURES) {
+          this.inFlightVariableImports.delete(variableMapped);
+        }
+        return null;
       })();
       this.inFlightVariableImports.set(variableMapped, importPromise);
     }
 
     const foundVariable = await importPromise;
-    this.cachedVariableReferences.set(tokenName, foundVariable);
+    if (foundVariable || (this.variableImportFailures.get(variableMapped) ?? 0) >= MAX_IMPORT_FAILURES) {
+      this.cachedVariableReferences.set(tokenName, foundVariable);
+    }
     return foundVariable;
   }
 
@@ -164,9 +181,23 @@ export class TokenValueRetriever {
     const styleKey = styleKeyMatch[1];
     let importPromise = this.styleImportPromises.get(styleKey);
     if (!importPromise) {
-      importPromise = figma.importStyleByKeyAsync(styleKey)
-        .then((remoteStyle) => remoteStyle?.id ?? null)
-        .catch(() => null);
+      importPromise = (async () => {
+        try {
+          const remoteStyle = await figma.importStyleByKeyAsync(styleKey);
+          if (remoteStyle?.id) {
+            this.styleImportFailures.delete(styleKey);
+            return remoteStyle.id;
+          }
+        } catch {
+          // Handled via bounded retry below
+        }
+        const failures = (this.styleImportFailures.get(styleKey) ?? 0) + 1;
+        this.styleImportFailures.set(styleKey, failures);
+        if (failures < MAX_IMPORT_FAILURES) {
+          this.styleImportPromises.delete(styleKey);
+        }
+        return null;
+      })();
       this.styleImportPromises.set(styleKey, importPromise);
     }
     return importPromise;
@@ -175,6 +206,7 @@ export class TokenValueRetriever {
   public clearStyleImportCache() {
     this.localStyleIdCache.clear();
     this.styleImportPromises.clear();
+    this.styleImportFailures.clear();
   }
 
   public getTokens() {
@@ -185,6 +217,7 @@ export class TokenValueRetriever {
     if (this.cachedVariableReferences) this.cachedVariableReferences.clear();
     if (this.localVariablesByKey) this.localVariablesByKey.clear();
     if (this.inFlightVariableImports) this.inFlightVariableImports.clear();
+    if (this.variableImportFailures) this.variableImportFailures.clear();
     this.clearStyleImportCache();
     resetFontCaches();
     if (this.tokens) this.tokens.clear();

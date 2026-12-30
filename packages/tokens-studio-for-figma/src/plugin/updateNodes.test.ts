@@ -1,6 +1,7 @@
 import { TokenTypes } from '@/constants/TokenTypes';
 import { BackgroundJobs } from '@/constants/BackgroundJobs';
 import { MessageFromPluginTypes } from '@/types/messages';
+import { mockFetch } from '../../tests/__mocks__/fetchMock';
 import { defaultTokenValueRetriever } from './TokenValueRetriever';
 import { NodeManagerNode } from './NodeManager';
 import * as setValuesOnNodeModule from './setValuesOnNode';
@@ -67,5 +68,63 @@ describe('updateNodes', () => {
       type: MessageFromPluginTypes.COMPLETE_JOB,
       name: BackgroundJobs.PLUGIN_UPDATENODES,
     });
+  });
+
+  it('does not block updateNodes completion or subsequent swaps when an image asset fetch never settles', async () => {
+    defaultTokenValueRetriever.initiate({
+      tokens: [
+        {
+          name: 'assets.avatar',
+          type: TokenTypes.ASSET,
+          value: 'https://slow.example.com/avatar.png',
+          rawValue: 'https://slow.example.com/avatar.png',
+        },
+        {
+          name: 'radius.md',
+          type: TokenTypes.BORDER_RADIUS,
+          value: '12',
+          rawValue: '12',
+        },
+      ],
+    });
+
+    mockFetch.mockImplementation(() => new Promise(() => {}));
+    const events: string[] = [];
+    jest.spyOn(notifiers, 'postToUI').mockImplementation((msg) => {
+      if (msg.type === MessageFromPluginTypes.COMPLETE_JOB) {
+        events.push(`complete:${msg.name}`);
+      }
+    });
+
+    const node = {
+      id: '2:1',
+      name: 'Avatar Card',
+      type: 'RECTANGLE',
+      fills: [],
+      cornerRadius: 0,
+      getSharedPluginData: () => '',
+      setSharedPluginData: () => undefined,
+    } as unknown as RectangleNode;
+
+    const nodes: NodeManagerNode[] = [
+      {
+        id: '2:1',
+        node,
+        tokens: {
+          asset: 'assets.avatar',
+          borderRadius: 'radius.md',
+        },
+      },
+    ];
+
+    await updateNodes(nodes, '16');
+    events.push('after-update:swap-modes-or-styles');
+
+    expect(mockFetch).toHaveBeenCalledWith('https://slow.example.com/avatar.png');
+    expect(node.cornerRadius).toBe(12);
+    expect(events).toEqual([
+      `complete:${BackgroundJobs.PLUGIN_UPDATENODES}`,
+      'after-update:swap-modes-or-styles',
+    ]);
   });
 });

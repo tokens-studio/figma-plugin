@@ -109,4 +109,55 @@ describe('setFontStyleOnTarget', () => {
     expect(mockLoadFontAsync).toHaveBeenCalledTimes(2);
     expect(figma.listAvailableFontsAsync).toHaveBeenCalledTimes(1);
   });
+
+  it('falls back to candidate fonts when assigning target.fontName throws', async () => {
+    (figma.listAvailableFontsAsync as jest.Mock).mockResolvedValue([
+      { fontName: { family: 'PrimaryFont', style: 'Regular' } },
+      { fontName: { family: 'FallbackFont', style: 'Regular' } },
+    ]);
+    mockLoadFontAsync.mockResolvedValue(undefined);
+
+    let assignedFont: FontName = { family: 'Inter', style: 'Regular' };
+    const throwingTarget = {
+      get fontName() {
+        return assignedFont;
+      },
+      set fontName(next: FontName) {
+        if (next.family !== 'FallbackFont') {
+          throw new Error('Failed to assign primary font');
+        }
+        assignedFont = next;
+      },
+    };
+
+    await setFontStyleOnTarget({
+      target: throwingTarget as unknown as TextNode,
+      value: { fontFamily: 'PrimaryFont, FallbackFont', fontWeight: 'Regular' },
+      baseFontSize: '16',
+    });
+
+    expect(assignedFont).toEqual({ family: 'FallbackFont', style: 'Regular' });
+    expect(mockNotify).not.toHaveBeenCalled();
+  });
+
+  it('notifies UI when assigning target.fontName throws for all candidate fonts', async () => {
+    mockAvailableFonts('Inter', ['Regular']);
+
+    const alwaysThrowingTarget = {
+      get fontName() {
+        return { family: 'Inter', style: 'Regular' };
+      },
+      set fontName(_next: FontName) {
+        throw new Error('Cannot set fontName');
+      },
+    };
+
+    await setFontStyleOnTarget({
+      target: alwaysThrowingTarget as unknown as TextNode,
+      value: { fontFamily: 'Inter', fontWeight: 'Regular' },
+      baseFontSize: '16',
+    });
+
+    expect(mockNotify).toHaveBeenCalledWith('Error setting font family/weight combination for Inter/Regular', undefined);
+  });
 });

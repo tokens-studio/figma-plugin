@@ -30,13 +30,13 @@ describe('sendSelectionChange', () => {
     jest.restoreAllMocks();
   });
 
-  it('uses deep selection scan inside withSkipInvisibleInstanceChildren when inspectDeep and shouldSendSelectionValues are true', async () => {
+  it('uses deep selection scan without mutating skipInvisibleInstanceChildren when inspectDeep and shouldSendSelectionValues are true', async () => {
     store.inspectDeep = true;
     store.shouldSendSelectionValues = true;
     const mockNode = { id: '1:1', name: 'Rect' } as unknown as SceneNode;
     figma.currentPage.selection = [mockNode];
 
-    let skipValueDuringScan = false;
+    let skipValueDuringScan = true;
     const foundNodes = [{ node: mockNode, tokens: { fill: 'color.primary' } }];
     findBaseNodesWithDataSpy.mockImplementation(async () => {
       skipValueDuringScan = figma.skipInvisibleInstanceChildren;
@@ -47,7 +47,7 @@ describe('sendSelectionChange', () => {
 
     const result = await sendSelectionChange();
 
-    expect(skipValueDuringScan).toBe(true);
+    expect(skipValueDuringScan).toBe(false);
     expect(figma.skipInvisibleInstanceChildren).toBe(false);
     expect(findBaseNodesWithDataSpy).toHaveBeenCalledWith({
       updateMode: UpdateMode.SELECTION,
