@@ -96,7 +96,7 @@ export function pullTokensFactory(
           const remoteData = await useRemoteTokensResult.pullTokens({
             context: matchingSet,
             activeTheme,
-            usedTokenSet: params.localTokenData?.usedTokenSet,
+            usedTokenSet: params.localTokenData?.usedTokenSet ?? params.usedTokenSet,
             collapsedTokenSets: params.localTokenData?.collapsedTokenSets,
             updateLocalTokens: shouldPull,
           });

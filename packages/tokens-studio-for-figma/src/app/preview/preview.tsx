@@ -58,6 +58,7 @@ const mockSettings: SavedSettings = {
 const mockStartupParams: Omit<StartupMessage, 'licenseKey'> = {
   type: AsyncMessageTypes.STARTUP,
   activeTheme: {},
+  usedTokenSet: null,
   lastOpened: Date.now(),
   initialLoad: true,
   usedEmail: null,

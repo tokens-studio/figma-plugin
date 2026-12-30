@@ -117,6 +117,7 @@ const mockThemes: ThemeObjectsList = [
 const mockStartupParams: Omit<StartupMessage, 'licenseKey'> = {
   type: AsyncMessageTypes.STARTUP,
   activeTheme: {},
+  usedTokenSet: {},
   lastOpened: Date.now(),
   onboardingExplainer: {
     sets: true,

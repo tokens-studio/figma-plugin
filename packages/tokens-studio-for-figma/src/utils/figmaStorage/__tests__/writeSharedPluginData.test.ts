@@ -102,6 +102,27 @@ describe('writeSharedPluginData', () => {
     mockNode.setSharedPluginData.mockReset();
   });
 
+  it('should log an entry that cannot be restored', async () => {
+    const consoleSpy = jest.spyOn(console, 'error').mockImplementation();
+    (getUTF8StringSize as jest.Mock).mockReturnValueOnce(1000);
+    // Figma accepts the value and then rejects every write
+    mockNode.setSharedPluginData
+      .mockImplementationOnce(() => {})
+      .mockImplementationOnce(() => { throw new Error('rejected'); })
+      .mockImplementationOnce(() => { throw new Error('restore rejected'); });
+
+    await expect(
+      writeSharedPluginData('namespace', 'values', 'test value', mockNode as unknown as BaseNode),
+    ).rejects.toThrow('rejected');
+
+    expect(consoleSpy).toHaveBeenCalledWith('Could not restore values', expect.objectContaining({ message: 'restore rejected' }));
+    consoleSpy.mockRestore();
+  });
+
+  it.each(['values', 'other'])('should do nothing without a node (%s)', async (key) => {
+    await expect(writeSharedPluginData('namespace', key, 'test value', null as unknown as BaseNode)).resolves.toBeUndefined();
+  });
+
   it('should clean up obsolete chunks', async () => {
     const testValue = 'updated value';
     const chunks = ['chunk1']; // Only one chunk now

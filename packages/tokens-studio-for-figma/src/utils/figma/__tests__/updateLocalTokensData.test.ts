@@ -7,6 +7,8 @@ import { TokenSetStatus } from '@/constants/TokenSetStatus';
 import { ThemesProperty, ValuesProperty } from '@/figmaStorage';
 import * as StorageSizeManager from '@/figmaStorage/StorageSizeManager';
 import * as ClientStorageCleanup from '@/figmaStorage/ClientStorageCleanup';
+import * as notifiers from '@/plugin/notifiers';
+import { ClientStorageProperty } from '@/figmaStorage/ClientStorageProperty';
 import {
   mockRootGetSharedPluginData,
   mockRootSetSharedPluginData,
@@ -192,5 +194,53 @@ describe('updateLocalTokensData', () => {
     expect(getStorageSizeSpy).toHaveBeenCalledTimes(1);
     expect(cleanupSpy).toHaveBeenCalledTimes(1);
     expect(mockSetAsync).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not notify UI when REMOTE clientStorage cache writes succeed', async () => {
+    const notifyUISpy = jest.spyOn(notifiers, 'notifyUI').mockImplementation(() => {});
+    jest.spyOn(StorageSizeManager, 'getStorageSize').mockResolvedValue(100);
+
+    await updateLocalTokensData({
+      tokens: { global: [{ name: 'a', value: '1', type: TokenTypes.OTHER }] },
+      themes: [],
+      compressedTokens: compressToUTF16(JSON.stringify({ global: [{ name: 'a', value: '1', type: TokenTypes.OTHER }] })),
+      compressedThemes: compressToUTF16(JSON.stringify([])),
+      usedTokenSets: { global: TokenSetStatus.ENABLED },
+      activeTheme: {},
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      checkForChanges: false,
+      collapsedTokenSets: [],
+      tokenFormat: TokenFormatOptions.DTCG,
+      storageProvider: StorageProviderType.GITHUB,
+      storageSize: 128,
+    });
+
+    expect(notifyUISpy).not.toHaveBeenCalled();
+  });
+
+  it.each(['values', 'themes'] as const)('notifies UI with an error when REMOTE %s cache write fails', async (failingKey) => {
+    const notifyUISpy = jest.spyOn(notifiers, 'notifyUI').mockImplementation(() => {});
+    jest.spyOn(StorageSizeManager, 'getStorageSize').mockResolvedValue(100);
+    jest.spyOn(ClientStorageProperty, 'write').mockImplementation(async (key: string) => key !== failingKey);
+
+    await updateLocalTokensData({
+      tokens: { global: [{ name: 'a', value: '1', type: TokenTypes.OTHER }] },
+      themes: [],
+      compressedTokens: compressToUTF16(JSON.stringify({ global: [{ name: 'a', value: '1', type: TokenTypes.OTHER }] })),
+      compressedThemes: compressToUTF16(JSON.stringify([])),
+      usedTokenSets: { global: TokenSetStatus.ENABLED },
+      activeTheme: {},
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      checkForChanges: true,
+      collapsedTokenSets: [],
+      tokenFormat: TokenFormatOptions.DTCG,
+      storageProvider: StorageProviderType.GITHUB,
+      storageSize: 128,
+    });
+
+    expect(notifyUISpy).toHaveBeenCalledWith(
+      'Failed to save tokens to local cache. Push your changes to avoid losing them.',
+      { error: true },
+    );
   });
 });

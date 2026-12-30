@@ -7,72 +7,97 @@ import {
 } from '../../../tests/__mocks__/figmaMock';
 
 describe('FigmaStorageProperty', () => {
+  const stringify = (value: number[]) => JSON.stringify(value);
+  const parse = (value: string) => JSON.parse(value) as number[];
+
   beforeEach(() => {
-    jest.clearAllMocks();
+    jest.resetAllMocks();
   });
 
-  describe('default stringify and parse', () => {
-    it('reads and writes string values with default converters in CLIENT_STORAGE', async () => {
-      const prop = new FigmaStorageProperty<string>(FigmaStorageType.CLIENT_STORAGE, 'tokens/defaultKey');
+  it('reads and writes client storage', async () => {
+    const property = new FigmaStorageProperty<number[]>(FigmaStorageType.CLIENT_STORAGE, 'numbers', stringify, parse);
 
-      await prop.write('hello');
-      expect(mockSetAsync).toHaveBeenCalledWith('tokens/defaultKey', 'hello');
+    await property.write([1, 2]);
+    expect(mockSetAsync).toHaveBeenLastCalledWith('numbers', '[1,2]');
+    await property.write(null);
+    expect(mockSetAsync).toHaveBeenLastCalledWith('numbers', null);
 
-      await prop.write(null);
-      expect(mockSetAsync).toHaveBeenCalledWith('tokens/defaultKey', null);
+    mockGetAsync.mockResolvedValueOnce('[1,2]');
+    expect(await property.read()).toEqual([1, 2]);
+    mockGetAsync.mockResolvedValueOnce(undefined);
+    expect(await property.read()).toBeNull();
+  });
 
-      mockGetAsync.mockResolvedValueOnce('hello');
-      expect(await prop.read()).toBe('hello');
+  it('reads and writes shared plugin data', async () => {
+    const property = new FigmaStorageProperty<number[]>(
+      FigmaStorageType.SHARED_PLUGIN_DATA,
+      'tokens/numbers',
+      stringify,
+      parse,
+    );
 
-      mockGetAsync.mockResolvedValueOnce(undefined);
-      expect(await prop.read()).toBeNull();
-    });
+    await property.write([1, 2]);
+    expect(mockRootSetSharedPluginData).toHaveBeenLastCalledWith('tokens', 'numbers', '[1,2]');
+
+    mockRootGetSharedPluginData.mockReturnValueOnce('[1,2]');
+    expect(await property.read()).toEqual([1, 2]);
+    mockRootGetSharedPluginData.mockReturnValueOnce('');
+    expect(await property.read()).toBeNull();
+  });
+
+  it('stores strings as they are by default', async () => {
+    const property = new FigmaStorageProperty(FigmaStorageType.CLIENT_STORAGE, 'name');
+
+    await property.write('value');
+    expect(mockSetAsync).toHaveBeenLastCalledWith('name', 'value');
+    mockGetAsync.mockResolvedValueOnce('value');
+    expect(await property.read()).toBe('value');
   });
 
   describe('readRaw and writeRaw', () => {
     it('reads and writes raw values in CLIENT_STORAGE without calling stringify or parse', async () => {
-      const stringify = jest.fn((v: { a: number }) => JSON.stringify(v));
-      const parse = jest.fn((v: string) => JSON.parse(v));
+      const mockStringify = jest.fn((v: { a: number }) => JSON.stringify(v));
+      const mockParse = jest.fn((v: string) => JSON.parse(v));
       const prop = new FigmaStorageProperty<{ a: number }>(
         FigmaStorageType.CLIENT_STORAGE,
         'tokens/rawClientKey',
-        stringify,
-        parse,
+        mockStringify,
+        mockParse,
       );
 
       await prop.writeRaw('{"a":1}');
       expect(mockSetAsync).toHaveBeenCalledWith('tokens/rawClientKey', '{"a":1}');
-      expect(stringify).not.toHaveBeenCalled();
+      expect(mockStringify).not.toHaveBeenCalled();
 
       await prop.writeRaw(null);
       expect(mockSetAsync).toHaveBeenCalledWith('tokens/rawClientKey', null);
 
       mockGetAsync.mockResolvedValueOnce('{"a":1}');
       expect(await prop.readRaw()).toBe('{"a":1}');
-      expect(parse).not.toHaveBeenCalled();
+      expect(mockParse).not.toHaveBeenCalled();
 
       mockGetAsync.mockResolvedValueOnce(undefined);
       expect(await prop.readRaw()).toBeNull();
     });
 
     it('reads and writes raw values in SHARED_PLUGIN_DATA without calling stringify or parse', async () => {
-      const stringify = jest.fn((v: { a: number }) => JSON.stringify(v));
-      const parse = jest.fn((v: string) => JSON.parse(v));
+      const mockStringify = jest.fn((v: { a: number }) => JSON.stringify(v));
+      const mockParse = jest.fn((v: string) => JSON.parse(v));
       const prop = new FigmaStorageProperty<{ a: number }>(
         FigmaStorageType.SHARED_PLUGIN_DATA,
         'tokens/nested/key',
-        stringify,
-        parse,
+        mockStringify,
+        mockParse,
       );
 
       await prop.writeRaw('raw-payload');
       expect(mockRootSetSharedPluginData).toHaveBeenCalledWith('tokens', 'nested/key', 'raw-payload');
-      expect(stringify).not.toHaveBeenCalled();
+      expect(mockStringify).not.toHaveBeenCalled();
 
       mockRootGetSharedPluginData.mockReturnValueOnce('raw-payload');
       expect(await prop.readRaw()).toBe('raw-payload');
       expect(mockRootGetSharedPluginData).toHaveBeenCalledWith('tokens', 'nested/key');
-      expect(parse).not.toHaveBeenCalled();
+      expect(mockParse).not.toHaveBeenCalled();
 
       const customNode = {
         getSharedPluginData: jest.fn().mockReturnValueOnce('node-payload'),

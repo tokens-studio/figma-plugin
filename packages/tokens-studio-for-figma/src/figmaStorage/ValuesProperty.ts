@@ -1,5 +1,4 @@
 import { compressToUTF16, decompressFromUTF16 } from 'lz-string';
-import { attemptOrFallback } from '@/utils/attemptOrFallback';
 import { FigmaStorageProperty, FigmaStorageType } from './FigmaStorageProperty';
 import { SharedPluginDataKeys } from '@/constants/SharedPluginDataKeys';
 import { SharedPluginDataNamespaces } from '@/constants/SharedPluginDataNamespaces';
@@ -9,10 +8,6 @@ export const ValuesProperty = new FigmaStorageProperty<Record<string, AnyTokenLi
   FigmaStorageType.SHARED_PLUGIN_DATA,
   `${SharedPluginDataNamespaces.TOKENS}/${SharedPluginDataKeys.tokens.values}`,
   (value) => compressToUTF16(JSON.stringify(value)),
-  (value, isCompressed) => attemptOrFallback<Record<string, AnyTokenList>>(() => {
-    if (!value) return {};
-    if (!isCompressed) return JSON.parse(value);
-    const decompressed = decompressFromUTF16(value);
-    return JSON.parse(decompressed);
-  }, {}),
+  // Throws on damaged data, so that readSharedPluginData can look for the last save in other chunks
+  (value, isCompressed) => JSON.parse(isCompressed ? decompressFromUTF16(value) : value),
 );

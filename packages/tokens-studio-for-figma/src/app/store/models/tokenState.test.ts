@@ -10,6 +10,10 @@ import * as notifiers from '@/plugin/notifiers';
 import updateTokensOnSources from '../updateSources';
 import { INTERNAL_THEMES_NO_GROUP } from '@/constants/InternalTokenGroup';
 import { StorageProviderType } from '@/constants/StorageProviderType';
+import { UpdateMode } from '@/constants/UpdateMode';
+import { getUTF8StringSize } from '@/utils/getUTF8StringSize';
+import { getUTF16StringSize } from '@/utils/getUTF16StringSize';
+import { checkStorageSize } from '@/utils/checkStorageSize';
 
 jest.mock('lz-string', () => {
   const actual = jest.requireActual('lz-string');
@@ -203,6 +207,37 @@ describe('editToken', () => {
   afterEach(() => {
     jest.clearAllMocks();
     expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [UpdateMode.SELECTION, true, true],
+    [UpdateMode.SELECTION, false, false],
+    [UpdateMode.PAGE, true, true],
+    [UpdateMode.PAGE, false, false],
+    [UpdateMode.DOCUMENT, true, false],
+    [UpdateMode.DOCUMENT, false, false],
+  ])('saves an edited token when applying to the %s (update on change %s, updates layers %s)', (updateMode, updateOnChange, updatesLayers) => {
+    store.dispatch.settings.setUpdateMode(updateMode);
+    store.dispatch.settings.setUpdateOnChange(updateOnChange);
+    mockedUpdateTokensOnSources.mockClear();
+
+    store.dispatch.tokenState.editToken({
+      parent: 'global',
+      name: 'font.big',
+      type: TokenTypes.SIZING,
+      value: '24px',
+      $extensions: { 'com.figma.scopes': ['NONE'], 'com.figma.hiddenFromPublishing': true },
+      shouldUpdate: true,
+    } as UpdateTokenPayload);
+
+    expect(mockedUpdateTokensOnSources).toHaveBeenCalledTimes(1);
+    const { tokens, tokenValues } = mockedUpdateTokensOnSources.mock.calls[0][0];
+    expect(tokenValues.global.find((token) => token.name === 'font.big')?.$extensions).toEqual({
+      'com.figma.scopes': ['NONE'],
+      'com.figma.hiddenFromPublishing': true,
+    });
+    // Layers are only updated when the resolved tokens are sent along
+    expect(tokens !== null).toBe(updatesLayers);
   });
 
   it('calls updateAliases if old name differs from new name', async () => {
@@ -2684,5 +2719,119 @@ describe('updateDocument compression deduplication and caching', () => {
       { name: 'dup.b', value: '3', type: TokenTypes.OTHER },
     ]);
     expect(mockedUpdateTokensOnSources).toHaveBeenCalledTimes(1);
+  });
+
+  it('measures tokensSize and themesSize in UTF-8 bytes matching checkStorageSize', async () => {
+    const tokens = {
+      global: Array.from({ length: 120 }, (_, i) => ({
+        name: `color.palette.${i}`,
+        value: `#${((i * 1037389) % 0x1000000).toString(16).padStart(6, '0')}`,
+        type: TokenTypes.COLOR,
+      })),
+    };
+    const themes = [
+      { id: 'light', name: 'Light Theme', selectedTokenSets: { global: TokenSetStatus.ENABLED } },
+    ];
+    const actualCompress = jest.requireActual('lz-string').compressToUTF16;
+    const compressedTokens = actualCompress(JSON.stringify(tokens));
+    const compressedThemes = actualCompress(JSON.stringify(themes));
+
+    // Confirm UTF-8 byte length differs from UTF-16 byte length for compressed UTF-16 output
+    const utf8TokensKB = Number((getUTF8StringSize(compressedTokens) / 1024).toFixed(1));
+    const utf16TokensKB = Number((getUTF16StringSize(compressedTokens) / 1024).toFixed(1));
+    expect(utf8TokensKB).not.toBe(utf16TokensKB);
+    expect(utf8TokensKB).toBe(checkStorageSize(tokens));
+
+    const store: Store = init<RootModel>({
+      redux: {
+        initialState: {
+          tokenState: {
+            tokens,
+            themes,
+            usedTokenSet: { global: TokenSetStatus.ENABLED },
+            activeTheme: {},
+            activeTokenSet: 'global',
+            collapsedTokenSets: [],
+            collapsedTokens: [],
+            lastSyncedState: '[]',
+            tokensSize: 0,
+            themesSize: 0,
+            compressedTokens: '',
+            compressedThemes: '',
+          },
+          uiState: {
+            storageType: { provider: StorageProviderType.LOCAL },
+          },
+          settings: {
+            updateRemote: false,
+            updateOnChange: false,
+            storeTokenIdInJsonEditor: false,
+          },
+        },
+      },
+      models,
+    });
+
+    mockedUpdateTokensOnSources.mockClear();
+    await store.dispatch.tokenState.updateDocument({ shouldUpdateNodes: false });
+
+    const expectedThemesKB = Number((getUTF8StringSize(compressedThemes) / 1024).toFixed(1));
+    expect(store.getState().tokenState.tokensSize).toBe(utf8TokensKB);
+    expect(store.getState().tokenState.themesSize).toBe(expectedThemesKB);
+    expect(mockedUpdateTokensOnSources).toHaveBeenCalledWith(expect.objectContaining({
+      tokensSize: utf8TokensKB,
+      themesSize: expectedThemesKB,
+    }));
+  });
+
+  it('aborts updateDocument without overwriting cached tokens when compressToUTF16 throws', async () => {
+    const compressMock = compressToUTF16 as jest.Mock;
+    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const existingCompressed = 'previously-cached-compressed-tokens';
+    const freshTokens = {
+      global: [{ name: 'color.broken', value: '#123456', type: TokenTypes.COLOR }],
+    };
+
+    const store: Store = init<RootModel>({
+      redux: {
+        initialState: {
+          tokenState: {
+            tokens: freshTokens,
+            themes: [],
+            usedTokenSet: { global: TokenSetStatus.ENABLED },
+            activeTheme: {},
+            activeTokenSet: 'global',
+            collapsedTokenSets: [],
+            collapsedTokens: [],
+            lastSyncedState: '[]',
+            tokensSize: 5,
+            themesSize: 1,
+            compressedTokens: existingCompressed,
+            compressedThemes: 'previously-cached-themes',
+          },
+          uiState: {
+            storageType: { provider: StorageProviderType.GITHUB },
+          },
+          settings: {
+            updateRemote: false,
+            updateOnChange: false,
+            storeTokenIdInJsonEditor: false,
+          },
+        },
+      },
+      models,
+    });
+
+    mockedUpdateTokensOnSources.mockClear();
+    compressMock.mockImplementationOnce(() => {
+      throw new Error('Compression failed');
+    });
+
+    await store.dispatch.tokenState.updateDocument({ shouldUpdateNodes: false });
+
+    expect(mockedUpdateTokensOnSources).not.toHaveBeenCalled();
+    expect(store.getState().tokenState.compressedTokens).toBe(existingCompressed);
+    expect(consoleErrorSpy).toHaveBeenCalledWith('Error updating document', expect.any(Error));
+    consoleErrorSpy.mockRestore();
   });
 });

@@ -1,4 +1,7 @@
 import { DeprecatedProperty } from '@/types/tokens/SingleGenericToken';
+import { RestTimeoutError } from './RestTimeoutError';
+
+export { RestTimeoutError };
 
 /**
  * An error response from the Studio REST API, with the error object's fields kept so callers can tell
@@ -12,14 +15,22 @@ export class RestApiError extends Error {
 
   detail?: string;
 
-  constructor(status: number, detail?: string, code?: string) {
+  // Simple view refusals name the rule they apply in `meta.rule`.
+  meta?: Record<string, any>;
+
+  constructor(status: number, detail?: string, code?: string, meta?: Record<string, any>) {
     super(`API error: ${status} ${detail || ''}`);
     this.name = 'RestApiError';
     this.status = status;
     this.detail = detail;
     this.code = code;
+    this.meta = meta;
   }
 }
+
+const REQUEST_TIMEOUT_MS = 60_000;
+// Requests that write many tokens at once.
+const BULK_REQUEST_TIMEOUT_MS = 5 * 60_000;
 
 /** True when the API refused because the org's plan has no room left for the entity. */
 export function isPlanLimitError(error: unknown): error is RestApiError {
@@ -38,6 +49,8 @@ interface RestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   body?: any;
   query?: Record<string, string>;
+  /** How long to wait for Studio's answer before giving up. */
+  timeoutMs?: number;
 }
 
 // Converts DTCG $deprecated to the Studio API's flat snake_case fields.
@@ -67,7 +80,9 @@ async function restRequest(
   endpoint: string,
   options: RestOptions = {},
 ) {
-  const { method = 'GET', body, query } = options;
+  const {
+    method = 'GET', body, query, timeoutMs = REQUEST_TIMEOUT_MS,
+  } = options;
   const url = new URL(`${apiBaseUrl}${endpoint}`);
 
   if (query) {
@@ -76,6 +91,8 @@ async function restRequest(
     });
   }
 
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(url.toString(), {
       method,
@@ -85,20 +102,23 @@ async function restRequest(
         Accept: 'application/json',
       },
       body: body ? JSON.stringify(body) : undefined,
+      signal: controller.signal,
     });
 
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
       console.error(`REST API Request failed [${method} ${url.toString()}]:`, response.status, errorData);
       const apiError = errorData.errors?.[0];
-      throw new RestApiError(response.status, apiError?.detail, apiError?.code);
+      throw new RestApiError(response.status, apiError?.detail, apiError?.code, apiError?.meta);
     }
 
     const result = await response.json().catch(() => ({}));
     return result;
   } catch (error) {
     console.error(`REST API Request failed [${method} ${endpoint}]:`, error);
-    throw error;
+    throw controller.signal.aborted ? new RestTimeoutError() : error;
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
@@ -187,6 +207,7 @@ export async function batchCreateTokensRest(
   }));
 
   return restRequest(authToken, apiBaseUrl, `/api/v1/projects/${projectId}/tokens/batch_create`, {
+    timeoutMs: BULK_REQUEST_TIMEOUT_MS,
     method: 'POST',
     body: {
       change_set_id: changeSetId,
@@ -407,5 +428,70 @@ export async function deleteThemeOptionRest(
   return restRequest(authToken, apiBaseUrl, `/api/v1/projects/${projectId}/theme_options/${themeOptionId}`, {
     method: 'DELETE',
     query: changeSetId ? { change_set_id: changeSetId } : undefined,
+  });
+}
+
+// Simple view (Studio ADR-182). Studio owns a Simple project's token sets: each of these calls writes the
+// collection or mode together with its sets.
+
+// A new mode in a Simple view collection, with its own (empty) set `<Collection>/<Mode>`.
+export async function createSimpleModeRest(
+  authToken: string,
+  apiBaseUrl: string,
+  projectId: string,
+  data: { theme_group_id: string; name: string },
+  changeSetId?: string,
+) {
+  return restRequest(authToken, apiBaseUrl, `/api/v1/projects/${projectId}/theme_options`, {
+    method: 'POST',
+    body: { theme_option: { theme_group_id: data.theme_group_id, name: data.name, create_set: true } },
+    query: changeSetId ? { change_set_id: changeSetId } : undefined,
+  });
+}
+
+export async function setDefaultModeRest(
+  authToken: string,
+  apiBaseUrl: string,
+  projectId: string,
+  themeGroupId: string,
+  themeOptionId: string,
+  changeSetId?: string,
+) {
+  return restRequest(authToken, apiBaseUrl, `/api/v1/projects/${projectId}/theme_groups/${themeGroupId}`, {
+    method: 'PATCH',
+    body: { theme_group: { default_theme_option_id: themeOptionId } },
+    query: changeSetId ? { change_set_id: changeSetId } : undefined,
+  });
+}
+
+export async function reorderThemeOptionsRest(
+  authToken: string,
+  apiBaseUrl: string,
+  projectId: string,
+  themeGroupId: string,
+  orderedIds: string[],
+  changeSetId?: string,
+) {
+  return restRequest(authToken, apiBaseUrl, `/api/v1/projects/${projectId}/theme_options/reorder`, {
+    method: 'PATCH',
+    body: { theme_group_id: themeGroupId, ordered_ids: orderedIds },
+    query: changeSetId ? { change_set_id: changeSetId } : undefined,
+  });
+}
+
+// "Copy values from mode X": afterwards the mode shows exactly what `fromOptionId` shows.
+export async function copyModeValuesRest(
+  authToken: string,
+  apiBaseUrl: string,
+  projectId: string,
+  themeOptionId: string,
+  fromOptionId: string,
+  changeSetId?: string,
+) {
+  return restRequest(authToken, apiBaseUrl, `/api/v1/projects/${projectId}/theme_options/${themeOptionId}/copy_values`, {
+    method: 'POST',
+    body: { from_option_id: fromOptionId },
+    query: changeSetId ? { change_set_id: changeSetId } : undefined,
+    timeoutMs: BULK_REQUEST_TIMEOUT_MS,
   });
 }

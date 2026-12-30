@@ -75,6 +75,7 @@ export async function startup() {
   return {
     settings: finalSettings,
     activeTheme,
+    usedTokenSet,
     lastOpened,
     onboardingExplainer,
     storageType,

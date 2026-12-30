@@ -12,6 +12,7 @@ import { ClientStorageProperty } from '@/figmaStorage/ClientStorageProperty';
 import { cleanupOldTokenPrefixes } from '@/figmaStorage/ClientStorageCleanup';
 import { getStorageSize, SAFE_STORAGE_LIMIT } from '@/figmaStorage/StorageSizeManager';
 import { getUTF16StringSize } from '@/utils/getUTF16StringSize';
+import { notifyUI } from '@/plugin/notifiers';
 import { getFileKey } from '../../plugin/helpers';
 
 type Payload = {
@@ -72,11 +73,14 @@ export async function updateLocalTokensData(payload: Payload) {
       await cleanupOldTokenPrefixes(fileKey);
     }
 
-    await Promise.all([
+    const [themesSaved, valuesSaved] = await Promise.all([
       ClientStorageProperty.write('themes', fileKey, payload.compressedThemes, { skipSizeCheck: true }),
       ClientStorageProperty.write('values', fileKey, payload.compressedTokens, { skipSizeCheck: true }),
       ClientStorageProperty.write('checkForChanges', fileKey, payload.checkForChanges as unknown as string, { skipSizeCheck: true }),
     ]);
+    if (!themesSaved || !valuesSaved) {
+      notifyUI('Failed to save tokens to local cache. Push your changes to avoid losing them.', { error: true });
+    }
   }
   await UsedTokenSetProperty.write(payload.usedTokenSets);
   await UpdatedAtProperty.write(payload.updatedAt);

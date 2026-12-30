@@ -1,9 +1,9 @@
 import * as Sentry from '@sentry/react';
 import { useEffect } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch, useSelector, useStore } from 'react-redux';
 import { MessageFromPluginTypes, PostToUIMessage } from '@/types/messages';
 import useRemoteTokens from '../store/remoteTokens';
-import { Dispatch } from '../store';
+import { Dispatch, RootState } from '../store';
 import useStorage from '../store/useStorage';
 import { sortSelectionValueByProperties } from '@/utils/sortSelectionValueByProperties';
 import { convertToOrderObj } from '@/utils/convertToOrderObj';
@@ -14,6 +14,7 @@ import { track } from '@/utils/analytics';
 import { AsyncMessageChannel } from '@/AsyncMessageChannel';
 import { AsyncMessageChannelPreview } from '@/AsyncMessageChannelPreview';
 import { autoApplyThemeOnDropSelector } from '@/selectors';
+import { getStudioSimpleView } from '@/selectors/studioSimpleViewSelector';
 import { SelectionGroup, SelectionValue } from '@/types';
 
 // @README this component is not the "Initiator" anymore - as it is named
@@ -35,6 +36,7 @@ const parseWsEvent = (event) => {
 
 export function Initiator() {
   const dispatch = useDispatch<Dispatch>();
+  const reduxStore = useStore<RootState>();
   const { pullTokens, fetchBranches } = useRemoteTokens();
   const { setStorageType } = useStorage();
   const autoApplyThemeOnDrop = useSelector(autoApplyThemeOnDropSelector);
@@ -137,7 +139,9 @@ export function Initiator() {
 
           case MessageFromPluginTypes.RENAME_COLLECTIONS_AND_MODES: {
             const { renamedCollections } = pluginMessage;
-            if (renamedCollections && renamedCollections.length > 0) {
+            // Simple view: Tokens Studio names the sets, and a mode selecting its collection's default set looks like
+            // a rename to the plugin. Applying one would drop a set the project still has.
+            if (renamedCollections && renamedCollections.length > 0 && !getStudioSimpleView(reduxStore.getState())) {
               dispatch.tokenState.setRenamedCollections(renamedCollections);
             }
             break;

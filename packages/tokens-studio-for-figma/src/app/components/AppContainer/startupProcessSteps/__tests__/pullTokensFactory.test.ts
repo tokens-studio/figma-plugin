@@ -2,6 +2,7 @@ import { StorageProviderType } from '@/constants/StorageProviderType';
 import { createMockStore } from '../../../../../../tests/config/setupTest';
 import type { StartupMessage } from '@/types/AsyncMessages';
 import { TokenTypes } from '@/constants/TokenTypes';
+import { TokenSetStatus } from '@/constants/TokenSetStatus';
 import { pullTokensFactory } from '../pullTokensFactory';
 import type useConfirm from '@/app/hooks/useConfirm';
 import type useRemoteTokens from '@/app/store/remoteTokens';
@@ -346,6 +347,103 @@ describe('pullTokensFactory', () => {
     const state = mockStore.getState();
     expect(mockUseRemoteTokens.pullTokens).not.toBeCalled();
     expect(state.uiState.activeTab).toEqual(Tabs.START);
+  });
+
+  it('passes top-level usedTokenSet to pullTokens when localTokenData is null (evicted remote cache)', async () => {
+    const mockStore = createMockStore({
+      uiState: {
+        storageType: mockStorageType,
+      },
+    });
+
+    const savedUsedTokenSet = {
+      global: TokenSetStatus.ENABLED,
+      brand: TokenSetStatus.ENABLED,
+      semantic: TokenSetStatus.SOURCE,
+    };
+
+    const mockParams = {
+      localTokenData: null,
+      usedTokenSet: savedUsedTokenSet,
+      localApiProviders: [
+        { ...mockStorageType, secret: 'secret' },
+      ],
+    } as unknown as StartupMessage;
+
+    mockFetchBranches.mockResolvedValueOnce(['main']);
+    mockPullTokens.mockResolvedValueOnce({
+      tokens: {
+        global: [{ type: TokenTypes.COLOR, name: 'colors.red', value: '#ff0000' }],
+        brand: [{ type: TokenTypes.COLOR, name: 'colors.blue', value: '#0000ff' }],
+      },
+      themes: [],
+      metadata: {},
+    });
+
+    const fn = pullTokensFactory(
+      mockStore,
+      mockStore.dispatch,
+      mockParams,
+      mockUseConfirm,
+      mockUseRemoteTokens,
+    );
+
+    await fn();
+
+    expect(mockPullTokens).toHaveBeenCalledWith(expect.objectContaining({
+      usedTokenSet: savedUsedTokenSet,
+      updateLocalTokens: true,
+    }));
+    expect(mockStore.getState().uiState.activeTab).toEqual(Tabs.TOKENS);
+  });
+
+  it('prefers localTokenData.usedTokenSet when cached localTokenData is present', async () => {
+    const mockStore = createMockStore({
+      uiState: {
+        storageType: mockStorageType,
+      },
+    });
+
+    const cachedUsedTokenSet = {
+      global: TokenSetStatus.ENABLED,
+      dark: TokenSetStatus.ENABLED,
+    };
+
+    const mockParams = {
+      localTokenData: {
+        checkForChanges: false,
+        values: {},
+        usedTokenSet: cachedUsedTokenSet,
+      },
+      usedTokenSet: { global: TokenSetStatus.ENABLED },
+      localApiProviders: [
+        { ...mockStorageType, secret: 'secret' },
+      ],
+    } as unknown as StartupMessage;
+
+    mockFetchBranches.mockResolvedValueOnce(['main']);
+    mockPullTokens.mockResolvedValueOnce({
+      tokens: {
+        global: [{ type: TokenTypes.COLOR, name: 'colors.red', value: '#ff0000' }],
+      },
+      themes: [],
+      metadata: {},
+    });
+
+    const fn = pullTokensFactory(
+      mockStore,
+      mockStore.dispatch,
+      mockParams,
+      mockUseConfirm,
+      mockUseRemoteTokens,
+    );
+
+    await fn();
+
+    expect(mockPullTokens).toHaveBeenCalledWith(expect.objectContaining({
+      usedTokenSet: cachedUsedTokenSet,
+      updateLocalTokens: true,
+    }));
   });
 
   it('should be able to handle errors when pulling tokens', async () => {
