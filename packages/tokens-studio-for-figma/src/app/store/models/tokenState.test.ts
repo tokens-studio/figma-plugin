@@ -14,6 +14,7 @@ import { UpdateMode } from '@/constants/UpdateMode';
 import { getUTF8StringSize } from '@/utils/getUTF8StringSize';
 import { getUTF16StringSize } from '@/utils/getUTF16StringSize';
 import { checkStorageSize } from '@/utils/checkStorageSize';
+import { TokenFormatOptions } from '@/plugin/TokenFormatStoreClass';
 
 jest.mock('lz-string', () => {
   const actual = jest.requireActual('lz-string');
@@ -2833,5 +2834,81 @@ describe('updateDocument compression deduplication and caching', () => {
     expect(store.getState().tokenState.compressedTokens).toBe(existingCompressed);
     expect(consoleErrorSpy).toHaveBeenCalledWith('Error updating document', expect.any(Error));
     consoleErrorSpy.mockRestore();
+  });
+
+  it('sends fresh checkForChanges: true in UPDATE on the first edit of a synced remote file', async () => {
+    const syncedTokens = {
+      global: [
+        { name: 'color.primary', value: '#ff0000', type: TokenTypes.COLOR },
+      ],
+    };
+    const syncedThemes: any[] = [];
+    const lastSyncedState = JSON.stringify([syncedTokens, syncedThemes, TokenFormatOptions.Legacy], null, 2);
+
+    const store: Store = init<RootModel>({
+      redux: {
+        initialState: {
+          tokenState: {
+            tokens: syncedTokens,
+            themes: syncedThemes,
+            usedTokenSet: { global: TokenSetStatus.ENABLED },
+            activeTheme: {},
+            activeTokenSet: 'global',
+            collapsedTokenSets: [],
+            collapsedTokens: [],
+            lastSyncedState,
+            checkForChanges: false,
+            tokenFormat: TokenFormatOptions.Legacy,
+            tokensSize: 0,
+            themesSize: 0,
+            compressedTokens: '',
+            compressedThemes: '',
+          },
+          uiState: {
+            storageType: { provider: StorageProviderType.GITHUB },
+          },
+          settings: {
+            updateRemote: false,
+            updateOnChange: false,
+            shouldSwapStyles: false,
+            storeTokenIdInJsonEditor: false,
+          },
+        },
+      },
+      models,
+    });
+
+    mockedUpdateTokensOnSources.mockClear();
+
+    // Single edit on a synced remote file: checkForChanges flips false -> true
+    await store.dispatch.tokenState.editToken({
+      parent: 'global',
+      name: 'color.primary',
+      value: '#00ff00',
+      type: TokenTypes.COLOR,
+      shouldUpdate: true,
+    } as UpdateTokenPayload);
+
+    expect(store.getState().tokenState.checkForChanges).toBe(true);
+    expect(mockedUpdateTokensOnSources).toHaveBeenCalledTimes(1);
+    expect(mockedUpdateTokensOnSources).toHaveBeenLastCalledWith(expect.objectContaining({
+      checkForChanges: true,
+    }));
+
+    // Reverting back to the synced value flips checkForChanges true -> false in the same UPDATE
+    mockedUpdateTokensOnSources.mockClear();
+    await store.dispatch.tokenState.editToken({
+      parent: 'global',
+      name: 'color.primary',
+      value: '#ff0000',
+      type: TokenTypes.COLOR,
+      shouldUpdate: true,
+    } as UpdateTokenPayload);
+
+    expect(store.getState().tokenState.checkForChanges).toBe(false);
+    expect(mockedUpdateTokensOnSources).toHaveBeenCalledTimes(1);
+    expect(mockedUpdateTokensOnSources).toHaveBeenLastCalledWith(expect.objectContaining({
+      checkForChanges: false,
+    }));
   });
 });

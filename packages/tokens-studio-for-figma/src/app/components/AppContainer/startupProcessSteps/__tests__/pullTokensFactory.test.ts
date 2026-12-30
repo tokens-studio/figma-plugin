@@ -446,6 +446,47 @@ describe('pullTokensFactory', () => {
     }));
   });
 
+  it('passes undefined usedTokenSet to pullTokens when localTokenData is null and params.usedTokenSet is null', async () => {
+    const mockStore = createMockStore({
+      uiState: {
+        storageType: mockStorageType,
+      },
+    });
+
+    const mockParams = {
+      localTokenData: null,
+      usedTokenSet: null,
+      localApiProviders: [
+        { ...mockStorageType, secret: 'secret' },
+      ],
+    } as unknown as StartupMessage;
+
+    mockFetchBranches.mockResolvedValueOnce(['main']);
+    mockPullTokens.mockResolvedValueOnce({
+      tokens: {
+        global: [{ type: TokenTypes.COLOR, name: 'colors.red', value: '#ff0000' }],
+      },
+      themes: [],
+      metadata: {},
+    });
+
+    const fn = pullTokensFactory(
+      mockStore,
+      mockStore.dispatch,
+      mockParams,
+      mockUseConfirm,
+      mockUseRemoteTokens,
+    );
+
+    await fn();
+
+    expect(mockPullTokens).toHaveBeenCalledWith(expect.objectContaining({
+      usedTokenSet: undefined,
+      updateLocalTokens: true,
+    }));
+    expect(mockPullTokens.mock.calls[mockPullTokens.mock.calls.length - 1][0].usedTokenSet).toBeUndefined();
+  });
+
   it('should be able to handle errors when pulling tokens', async () => {
     const mockStore = createMockStore({
       uiState: {
