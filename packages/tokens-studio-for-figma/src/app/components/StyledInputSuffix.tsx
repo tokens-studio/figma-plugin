@@ -10,9 +10,9 @@ export const StyledIconDisclosure = styled(IconDisclosure, {
 export const StyledInputSuffix = styled('button', {
   width: '$controlSmall',
   height: '$controlSmall',
-  backgroundColor: '$bgSubtle',
+  backgroundColor: '$inputBg',
   border: '1px solid',
-  borderColor: '$borderMuted',
+  borderColor: '$inputBorderRest',
   borderTopRightRadius: '$small',
   borderBottomRightRadius: '$small',
   display: 'flex',
@@ -21,9 +21,9 @@ export const StyledInputSuffix = styled('button', {
 
   '&:focus': {
     outline: 'none',
-    backgroundColor: '$accentDefault',
-    color: '$fgOnEmphasis',
+    backgroundColor: '$buttonPrimaryBgRest',
+    color: '$buttonPrimaryFg',
     boxShadow: 'none',
-    borderColor: '$accentDefault',
+    borderColor: '$buttonPrimaryBgRest',
   },
 });

@@ -7,10 +7,13 @@ const StyledSelect = styled('select', {
   height: '$controlSmall',
   paddingLeft: '$2',
   lineHeight: 1,
-  backgroundColor: '$bgDefault',
+  backgroundColor: '$inputBg',
   color: '$fgDefault',
-  border: '1px solid $borderMuted',
+  border: '1px solid $inputBorderRest',
+  borderRadius: '$small',
   cursor: 'pointer',
+  '&:hover': { backgroundColor: '$interactionBg' },
+  option: { backgroundColor: '$bgSurface', color: '$fgDefault' },
   '&:focus': { boxShadow: '$focus', outline: 'none' },
 });
 

@@ -19,7 +19,9 @@ type Props<T extends string> = {
 };
 
 const StyledButton = styled('button', {
-  padding: '$5 $4',
+  padding: '0 $3',
+  minHeight: '$controlMedium',
+  borderRadius: '$medium',
   maxWidth: 'fit-content',
   fontSize: '$xsmall',
   fontWeight: '$sansBold',
@@ -29,12 +31,10 @@ const StyledButton = styled('button', {
   gap: '$2',
   cursor: 'pointer',
   color: '$fgMuted',
-  opacity: 0.7,
   whiteSpace: 'nowrap',
   textOverflow: 'ellipsis',
-  '&:not(:disabled):focus, &:not(:disabled):hover': {
-    outline: 'none',
-    boxShadow: 'none',
+  '&:not(:disabled):hover': {
+    backgroundColor: '$inputBg',
     color: '$fgDefault',
   },
   '> svg': {
@@ -46,11 +46,12 @@ const StyledButton = styled('button', {
   },
   variants: {
     isActive: {
-      true: { color: '$fgDefault', opacity: 1 },
+      true: { color: '$fgDefault', backgroundColor: '$interactionBg' },
     },
     small: {
       true: {
-        padding: '0',
+        padding: '0 $2',
+        minHeight: '$controlSmall',
       },
     },
   },
@@ -70,6 +71,7 @@ export function TabButton<T extends string = Tabs>({
       type="button"
       isActive={activeTab === name}
       data-active={activeTab === name}
+      aria-pressed={activeTab === name}
       name={name}
       disabled={disabled}
       onClick={onClick}

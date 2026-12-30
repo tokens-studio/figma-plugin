@@ -46,14 +46,17 @@ const StyledIcon = styled('div', {
 const StyledInput = styled('input', {
   padding: '0 $3',
   flexGrow: 1,
+  minWidth: 0,
+  '&:hover:not(:disabled)': { backgroundColor: '$interactionBg' },
   width: '100%',
-  backgroundColor: '$bgDefault',
-  border: '1px solid $borderMuted',
+  backgroundColor: '$inputBg',
+  border: '1px solid $inputBorderRest',
   fontSize: '$xsmall',
   borderRadius: '$small',
   position: 'relative',
 
-  '&:focus-within': {
+  '&:enabled:focus': {
+    backgroundColor: 'transparent',
     boxShadow: '$focus',
   },
 
@@ -83,8 +86,8 @@ const StyledInput = styled('input', {
 });
 
 const StyledSuffix = styled('button', {
-  backgroundColor: '$bgDefault',
-  border: '1px solid $borderMuted',
+  backgroundColor: '$inputBg',
+  border: '1px solid $inputBorderRest',
   borderTopLeftRadius: 0,
   borderBottomLeftRadius: 0,
   borderLeft: 0,
@@ -93,8 +96,8 @@ const StyledSuffix = styled('button', {
 
   '&:focus': {
     outline: 'none',
-    backgroundColor: '$accentDefault',
-    color: '$fgOnEmphasis',
+    backgroundColor: '$buttonPrimaryBgRest',
+    color: '$buttonPrimaryFg',
   },
 
   variants: {
@@ -115,12 +118,12 @@ const StyledPrefix = styled('div', {
   padding: '0 $3',
   height: '$controlSmall',
   flexShrink: 0,
-  border: '1px solid $borderMuted',
+  border: '1px solid $inputBorderRest',
   borderRadius: '$small',
   borderTopRightRadius: 0,
   borderBottomRightRadius: 0,
   borderRight: 0,
-  backgroundColor: '$bgDefault',
+  backgroundColor: '$inputBg',
   display: 'flex',
   alignItems: 'center',
   fontSize: '$xsmall',

@@ -14,8 +14,21 @@ export const globalStyles = globalCss({
   'button[disabled]': {
     opacity: 0.5,
   },
-  'button:focus': {
-    outline: 'none',
+  'button:focus-visible': {
+    outline: '2px solid $focus',
+    outlineOffset: '-2px',
+  },
+  'body [role="menu"], body [role="listbox"]': {
+    borderRadius: '$panel',
+  },
+  'body [role="menu"] :is([role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]), body [role="listbox"] [role="option"]':
+    {
+      minHeight: '$controlMedium',
+      borderRadius: '$medium',
+    },
+  'input::placeholder, textarea::placeholder': {
+    color: '$fgMuted',
+    opacity: 1,
   },
   'textarea.input, select.input, input.input': {
     outline: 'none',
@@ -98,7 +111,9 @@ export const globalStyles = globalCss({
     marginBottom: '$3',
   },
   '.ReactModal__Content': {
-    backgroundColor: '$bgDefault !important',
+    backgroundColor: '$bgSurface !important',
+    borderRadius: '$panel !important',
+    boxShadow: '$large',
     border: '1px solid !important',
     borderColor: '$borderMuted !important',
     overflowX: 'hidden !important',

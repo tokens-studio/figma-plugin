@@ -51,7 +51,8 @@ export const StyledTokenGroupHeadingButton = styled('button', {
   alignItems: 'center',
   width: '100%',
   height: '100%',
-  padding: '$4',
+  padding: '$3 $2',
+  overflowWrap: 'anywhere',
   gap: '$2',
   '&:hover, &:focus': {
     backgroundColor: '$bgSubtle',

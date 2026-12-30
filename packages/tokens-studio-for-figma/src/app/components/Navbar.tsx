@@ -56,7 +56,7 @@ const Navbar: React.FC<React.PropsWithChildren<React.PropsWithChildren<unknown>>
         background: '$bgDefault',
         borderBottom: '1px solid $borderMuted',
         zIndex: 1,
-        transform: 'translateY(-1px)',
+        padding: '$2 0 $2 $2',
       }}
     >
       <Stack gap={0} direction="row" align="center" justify="between">
