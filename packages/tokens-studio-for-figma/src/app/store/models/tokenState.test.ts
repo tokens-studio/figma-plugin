@@ -17,7 +17,7 @@ jest.mock('../updateSources', () => jest.fn());
 
 const mockPushThemes = jest.fn();
 jest.mock('./effects/tokenState/pushThemesToStudio', () => ({
-  pushThemesToStudio: jest.fn(() => (themeIds: string[]) => mockPushThemes(themeIds)),
+  pushThemesToStudio: (...args: unknown[]) => mockPushThemes(...args),
 }));
 
 jest.mock('uuid', () => ({
@@ -2572,7 +2572,7 @@ describe('pushThemesToStudio', () => {
   it('pushes the given themes for a Studio sync', async () => {
     await dispatchPush(StorageProviderType.TOKENS_STUDIO_OAUTH);
 
-    expect(mockPushThemes).toHaveBeenCalledWith(['a', 'b']);
+    expect(mockPushThemes).toHaveBeenCalledWith(['a', 'b'], 'styles');
   });
 
   it('is never called for another storage provider', async () => {

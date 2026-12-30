@@ -599,15 +599,19 @@ describe('useToken test', () => {
       });
     });
 
-    it('pushes the selected themes to Tokens Studio once, after the styles of every theme exist', async () => {
-      const selectedThemes = ['a', 'b', 'c'];
+    it('saves the links of the themes that got styles in Tokens Studio once, after the styles of every theme exist', async () => {
+      const selectedThemes = ['a', 'without-sets', 'c'];
       const themeStore = createMockStore({
         tokenState: {
-          tokens: { global: [{ name: 'white', value: '#ffffff', type: TokenTypes.COLOR }] },
+          tokens: {
+            a: [{ name: 'white', value: '#ffffff', type: TokenTypes.COLOR }],
+            c: [{ name: 'black', value: '#000000', type: TokenTypes.COLOR }],
+          },
           themes: selectedThemes.map((id) => ({
             id,
             name: id,
-            selectedTokenSets: { global: TokenSetStatus.ENABLED },
+            selectedTokenSets: { [id]: id === 'without-sets' ? TokenSetStatus.DISABLED : TokenSetStatus.ENABLED },
+            // This plugin's copy: Tokens Studio can have newer links for a theme the export skips.
             $figmaStyleReferences: {},
           })),
         },
@@ -618,12 +622,13 @@ describe('useToken test', () => {
       });
 
       const calls: string[] = [];
-      const assignSpy = jest.spyOn(themeStore.dispatch.tokenState, 'assignStyleIdsToCurrentTheme')
-        .mockImplementation((() => { calls.push('assign'); }) as any);
       const pushSpy = jest.spyOn(themeStore.dispatch.tokenState, 'pushThemesToStudio')
         .mockImplementation((async () => { calls.push('push'); }) as any);
-      selectedThemes.forEach(() => {
-        messageSpy.mockImplementationOnce((async ({ type }: { type: AsyncMessageTypes }) => ({ type, styleIds: {} })) as any);
+      ['white', 'black'].forEach((name) => {
+        messageSpy.mockImplementationOnce((async ({ type }: { type: AsyncMessageTypes }) => {
+          calls.push(name);
+          return { type, styleIds: { [name]: `S:${name}` } };
+        }) as any);
       });
 
       try {
@@ -631,10 +636,9 @@ describe('useToken test', () => {
           await themeResult.current.createStylesFromSelectedThemes(selectedThemes);
         });
 
-        expect(calls).toEqual(['assign', 'assign', 'assign', 'push']);
-        expect(pushSpy).toHaveBeenCalledWith(selectedThemes);
+        expect(calls).toEqual(['white', 'black', 'push']);
+        expect(pushSpy).toHaveBeenCalledWith(['a', 'c']);
       } finally {
-        assignSpy.mockRestore();
         pushSpy.mockRestore();
       }
     });
@@ -658,8 +662,8 @@ describe('useToken test', () => {
         const { result: themeResult } = renderHook(() => useTokens(), {
           wrapper: ({ children }) => <Provider store={themeStore}>{children}</Provider>,
         });
-        const assignSpy = jest.spyOn(themeStore.dispatch.tokenState, 'assignStyleIdsToCurrentTheme')
-          .mockImplementation((() => {}) as any);
+        // It would send its own message to Figma and use up a reply below.
+        jest.spyOn(themeStore.dispatch.tokenState, 'updateDocument').mockImplementation((() => {}) as any);
         const pushSpy = jest.spyOn(themeStore.dispatch.tokenState, 'pushThemesToStudio')
           .mockImplementation((async () => {}) as any);
         results.forEach((next) => messageSpy.mockImplementationOnce(next as any));
@@ -671,21 +675,21 @@ describe('useToken test', () => {
           });
         });
         const pushCalls = pushSpy.mock.calls;
-        assignSpy.mockRestore();
         pushSpy.mockRestore();
         return { error, pushCalls };
       };
 
-      it('still pushes all selected themes when an earlier theme got its styles, and keeps the error', async () => {
+      it('still saves the links that exist when a later theme fails, and keeps the error', async () => {
         const failure = new Error('Figma refused');
 
         const { error, pushCalls } = await exportWith([
-          async () => ({ type: AsyncMessageTypes.CREATE_STYLES, styleIds: {} }),
+          async () => ({ type: AsyncMessageTypes.CREATE_STYLES, styleIds: { white: 'S:white' } }),
           async () => { throw failure; },
         ]);
 
         expect(error).toBe(failure);
-        expect(pushCalls).toEqual([[selectedThemes]]);
+        // All three themes use the set, and the last one gets the link.
+        expect(pushCalls).toEqual([[['c']]]);
       });
 
       it('pushes nothing when no theme got its styles', async () => {

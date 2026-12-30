@@ -1,12 +1,13 @@
 import { assignStyleIdsToCurrentTheme } from './assignStyleIdsToCurrentTheme';
+import { assignVariableIdsToTheme } from './assignVariableIdsToTheme';
 import { pushThemesToStudio } from './pushThemesToStudio';
-import { notifyThemePushFailures, pushThemeToTokensStudioOAuth } from './utils/pushThemeToTokensStudioOAuth';
+import { notifyThemePushFailures, pushThemeLinksToStudio } from './utils/pushThemeToTokensStudioOAuth';
 import { store } from '@/app/store';
 import { StorageProviderType } from '@/constants/StorageProviderType';
 import { notifyToUI } from '@/plugin/notifiers';
 
 jest.mock('./utils/pushThemeToTokensStudioOAuth', () => ({
-  pushThemeToTokensStudioOAuth: jest.fn(),
+  pushThemeLinksToStudio: jest.fn(),
   notifyThemePushFailures: jest.fn(),
 }));
 
@@ -19,7 +20,7 @@ jest.mock('@/plugin/notifiers', () => ({
 }));
 
 const mockNotify = jest.mocked(notifyToUI);
-const mockPush = jest.mocked(pushThemeToTokensStudioOAuth);
+const mockPush = jest.mocked(pushThemeLinksToStudio);
 const mockNotifyFailures = jest.mocked(notifyThemePushFailures);
 const mockGetState = jest.mocked(store.getState);
 
@@ -37,24 +38,21 @@ const setState = (provider = StorageProviderType.TOKENS_STUDIO_OAUTH) => {
 };
 
 describe('pushThemesToStudio', () => {
-  let dispatch: any;
-
   beforeEach(() => {
     jest.clearAllMocks();
-    dispatch = { tokenState: { updateDocument: jest.fn() } };
     mockPush.mockResolvedValue({ ok: true });
     setState();
   });
 
   it('pushes each given theme once', async () => {
-    await pushThemesToStudio(dispatch)(['a', 'b', 'c']);
+    await pushThemesToStudio(['a', 'b', 'c'], 'styles');
 
     expect(mockPush.mock.calls.map(([theme]) => theme.id)).toEqual(['a', 'b', 'c']);
     expect(mockNotifyFailures).toHaveBeenCalledWith([]);
   });
 
   it('pushes a repeated theme id once', async () => {
-    await pushThemesToStudio(dispatch)(['a', 'a']);
+    await pushThemesToStudio(['a', 'a'], 'styles');
 
     expect(mockPush).toHaveBeenCalledTimes(1);
   });
@@ -65,7 +63,7 @@ describe('pushThemesToStudio', () => {
       finishFirst = resolve;
     }));
 
-    const pushing = pushThemesToStudio(dispatch)(['a', 'b']);
+    const pushing = pushThemesToStudio(['a', 'b'], 'styles');
     await Promise.resolve();
     expect(mockPush).toHaveBeenCalledTimes(1);
 
@@ -116,7 +114,7 @@ describe('pushThemesToStudio', () => {
       mockGetState.mockReturnValue(stateWith(start) as any);
       const nextState = stateWith({ ...start, ...next });
 
-      const pushing = pushThemesToStudio(dispatch)(['a', 'b', 'c']);
+      const pushing = pushThemesToStudio(['a', 'b', 'c'], 'styles');
       await Promise.resolve();
       mockGetState.mockReturnValue(nextState as any);
       finishFirst({ ok: true });
@@ -173,8 +171,8 @@ describe('pushThemesToStudio', () => {
 
       expect(pushedIds()).toEqual(['a']);
       expect(mockNotify.mock.calls).toEqual([
-        ['Saved 1 theme to Tokens Studio'],
-        ['The branch changed, so 2 themes were not saved in Tokens Studio. Switch back to "main" and export styles again to save them.', { error: true }],
+        ['Saved links to Figma styles for 1 theme in Tokens Studio'],
+        ['The branch changed, so the links to Figma styles for 2 themes were not saved in Tokens Studio. Switch back to "main" and export styles again to save them.', { error: true }],
       ]);
     });
 
@@ -191,7 +189,7 @@ describe('pushThemesToStudio', () => {
         return { ok: true };
       });
 
-      await pushThemesToStudio(dispatch)(['a']);
+      await pushThemesToStudio(['a'], 'styles');
 
       expect(mockNotify).not.toHaveBeenCalledWith(expect.any(String), { error: true });
     });
@@ -213,45 +211,44 @@ describe('pushThemesToStudio', () => {
     const failure = { themeName: 'A', action: 'update' as const, reason: 'Refused' };
     mockPush.mockResolvedValueOnce({ ok: false, failure });
 
-    await pushThemesToStudio(dispatch)(['a', 'b']);
+    await pushThemesToStudio(['a', 'b'], 'styles');
 
     expect(mockPush).toHaveBeenCalledTimes(2);
-    expect(mockPush.mock.calls[0][3]).toEqual({ notifyOnFailure: false, notifyOnSuccess: false });
     expect(mockNotifyFailures).toHaveBeenCalledWith([failure]);
   });
 
   it('shows one success message for the whole export', async () => {
-    await pushThemesToStudio(dispatch)(['a', 'b', 'c']);
+    await pushThemesToStudio(['a', 'b', 'c'], 'styles');
 
-    expect(mockNotify.mock.calls).toEqual([['Saved 3 themes to Tokens Studio']]);
+    expect(mockNotify.mock.calls).toEqual([['Saved links to Figma styles for 3 themes in Tokens Studio']]);
   });
 
   it('counts only saved themes, and reports success before failures, which stay until dismissed', async () => {
     const failure = { themeName: 'A', action: 'update' as const, reason: 'Refused' };
     mockPush.mockResolvedValueOnce({ ok: false, failure });
 
-    await pushThemesToStudio(dispatch)(['a', 'b']);
+    await pushThemesToStudio(['a', 'b'], 'styles');
 
-    expect(mockNotify.mock.calls).toEqual([['Saved 1 theme to Tokens Studio']]);
+    expect(mockNotify.mock.calls).toEqual([['Saved links to Figma styles for 1 theme in Tokens Studio']]);
     expect(mockNotify.mock.invocationCallOrder[0]).toBeLessThan(mockNotifyFailures.mock.invocationCallOrder[0]);
   });
 
   it('claims no success for a theme that was not sent', async () => {
     mockPush.mockResolvedValue({ ok: true, skipped: true });
 
-    await pushThemesToStudio(dispatch)(['a', 'b']);
+    await pushThemesToStudio(['a', 'b'], 'styles');
 
     expect(mockNotify).not.toHaveBeenCalled();
   });
 
   it('skips an id that matches no theme', async () => {
-    await pushThemesToStudio(dispatch)(['missing', 'b']);
+    await pushThemesToStudio(['missing', 'b'], 'styles');
 
     expect(mockPush.mock.calls.map(([theme]) => theme.id)).toEqual(['b']);
   });
 
   it('does nothing for an empty list', async () => {
-    await pushThemesToStudio(dispatch)([]);
+    await pushThemesToStudio([], 'styles');
 
     expect(mockPush).not.toHaveBeenCalled();
     expect(mockNotifyFailures).not.toHaveBeenCalled();
@@ -263,7 +260,7 @@ describe('pushThemesToStudio', () => {
       return { ok: true };
     });
 
-    await pushThemesToStudio(dispatch)(['a', 'b']);
+    await pushThemesToStudio(['a', 'b'], 'styles');
 
     expect(mockPush).toHaveBeenCalledTimes(1);
   });
@@ -279,5 +276,34 @@ describe('assignStyleIdsToCurrentTheme', () => {
 
     expect(dispatch.tokenState.updateDocument).toHaveBeenCalledWith({ updateRemote: true, shouldUpdateNodes: false });
     expect(mockPush).not.toHaveBeenCalled();
+  });
+});
+
+describe('assignVariableIdsToTheme', () => {
+  const variableIds = { a: {}, c: {} } as any;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockPush.mockResolvedValue({ ok: true });
+    setState();
+  });
+
+  it('saves only the links to Figma variables of the exported themes, with one message', async () => {
+    const dispatch: any = { tokenState: { updateDocument: jest.fn() } };
+
+    await assignVariableIdsToTheme(dispatch)(variableIds);
+
+    expect(dispatch.tokenState.updateDocument).toHaveBeenCalledWith({ updateRemote: true, shouldUpdateNodes: false });
+    expect(mockPush.mock.calls.map(([theme, , kind]) => [theme.id, kind])).toEqual([['a', 'variables'], ['c', 'variables']]);
+    expect(mockNotify.mock.calls).toEqual([['Saved links to Figma variables for 2 themes in Tokens Studio']]);
+  });
+
+  it('sends nothing for another sync provider', async () => {
+    setState(StorageProviderType.GITHUB);
+
+    await assignVariableIdsToTheme({ tokenState: { updateDocument: jest.fn() } } as any)(variableIds);
+
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(mockNotify).not.toHaveBeenCalled();
   });
 });

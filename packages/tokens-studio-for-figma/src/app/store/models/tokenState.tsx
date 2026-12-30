@@ -951,7 +951,7 @@ export const tokenState = createModel<RootModel>()({
     // Declared here so that it is typed: it has no reducer of the same name, and the spread below loses types.
     async pushThemesToStudio(themeIds: string[], rootState) {
       if (rootState.uiState.api?.provider === StorageProviderType.TOKENS_STUDIO_OAUTH) {
-        await pushThemesToStudio(dispatch)(themeIds);
+        await pushThemesToStudio(themeIds, 'styles');
       }
     },
     editToken(payload: UpdateTokenPayload, rootState) {
