@@ -1008,7 +1008,7 @@ describe('pullStyles', () => {
     const { getVariablesWithoutZombies } = jest.requireMock('./getVariablesWithoutZombies');
     const getVariableByIdMock = jest.fn().mockReturnValue({ name: 'remote/color', id: 'remote-alias-id' });
     global.figma.variables.getVariableById = getVariableByIdMock;
-    global.figma.variables.getLocalVariableCollectionsAsync = jest.fn().mockResolvedValueOnce([
+    (global.figma.variables.getLocalVariableCollectionsAsync as jest.Mock).mockResolvedValueOnce([
       {
         id: 'coll-perf',
         name: 'Theme',
@@ -1090,7 +1090,7 @@ describe('pullStyles', () => {
         { name: 'Default', modeId: '1:0' },
       ],
     };
-    global.figma.variables.getLocalVariableCollectionsAsync = jest.fn().mockResolvedValueOnce([renamedCollection]);
+    (global.figma.variables.getLocalVariableCollectionsAsync as jest.Mock).mockResolvedValueOnce([renamedCollection]);
     global.figma.variables.getVariableCollectionByIdAsync = jest.fn().mockResolvedValueOnce(renamedCollection);
     (AsyncMessageChannel.PluginInstance.message as jest.Mock).mockResolvedValueOnce({
       themes: [
@@ -1117,5 +1117,58 @@ describe('pullStyles', () => {
         ['Legacy Group/Default', 'Collection 1/Default'],
       ]),
     );
+  });
+
+  describe('a theme that also selects the set of another mode', () => {
+    const themesSelectingDefault = [
+      {
+        id: 'collection-1-default',
+        name: 'Default',
+        group: 'Collection 1',
+        selectedTokenSets: { 'Collection 1/Default': 'enabled' },
+        $figmaStyleReferences: {},
+        $figmaModeId: '1:0',
+        $figmaCollectionId: 'VariableID:1:0',
+      },
+      {
+        id: 'collection-1-dark',
+        name: 'Dark',
+        group: 'Collection 1',
+        selectedTokenSets: { 'Collection 1/Default': 'source', 'Collection 1/Dark': 'enabled' },
+        $figmaStyleReferences: {},
+        $figmaModeId: '1:1',
+        $figmaCollectionId: 'VariableID:1:0',
+      },
+    ];
+
+    beforeEach(() => {
+      (AsyncMessageChannel.PluginInstance.message as jest.Mock).mockResolvedValueOnce({ themes: themesSelectingDefault });
+      global.figma.variables.getVariableCollectionByIdAsync = jest.fn().mockResolvedValue({
+        id: 'VariableID:1:0',
+        name: 'Collection 1',
+        modes: [
+          { name: 'Default', modeId: '1:0' },
+          { name: 'Dark', modeId: '1:1' },
+        ],
+      });
+    });
+
+    it('does not read that set as a renamed one while its mode still exists', async () => {
+      await pullVariables({ useDimensions: false, useRem: false }, [], true);
+
+      expect(notifyRenamedCollectionsSpy).not.toHaveBeenCalled();
+    });
+
+    it('does not read that set as a renamed one when only the other mode is imported', async () => {
+      await pullVariables({
+        useDimensions: false,
+        useRem: false,
+        selectedCollections: {
+          'VariableID:1:0': { name: 'Collection 1', selectedModes: ['1:1'] },
+        },
+      }, [], true);
+
+      expect(notifyRenamedCollectionsSpy).not.toHaveBeenCalled();
+    });
   });
 });

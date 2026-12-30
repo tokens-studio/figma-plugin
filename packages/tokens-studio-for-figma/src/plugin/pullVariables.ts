@@ -479,6 +479,9 @@ export default async function pullVariables(options: PullVariablesOptions, theme
     // legally share a name in Figma, and the name-keyed map would silently drop
     // one of them (and its themes).
     const allCollectionEntries = Array.from(collectionsCache.values());
+    // The sets of every collection and mode in Figma, imported or not. A theme also selects the sets of other modes
+    // (as a source, say), so only a set that matches no mode anymore can be the old name of a renamed one.
+    const liveTokenSets = new Set(allCollectionEntries.flatMap((c) => c.modes.map((mode) => `${c.name}/${mode.name}`)));
     // For extended collections: process regular collections first, then extended ones
     const regularCollections = hasExtendedCollections
       ? allCollectionEntries.filter((c) => !c.isExtension)
@@ -538,6 +541,7 @@ export default async function pullVariables(options: PullVariablesOptions, theme
           Object.keys(matchingTheme.selectedTokenSets || {}).forEach((existingTokenSet) => {
             if (existingTokenSet !== tokenSetName
               && existingTokenSet.includes('/')
+              && !liveTokenSets.has(existingTokenSet)
               && !renamedCollections.has(existingTokenSet)
               && !renamedCollectionTargets.has(tokenSetName)) {
               renamedCollections.set(existingTokenSet, tokenSetName);
@@ -581,7 +585,7 @@ export default async function pullVariables(options: PullVariablesOptions, theme
         continue;
       }
 
-      if (existingSet.includes('/') && !currentTokenSets.has(existingSet)) {
+      if (existingSet.includes('/') && !currentTokenSets.has(existingSet) && !liveTokenSets.has(existingSet)) {
         const matchingTheme = themeInfo.themes?.find((t) => {
           if (!t.$figmaCollectionId || !t.$figmaModeId) {
             return false;
