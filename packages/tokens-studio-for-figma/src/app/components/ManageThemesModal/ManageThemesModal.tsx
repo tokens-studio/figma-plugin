@@ -8,7 +8,7 @@ import { Button, EmptyState } from '@tokens-studio/ui';
 import { styled } from '@stitches/react';
 import { useTranslation } from 'react-i18next';
 import {
-  activeThemeSelector, isTokensStudioSyncSelector, studioSimpleViewSelector, themesListSelector,
+  activeThemeSelector, editProhibitedSelector, isTokensStudioSyncSelector, studioSimpleViewSelector, themesListSelector,
 } from '@/selectors';
 import { TokenSetStatus } from '@/constants/TokenSetStatus';
 import { AsyncMessageChannel } from '@/AsyncMessageChannel';
@@ -57,6 +57,7 @@ const AdvancedManageThemesModal: React.FC<React.PropsWithChildren<React.PropsWit
   const themes = useSelector(themesListSelector);
   const activeTheme = useSelector(activeThemeSelector);
   const isTokensStudioSync = useSelector(isTokensStudioSyncSelector);
+  const editProhibited = useSelector(editProhibitedSelector);
   const { confirm } = useConfirm();
   const [themeEditorOpen, setThemeEditorOpen] = useState<boolean | string>(false);
   const [isExtendMode, setIsExtendMode] = useState(false);
@@ -437,6 +438,7 @@ const AdvancedManageThemesModal: React.FC<React.PropsWithChildren<React.PropsWit
               variant="secondary"
               icon={<IconPlus />}
               onClick={handleToggleOpenThemeEditor}
+              disabled={editProhibited}
             >
                 {t('newTheme')}
             </Button>
@@ -450,6 +452,7 @@ const AdvancedManageThemesModal: React.FC<React.PropsWithChildren<React.PropsWit
                     variant="danger"
                     type="submit"
                     onClick={handleDeleteTheme}
+                    disabled={editProhibited}
                   >
                     {t('delete')}
                   </Button>
@@ -468,6 +471,7 @@ const AdvancedManageThemesModal: React.FC<React.PropsWithChildren<React.PropsWit
                   variant="primary"
                   type="submit"
                   form="form-create-or-edit-theme"
+                  disabled={editProhibited}
                 >
                   {t('saveTheme')}
                 </Button>

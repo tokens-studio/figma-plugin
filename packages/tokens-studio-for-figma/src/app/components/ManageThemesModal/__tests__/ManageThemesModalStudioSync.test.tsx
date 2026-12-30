@@ -86,4 +86,28 @@ describe('ManageThemesModal in a file synced with Tokens Studio', () => {
     await waitFor(() => expect(mockStore.getState().tokenState.themes).toHaveLength(1));
     expect(notifyToUI).not.toHaveBeenCalledWith('studioThemeNeedsGroup', expect.anything());
   });
+
+  it('offers no theme changes in a project the user may only view', async () => {
+    const mockStore = createMockStore({
+      uiState: { storageType: studioStorage } as any,
+      tokenState: {
+        tokens: { global: [] },
+        usedTokenSet: {},
+        editProhibited: true,
+        themes: [{
+          id: 'light', name: 'Light', group: 'Mode', selectedTokenSets: {}, $figmaStyleReferences: {},
+        }],
+      } as any,
+    });
+    const result = render(
+      <Provider store={mockStore}>
+        <ManageThemesModal />
+      </Provider>,
+    );
+
+    expect(result.getByTestId('button-manage-themes-modal-new-theme')).toBeDisabled();
+    await userEvent.setup().click(await result.findByTestId('singlethemeentry-light'));
+    expect(await result.findByTestId('button-manage-themes-modal-delete-theme')).toBeDisabled();
+    expect(result.getByTestId('button-manage-themes-modal-save-theme')).toBeDisabled();
+  });
 });

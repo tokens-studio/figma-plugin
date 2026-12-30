@@ -130,7 +130,7 @@ export function ThemeListGroupHeader({
               </DropdownMenu.Trigger>
               <DropdownMenu.Portal>
                 <DropdownMenu.Content side="bottom">
-                  <DropdownMenu.Item onSelect={handleEditButtonClick}>
+                  <DropdownMenu.Item onSelect={editProhibited ? undefined : handleEditButtonClick} disabled={editProhibited}>
                     <span>{t('renameThemeGroup')}</span>
                   </DropdownMenu.Item>
                   {groupName !== INTERNAL_THEMES_NO_GROUP && (
@@ -156,7 +156,7 @@ export function ThemeListGroupHeader({
                     </DropdownMenu.Item>
                   )}
                   {isExtendedGroup && groupName !== INTERNAL_THEMES_NO_GROUP && (
-                    <DropdownMenu.Item onSelect={handleDeleteGroup}>
+                    <DropdownMenu.Item onSelect={editProhibited ? undefined : handleDeleteGroup} disabled={editProhibited}>
                       <span>{t('deleteThemeGroup')}</span>
                     </DropdownMenu.Item>
                   )}
