@@ -4,6 +4,7 @@ import { SingleToken } from '@/types/tokens';
 import { TokenTypes } from '@/constants/TokenTypes';
 import { BoxShadowTypes } from '@/constants/BoxShadowTypes';
 import { render } from '../../../../tests/config/setupTest';
+import { ResolveTokenValuesResult } from '@/utils/tokenHelpers';
 import { TokensContext } from '@/context';
 
 const tokens: SingleToken[] = [
@@ -419,5 +420,40 @@ describe('TokenTooltip alias', () => {
 
     expect(getByText(String('brokentoken'))).toBeInTheDocument();
     expect(getByTestId('not-found-badge')).toBeInTheDocument();
+  });
+
+  it('shows not-found-badge for a broken composition token when using default TokensContext populated via resolvedTokens', () => {
+    const brokenCard = {
+      name: 'card',
+      type: TokenTypes.COMPOSITION,
+      value: { fill: '{missing}', sizing: '4' },
+      rawValue: { fill: '{missing}', sizing: '4' },
+      failedToResolve: true,
+    } as ResolveTokenValuesResult;
+
+    let capturedContext: { resolvedTokens: ResolveTokenValuesResult[] } | undefined;
+    const InspectorLikeWrapper: React.FC = () => {
+      const tokensContext = React.useContext(TokensContext);
+      capturedContext = tokensContext;
+      tokensContext.resolvedTokens = [brokenCard];
+      return (
+        <TokenTooltipContent
+          token={{
+            name: 'card',
+            type: TokenTypes.COMPOSITION,
+            value: { fill: '{missing}', sizing: '4' },
+          }}
+        />
+      );
+    };
+
+    try {
+      const { getByTestId } = render(<InspectorLikeWrapper />);
+      expect(getByTestId('not-found-badge')).toBeInTheDocument();
+    } finally {
+      if (capturedContext) {
+        capturedContext.resolvedTokens = [];
+      }
+    }
   });
 });

@@ -10,10 +10,13 @@ type UseGenerateDocumentationOptions = {
   initialTokenSet?: string;
   initialStartsWith?: string;
   source?: 'footer' | 'tokenset-context-menu' | 'tokengroup-context-menu';
+  onClose?: () => void;
 };
 
 export function useGenerateDocumentation(options: UseGenerateDocumentationOptions = {}) {
-  const { initialTokenSet, initialStartsWith, source = 'footer' } = options;
+  const {
+    initialTokenSet, initialStartsWith, source = 'footer', onClose,
+  } = options;
   const isProUser = useIsProUser();
   const { t } = useTranslation(['tokens']);
 
@@ -22,11 +25,13 @@ export function useGenerateDocumentation(options: UseGenerateDocumentationOption
 
   const handleCloseDocModal = React.useCallback(() => {
     setDocModalVisible(false);
-  }, []);
+    onClose?.();
+  }, [onClose]);
 
   const handleCloseUpgradeModal = React.useCallback(() => {
     setUpgradeModalVisible(false);
-  }, []);
+    onClose?.();
+  }, [onClose]);
 
   const handleGenerateDocumentation = React.useCallback(() => {
     if (isProUser) {

@@ -58,9 +58,11 @@ export default function CompositionTokenForm({
     if (internalEditTokenValue.hasOwnProperty('') || Object.keys(internalEditTokenValue).length === 0) {
       setError(true);
     }
-    internalEditTokenValue['' as CompositionTokenProperty] = '';
-    setTokenValue(internalEditTokenValue as NodeTokenRefMap);
-  }, [internalEditToken]);
+    setTokenValue({
+      ...internalEditTokenValue,
+      ['' as CompositionTokenProperty]: '',
+    } as NodeTokenRefMap);
+  }, [internalEditToken, setTokenValue]);
 
   const removeToken = useCallback((property: string) => {
     const internalEditTokenValue = internalEditToken.value || internalEditToken.schema.schemas.value.properties;

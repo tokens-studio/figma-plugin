@@ -14,7 +14,7 @@ import { SingleToken } from '@/types/tokens';
 import { TokenTypes } from '@/constants/TokenTypes';
 import useSetNodeData from '@/hooks/useSetNodeData';
 import { Dispatch, RootState } from '@/app/store';
-import { TokensContext } from '@/context';
+import { TokensContext, getResolvedToken } from '@/context';
 import { SelectionValue, ShowFormOptions } from '@/types';
 import { BackgroundJobs } from '@/constants/BackgroundJobs';
 import { track } from '@/utils/analytics';
@@ -43,10 +43,21 @@ export const MoreButton: React.FC<React.PropsWithChildren<React.PropsWithChildre
   const dispatch = useDispatch<Dispatch>();
   const store = useStore<RootState>();
 
-  const resolvedValue = useMemo(
-    () => getAliasValue(token, tokensContext.resolvedTokens),
-    [token, tokensContext.resolvedTokens],
-  );
+  const needsResolvedValue = type === TokenTypes.BORDER_RADIUS
+    || type === TokenTypes.SPACING
+    || type === TokenTypes.DIMENSION
+    || type === TokenTypes.NUMBER;
+
+  const resolvedValue = useMemo(() => {
+    if (!needsResolvedValue) {
+      return undefined;
+    }
+    const resolvedToken = getResolvedToken(tokensContext, token.name);
+    if (resolvedToken !== undefined) {
+      return resolvedToken.value;
+    }
+    return getAliasValue(token, tokensContext.resolvedTokensMap ?? tokensContext.resolvedTokens);
+  }, [needsResolvedValue, token, tokensContext]);
 
   const properties = usePropertiesForTokenType(type, resolvedValue?.toString());
 

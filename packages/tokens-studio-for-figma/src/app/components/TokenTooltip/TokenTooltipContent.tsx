@@ -3,7 +3,7 @@ import { SingleToken } from '@/types/tokens';
 import { TokenTooltipContentValue } from './TokenTooltipContentValue';
 import Box from '../Box';
 import Stack from '../Stack';
-import { TokensContext } from '@/context';
+import { TokensContext, getResolvedToken } from '@/context';
 import NotFoundBadge from './NotFoundBadge';
 
 type Props = {
@@ -14,8 +14,8 @@ export const TokenTooltipContent: React.FC<React.PropsWithChildren<React.PropsWi
   const tokensContext = React.useContext(TokensContext);
 
   const failedToResolve = React.useMemo(() => (
-    tokensContext.resolvedTokens.find((t) => t.name === token.name)?.failedToResolve
-  ), [token, tokensContext.resolvedTokens]);
+    getResolvedToken(tokensContext, token.name)?.failedToResolve
+  ), [token.name, tokensContext]);
 
   return (
     <Stack direction="column" gap={1} css={{ background: '$tooltipBg', fontSize: '$xsmall' }}>

@@ -544,4 +544,58 @@ describe('getAliasValue', () => {
       expect(getAliasValue({ ...token, value: token.input, type: token.type } as SingleToken, allTokens as unknown as SingleToken[], false)).toEqual(token.value);
     });
   });
+
+  it('resolves aliases identically when given a ReadonlyMap lookup', () => {
+    const tokenMap = new Map<string, SingleToken>();
+    (allTokens as unknown as SingleToken[]).forEach((t) => {
+      if (!tokenMap.has(t.name)) {
+        tokenMap.set(t.name, t);
+      }
+    });
+
+    allTokens.forEach((token) => {
+      expect(
+        getAliasValue({ ...token, value: token.input, type: token.type } as SingleToken, tokenMap, false),
+      ).toEqual(token.value);
+    });
+  });
+
+  it('invalidates cached lookup when an array grows', () => {
+    const dynamicTokens: SingleToken[] = [
+      { name: 'color.base', value: '#112233', type: TokenTypes.COLOR },
+    ];
+    expect(getAliasValue('{color.late}', dynamicTokens)).toEqual('{color.late}');
+    dynamicTokens.push({ name: 'color.late', value: '#445566', type: TokenTypes.COLOR });
+    expect(getAliasValue('{color.late}', dynamicTokens)).toEqual('#445566');
+  });
+
+  it('falls back to grandparent boxShadow array lookup when parent token x.0 lacks the requested property', () => {
+    const shadowEntry = {
+      x: '2',
+      y: '2',
+      blur: '4',
+      spread: '0',
+      color: '#112233',
+      type: BoxShadowTypes.DROP_SHADOW,
+    };
+    const shadowToken = {
+      name: 'x',
+      type: TokenTypes.BOX_SHADOW,
+      value: [shadowEntry],
+      rawValue: [shadowEntry],
+    } as SingleToken;
+    const siblingToken = {
+      name: 'x.0',
+      type: TokenTypes.SPACING,
+      value: '8px',
+    } as SingleToken;
+
+    expect(getAliasValue('{x.0.color}', [shadowToken, siblingToken])).toEqual('#112233');
+    expect(getAliasValue('{x.0.color}', [siblingToken, shadowToken])).toEqual('#112233');
+    const tokenMap = new Map<string, SingleToken>([
+      [siblingToken.name, siblingToken],
+      [shadowToken.name, shadowToken],
+    ]);
+    expect(getAliasValue('{x.0.color}', tokenMap)).toEqual('#112233');
+  });
 });

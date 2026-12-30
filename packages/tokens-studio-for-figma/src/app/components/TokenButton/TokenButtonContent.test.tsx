@@ -2,7 +2,7 @@ import React from 'react';
 import { Provider } from 'react-redux';
 import { createMockStore, render } from '../../../../tests/config/setupTest';
 import TokenButtonContent from './TokenButtonContent';
-import { TokensContext } from '@/context';
+import { TokensContext, createResolvedTokensMap } from '@/context';
 import { TokenTypes } from '@/constants/TokenTypes';
 import { SingleToken } from '@/types/tokens';
 import { ResolveTokenValuesResult } from '@/utils/tokenHelpers';
@@ -68,9 +68,79 @@ describe('TokenButtonContent', () => {
     expect(gradientTokenToCss).not.toHaveBeenCalled();
   });
 
-  it('rounds the corners of a border radius token by its value', () => {
+  it('rounds the corners of a border radius token by its value via inline style', () => {
     const radius = { name: 'radius.pill', type: TokenTypes.BORDER_RADIUS, value: '13' } as ResolveTokenValuesResult;
-    const { getByText } = renderButton(radius, { resolvedTokens: [radius] });
+    const { getByText, getByRole } = renderButton(radius, { resolvedTokens: [radius] });
     expect(getByText('pill')).toBeInTheDocument();
+    expect(getByRole('button')).toHaveStyle({ borderRadius: '13px' });
+  });
+
+  it('rounds numeric border radius values and clears inline borderRadius for multi-value or unresolved tokens', () => {
+    const numericRadius = { name: 'radius.num', type: TokenTypes.BORDER_RADIUS, value: 12 } as unknown as ResolveTokenValuesResult;
+    const multiRadius = { name: 'radius.num', type: TokenTypes.BORDER_RADIUS, value: '4px 8px' } as ResolveTokenValuesResult;
+    const mockStore = createMockStore({ uiState: { displayType: 'GRID' } });
+
+    const { getByRole, rerender } = render(
+      <Provider store={mockStore}>
+        <TokensContext.Provider value={{ resolvedTokens: [numericRadius] }}>
+          <TokenButtonContent token={numericRadius} type={TokenTypes.BORDER_RADIUS} active={false} onClick={jest.fn()} />
+        </TokensContext.Provider>
+      </Provider>,
+    );
+    expect(getByRole('button').style.borderRadius).toBe('12px');
+
+    // Updating from a plain numeric radius to a multi-value string must clear the inline borderRadius
+    rerender(
+      <Provider store={mockStore}>
+        <TokensContext.Provider value={{ resolvedTokens: [multiRadius] }}>
+          <TokenButtonContent token={multiRadius} type={TokenTypes.BORDER_RADIUS} active={false} onClick={jest.fn()} />
+        </TokensContext.Provider>
+      </Provider>,
+    );
+    expect(getByRole('button').style.borderRadius).toBe('');
+
+    // Unresolved borderRadius token (displayValue is undefined) also leaves inline borderRadius unset
+    rerender(
+      <Provider store={mockStore}>
+        <TokensContext.Provider value={{ resolvedTokens: [] }}>
+          <TokenButtonContent token={multiRadius} type={TokenTypes.BORDER_RADIUS} active={false} onClick={jest.fn()} />
+        </TokensContext.Provider>
+      </Provider>,
+    );
+    expect(getByRole('button').style.borderRadius).toBe('');
+  });
+
+  it('applies dynamic color swatch background via inline style using resolvedTokensMap', () => {
+    const mockStore = createMockStore({ uiState: { displayType: 'GRID' } });
+    const resolvedTokensMap = createResolvedTokensMap([brand]);
+    const { getByRole } = render(
+      <Provider store={mockStore}>
+        <TokensContext.Provider value={{ resolvedTokens: [], resolvedTokensMap }}>
+          <TokenButtonContent token={brand} type={TokenTypes.COLOR} active={false} onClick={jest.fn()} />
+        </TokensContext.Provider>
+      </Provider>,
+    );
+    expect(getByRole('button').style.getPropertyValue('--backgroundColor')).toBe('#ff0000');
+  });
+
+  it('renders BrokenReferenceIndicator from resolvedTokensMap when failedToResolve is true', () => {
+    const broken = {
+      name: 'color.broken',
+      value: '{missing.token}',
+      type: TokenTypes.COLOR,
+      failedToResolve: true,
+    } as ResolveTokenValuesResult;
+    const mockStore = createMockStore({ uiState: { displayType: 'LIST' } });
+    const resolvedTokensMap = createResolvedTokensMap([broken]);
+    const { container } = render(
+      <Provider store={mockStore}>
+        <TokensContext.Provider value={{ resolvedTokens: [], resolvedTokensMap }}>
+          <TokenButtonContent token={broken} type={TokenTypes.COLOR} active={false} onClick={jest.fn()} />
+        </TokensContext.Provider>
+      </Provider>,
+    );
+    // Button should have two children: BrokenReferenceIndicator + StyledTokenButtonText
+    const button = container.querySelector('button');
+    expect(button?.children.length).toBe(2);
   });
 });
