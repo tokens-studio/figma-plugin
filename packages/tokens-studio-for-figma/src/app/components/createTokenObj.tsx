@@ -3,6 +3,24 @@ import tokenTypes from '../../config/tokenType.defs.json';
 import { DeepKeyTokenMap, SingleToken, TokenTypeSchema } from '@/types/tokens';
 import { TokenTypes } from '@/constants/TokenTypes';
 
+const RESERVED_TOKEN_FIELDS = new Set<string>([
+  'name',
+  'value',
+  'type',
+  'description',
+  '$description',
+  '$extensions',
+  '$deprecated',
+  'rawValue',
+  'resolvedValueWithReferences',
+  'oldDescription',
+  'oldValue',
+  'internal__Parent',
+  'inheritTypeLevel',
+  'failedToResolve',
+  'id',
+]);
+
 function isValidKey(key: string): boolean {
   return key !== '__proto__' && key !== 'constructor' && key !== 'prototype';
 }
@@ -11,7 +29,8 @@ function setTokenAtPath(
   root: Record<string, unknown>,
   path: string,
   token: SingleToken,
-  insertedTokens: WeakSet<Record<string, unknown>>,
+  ownedObjects: WeakSet<Record<string, unknown>>,
+  tokenNodes: WeakSet<Record<string, unknown>>,
   childKeys: WeakMap<Record<string, unknown>, Set<string>>,
 ) {
   const keys = path.split('.').filter(isValidKey);
@@ -22,10 +41,23 @@ function setTokenAtPath(
     const key = keys[i];
     const existing = current[key];
     if (!existing || typeof existing !== 'object' || Array.isArray(existing)) {
-      current[key] = {};
-    } else if (insertedTokens.has(existing as Record<string, unknown>)) {
-      // Preserve immutability if an earlier token sits at a prefix of this path
-      current[key] = { ...(existing as Record<string, unknown>) };
+      const nextObj: Record<string, unknown> = {};
+      ownedObjects.add(nextObj);
+      current[key] = nextObj;
+    } else {
+      const existingObj = existing as Record<string, unknown>;
+      if (tokenNodes.has(existingObj) && RESERVED_TOKEN_FIELDS.has(keys[i + 1])) {
+        return;
+      }
+      if (!ownedObjects.has(existingObj)) {
+        // Shallow-clone any object not created by this build (e.g. Redux token or nested value object)
+        const cloned: Record<string, unknown> = { ...existingObj };
+        ownedObjects.add(cloned);
+        if (tokenNodes.has(existingObj)) {
+          tokenNodes.add(cloned);
+        }
+        current[key] = cloned;
+      }
     }
     const next = current[key] as Record<string, unknown>;
     let children = childKeys.get(next);
@@ -41,21 +73,29 @@ function setTokenAtPath(
   const existingLeaf = current[lastKey];
   const existingChildren = childKeys.get(existingLeaf as Record<string, unknown>);
   if (existingChildren) {
+    const nextChildren = new Set<string>();
     const merged: Record<string, unknown> = {};
     existingChildren.forEach((childKey) => {
-      if (Object.prototype.hasOwnProperty.call(token, childKey)) {
-        existingChildren.delete(childKey);
-      } else {
+      if (!RESERVED_TOKEN_FIELDS.has(childKey) && !Object.prototype.hasOwnProperty.call(token, childKey)) {
         merged[childKey] = (existingLeaf as Record<string, unknown>)[childKey];
+        nextChildren.add(childKey);
       }
     });
-    Object.assign(merged, token);
-    childKeys.set(merged, existingChildren);
-    current[lastKey] = merged;
+    if (nextChildren.size > 0) {
+      Object.assign(merged, token);
+      ownedObjects.add(merged);
+      tokenNodes.add(merged);
+      childKeys.set(merged, nextChildren);
+      current[lastKey] = merged;
+    } else {
+      // Store the original token reference so React.memo(TokenButton) stays valid
+      current[lastKey] = token;
+      tokenNodes.add(token as Record<string, unknown>);
+    }
   } else {
     // Store the original token reference so React.memo(TokenButton) stays valid
     current[lastKey] = token;
-    insertedTokens.add(token as Record<string, unknown>);
+    tokenNodes.add(token as Record<string, unknown>);
   }
 }
 
@@ -134,37 +174,43 @@ export function createTokensObject(tokens: (Omit<SingleToken, 'type'> & { type?:
       }
     }
 
-    const insertedTokens = new WeakSet<Record<string, unknown>>();
+    const ownedObjects = new WeakSet<Record<string, unknown>>();
+    const tokenNodes = new WeakSet<Record<string, unknown>>();
     const childKeys = new WeakMap<Record<string, unknown>, Set<string>>();
     const obj: CreateTokensObjectResult = {};
 
     for (let i = 0; i < tokens.length; i += 1) {
       const cur = tokens[i];
-      let matchesFilter = true;
-      if (tokenFilter !== '') {
-        if (filterRegex) {
-          matchesFilter = cur.name ? filterRegex.test(cur.name.toLowerCase()) : false;
-        } else {
-          matchesFilter = cur.name ? cur.name.indexOf(tokenFilter) >= 0 : false;
-        }
-      }
-
-      if (matchesFilter) {
-        const dotIndex = cur.name.indexOf('.');
-        const firstSegment = dotIndex >= 0 ? cur.name.slice(0, dotIndex) : cur.name;
-        const propToSet = cur.type ? cur.type : transformName(firstSegment);
-
-        if (!obj[propToSet]?.values) {
-          obj[propToSet] = { values: {} };
+      if (cur && typeof cur.name === 'string') {
+        let matchesFilter = true;
+        if (tokenFilter !== '') {
+          if (filterRegex) {
+            matchesFilter = filterRegex.test(cur.name.toLowerCase());
+          } else {
+            matchesFilter = cur.name.indexOf(tokenFilter) >= 0;
+          }
         }
 
-        setTokenAtPath(
-          obj[propToSet]!.values as Record<string, unknown>,
-          cur.name,
-          cur as SingleToken,
-          insertedTokens,
-          childKeys,
-        );
+        if (matchesFilter) {
+          const dotIndex = cur.name.indexOf('.');
+          const firstSegment = dotIndex >= 0 ? cur.name.slice(0, dotIndex) : cur.name;
+          const propToSet = cur.type ? cur.type : transformName(firstSegment);
+
+          if (!obj[propToSet]?.values) {
+            const values: DeepKeyTokenMap = {};
+            ownedObjects.add(values as Record<string, unknown>);
+            obj[propToSet] = { values };
+          }
+
+          setTokenAtPath(
+            obj[propToSet]!.values as Record<string, unknown>,
+            cur.name,
+            cur as SingleToken,
+            ownedObjects,
+            tokenNodes,
+            childKeys,
+          );
+        }
       }
     }
     return obj;

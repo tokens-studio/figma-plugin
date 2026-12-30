@@ -115,4 +115,54 @@ describe('TokenListing', () => {
     await fireEvent.click(getByTestId('tokenlisting-sizing-collapse-button'));
     expect(queryByText('small')).toBeInTheDocument();
   });
+
+  it('deep-clones object and array token values when opening the edit form', async () => {
+    store.dispatch.tokenState.setCollapsedTokenTypeObj({ typography: false, boxShadow: false });
+    const typographyValue = { fontFamily: 'Inter', letterSpacing: '2%' };
+    const typographyValues = {
+      heading: {
+        name: 'heading',
+        type: TokenTypes.TYPOGRAPHY,
+        value: typographyValue,
+      },
+    };
+    const { getByText } = render(
+      <TokenListing
+        tokenKey="typography"
+        label="typography"
+        schema={tokenTypes.typography as unknown as TokenTypeSchema}
+        values={typographyValues as unknown as DeepKeyTokenMap}
+      />,
+    );
+
+    await fireEvent.click(getByText('heading'), { metaKey: true, ctrlKey: true });
+    const editedTypography = store.getState().uiState.editToken;
+    expect(editedTypography?.value).toEqual(typographyValue);
+    expect(editedTypography?.value).not.toBe(typographyValue);
+
+    const shadowValue = [{
+      x: '0', y: '2', blur: '4', spread: '0', color: '#000000', type: 'dropShadow',
+    }];
+    const shadowValues = {
+      elevation: {
+        name: 'elevation',
+        type: TokenTypes.BOX_SHADOW,
+        value: shadowValue,
+      },
+    };
+    const { getByText: getShadowText } = render(
+      <TokenListing
+        tokenKey="boxShadow"
+        label="boxShadow"
+        schema={tokenTypes.boxShadow as unknown as TokenTypeSchema}
+        values={shadowValues as unknown as DeepKeyTokenMap}
+      />,
+    );
+
+    await fireEvent.click(getShadowText('elevation'), { metaKey: true, ctrlKey: true });
+    const editedShadow = store.getState().uiState.editToken;
+    expect(editedShadow?.value).toEqual(shadowValue);
+    expect(editedShadow?.value).not.toBe(shadowValue);
+    expect((editedShadow?.value as unknown[])[0]).not.toBe(shadowValue[0]);
+  });
 });

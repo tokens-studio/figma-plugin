@@ -1,4 +1,5 @@
 import React from 'react';
+import extend from 'just-extend';
 import { useDispatch, useSelector, useStore } from 'react-redux';
 import { DeepKeyTokenMap, EditTokenObject, TokenTypeSchema } from '@/types/tokens';
 import TokenGroup from './TokenGroup/TokenGroup';
@@ -37,6 +38,9 @@ const TokenListing: React.FC<React.PropsWithChildren<React.PropsWithChildren<Pro
       if (!value) {
         if (type === TokenTypes.COLOR) value = '#';
         if (type === TokenTypes.GRADIENT) value = DEFAULT_GRADIENT_VALUE;
+      }
+      if (value && typeof value === 'object') {
+        value = Array.isArray(value) ? extend(true, [], value) : extend(true, {}, value);
       }
       dispatch.uiState.setEditToken({
         ...token,

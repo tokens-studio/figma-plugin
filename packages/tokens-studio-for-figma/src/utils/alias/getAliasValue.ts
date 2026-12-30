@@ -107,35 +107,35 @@ export function getAliasValue(
           const tokenAliasLastExcluded = tokenAliasSplitted.join('.');
           const tokenAliasSplittedLastPrevious: number = Number(tokenAliasSplitted.pop());
           const tokenAliasLastPreviousExcluded = tokenAliasSplitted.join('.');
-          const foundToken = tokensMap.get(nameToLookFor)
-            ?? (tokenAliasLastExcluded ? tokensMap.get(tokenAliasLastExcluded) : undefined)
-            ?? (tokenAliasLastPreviousExcluded ? tokensMap.get(tokenAliasLastPreviousExcluded) : undefined);
 
-          if (foundToken?.name === nameToLookFor) {
-            return getAliasValue(foundToken, tokensMap, isResolved, previousCount);
+          const exactToken = tokensMap.get(nameToLookFor);
+          if (exactToken) {
+            return getAliasValue(exactToken, tokensMap, isResolved, previousCount);
           }
 
+          const parentToken = tokenAliasLastExcluded ? tokensMap.get(tokenAliasLastExcluded) : undefined;
           if (
             !!tokenAliasSplittedLast
-            && foundToken?.name === tokenAliasLastExcluded
-            && foundToken.value?.hasOwnProperty(tokenAliasSplittedLast)
+            && parentToken
+            && parentToken.value?.hasOwnProperty(tokenAliasSplittedLast)
           ) {
-            const { value } = foundToken;
+            const { value } = parentToken;
             if (typeof value === 'object' && !Array.isArray(value)) {
               const resolvedValue = value[tokenAliasSplittedLast as keyof typeof value] as string | number;
               return getAliasValue(resolvedValue, tokensMap, isResolved, previousCount);
             }
           }
 
+          const grandparentToken = tokenAliasLastPreviousExcluded ? tokensMap.get(tokenAliasLastPreviousExcluded) : undefined;
           if (
             tokenAliasSplittedLastPrevious !== undefined
             && !!tokenAliasSplittedLast
-            && foundToken?.name === tokenAliasLastPreviousExcluded
-            && Array.isArray(foundToken?.rawValue)
-            && !!foundToken?.rawValue[tokenAliasSplittedLastPrevious]
-            && foundToken?.rawValue[tokenAliasSplittedLastPrevious].hasOwnProperty(tokenAliasSplittedLast)
+            && grandparentToken
+            && Array.isArray(grandparentToken.rawValue)
+            && !!grandparentToken.rawValue[tokenAliasSplittedLastPrevious]
+            && grandparentToken.rawValue[tokenAliasSplittedLastPrevious].hasOwnProperty(tokenAliasSplittedLast)
           ) {
-            const rawValueEntry = foundToken?.rawValue[tokenAliasSplittedLastPrevious];
+            const rawValueEntry = grandparentToken.rawValue[tokenAliasSplittedLastPrevious];
             return getAliasValue(
               rawValueEntry[tokenAliasSplittedLast as keyof typeof rawValueEntry] || tokenAliasSplittedLastPrevious,
               tokensMap,

@@ -270,9 +270,11 @@ function EditTokenForm({ resolvedTokens }: Props) {
             },
           });
         } else if (internalEditToken.value) {
-          delete internalEditToken.value[property as keyof typeof internalEditToken.value];
+          const nextValue = { ...internalEditToken.value };
+          delete nextValue[property as keyof typeof nextValue];
           setInternalEditToken({
             ...internalEditToken,
+            value: nextValue,
           });
         }
       }
