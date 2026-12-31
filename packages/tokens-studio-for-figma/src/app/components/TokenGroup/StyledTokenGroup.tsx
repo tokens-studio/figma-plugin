@@ -21,27 +21,23 @@ export const StyledTokenGroupItems = styled('div', {
   display: 'flex',
   flexDirection: 'column',
   width: '100%',
-  // need to create a class to create traversal
-  [`& ${StyledTokenGroup}`]: {
+  minWidth: 0,
+  [`& > ${StyledTokenGroup}`]: {
     position: 'relative',
+    marginLeft: '$4',
+    paddingTop: '$1',
+    // Draw the connector inside the existing indent without shifting the tokens.
     '&::before': {
-      content: '',
-      bottom: '14px',
-      top: 0,
-      left: 0,
+      content: '""',
       position: 'absolute',
-      width: '4px',
-      borderBottomLeftRadius: '$medium',
+      pointerEvents: 'none',
+      left: '-$3',
+      top: 0,
+      bottom: '14px',
+      width: '$2',
+      borderBottomLeftRadius: '$small',
       borderLeft: '1px solid $borderMuted',
       borderBottom: '1px solid $borderMuted',
-    },
-    marginLeft: '$1',
-    paddingLeft: '$3',
-    '.property-wrapper': {
-      marginBottom: 0,
-      paddingBottom: 0,
-      paddingLeft: 0,
-      borderLeft: 'none',
     },
   },
 });

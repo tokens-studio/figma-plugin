@@ -2,16 +2,57 @@
 import { createStitches } from '@stitches/react';
 import { lightFigmaTheme as lightTheme, darkFigmaTheme as darkTheme, core } from '@tokens-studio/tokens';
 
+// Keep the panel palette local to the plugin, including menus rendered in portals.
+function panelTheme(dark: boolean) {
+  const base = dark ? darkTheme : lightTheme;
+  // Use only Figma's neutral steps for filled controls and selection.
+  const hover = dark ? base.colors.borderMuted : base.colors.borderSubtle;
+  const accent = dark ? '#bba5ff' : '#6441bc';
+  const primary = dark ? '#7350cb' : '#6946c4';
+  const focus = dark ? '#bba5ff' : '#876adb';
+  const shadow = dark ? '0 8px 24px #00000052' : '0 8px 24px #0000001a';
+
+  return {
+    colors: {
+      ...base.colors,
+      // The UI kit uses this spelling for context menus. Dropdowns use borderMuted.
+      contextMenuSeperator: base.colors.contextMenuSeparator,
+      accentDefault: accent,
+      accentEmphasis: primary,
+      accentBorder: accent,
+      accentBg: dark ? '#403359' : '#eee9fc',
+      accentMuted: dark ? '#7554af' : '#c4aff9',
+      focus,
+      interactionBg: hover,
+      inputBg: base.colors.bgSubtle,
+      inputBorderRest: 'transparent',
+      buttonSecondaryBgRest: base.colors.bgSubtle,
+      buttonSecondaryBgHover: hover,
+      buttonSecondaryBorderRest: 'transparent',
+      buttonPrimaryBgRest: primary,
+      buttonPrimaryBgHover: '#5935ad',
+      buttonPrimaryBorderRest: 'transparent',
+      buttonPrimaryFg: '#ffffff',
+      buttonPrimaryMuted: dark ? '#44385d' : '#e8dffc',
+      proBg: dark ? '#402d5a' : '#e1d8ec',
+      proBorder: dark ? '#694993' : '#c2b2d8',
+      proFg: dark ? '#c2b2d8' : '#694993',
+    },
+    shadows: {
+      ...base.shadows,
+      focus: `0 0 0 2px ${focus}`,
+      focusMuted: `0 0 0 2px ${focus}`,
+      contextMenu: `0 0 0 1px ${base.colors.borderSubtle}, ${shadow}`,
+      large: shadow,
+    },
+  };
+}
+
+const lightPanel = panelTheme(false);
+
 export const stitchesInstance = createStitches({
   theme: {
-    colors: {
-      ...lightTheme.colors,
-      // TODO: We need to add these to the ui tokens.
-      proBg: '#e1d8ec',
-      proBorder: '#c2b2d8',
-      proFg: '#694993',
-    },
-    shadows: lightTheme.shadows,
+    ...lightPanel,
     ...core,
     fontWeights: {
       ...core.fontWeights,
@@ -30,11 +71,17 @@ export const stitchesInstance = createStitches({
     },
     radii: {
       ...core.radii,
+      small: '6px',
+      medium: '8px',
+      panel: '12px',
       // TODO: Add to tokens
       full: '999px',
     },
     sizes: {
       ...core.sizes,
+      controlSmall: '24px',
+      controlMedium: '28px',
+      controlLarge: '36px',
       // TODO: Add to tokens
       scrollbarWidth: '8px',
     },
@@ -45,27 +92,8 @@ const {
   createTheme, styled, css, keyframes, theme, globalCss,
 } = stitchesInstance;
 
-const lightThemeMode = createTheme('figma-light', {
-  colors: {
-    ...lightTheme.colors,
-    // TODO: We need to add these to the ui tokens.
-    proBg: '#e1d8ec',
-    proBorder: '#c2b2d8',
-    proFg: '#694993',
-  },
-  shadows: lightTheme.shadows,
-});
-
-const darkThemeMode = createTheme('figma-dark', {
-  colors: {
-    ...darkTheme.colors,
-    // TODO: We need to add these to the ui tokens.
-    proBg: '#402d5a',
-    proBorder: '#694993',
-    proFg: '#c2b2d8',
-  },
-  shadows: darkTheme.shadows,
-});
+const lightThemeMode = createTheme('figma-light', lightPanel);
+const darkThemeMode = createTheme('figma-dark', panelTheme(true));
 
 export {
   lightThemeMode, darkThemeMode, styled, css, keyframes, theme, globalCss,

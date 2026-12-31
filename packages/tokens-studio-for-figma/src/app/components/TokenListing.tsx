@@ -84,8 +84,9 @@ const TokenListing: React.FC<React.PropsWithChildren<React.PropsWithChildren<Pro
   if (!values && !showEmptyGroups) return null;
 
   return (
-    <Box css={{ borderBottom: '1px solid $borderMuted' }} data-testid={`tokenlisting-${tokenKey}`}>
+    <Box css={{ margin: '$2 $2 0' }} data-testid={`tokenlisting-${tokenKey}`}>
       <TokenListingHeading
+        hasTokens={Boolean(values)}
         onCollapse={handleSetIntCollapsed}
         showDisplayToggle={showDisplayToggle}
         tokenKey={tokenKey}
@@ -99,9 +100,8 @@ const TokenListing: React.FC<React.PropsWithChildren<React.PropsWithChildren<Pro
           <Box
             data-testid={`tokenlisting-${tokenKey}-content`}
             css={{
-              padding: '$4',
+              padding: '$2 $1 $2 $5',
               display: collapsedTokenTypeObj[tokenKey as TokenTypes] ? 'none' : 'block',
-              paddingTop: '$1',
             }}
           >
             <TokenGroup

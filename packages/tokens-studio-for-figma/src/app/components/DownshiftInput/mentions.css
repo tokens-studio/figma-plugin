@@ -24,10 +24,10 @@
 }
 
 .rc-mentions > textarea {
-  border: 1px solid var(--colors-borderMuted);
+  border: 1px solid var(--colors-inputBorderRest);
   border-right: 0;
   border-radius: 0;
-  background: transparent;
+  background: var(--colors-inputBg);
   font-size: var(--fontSizes-xsmall);
   padding-top: var(--space-2);
 }
@@ -37,7 +37,12 @@
   border-bottom-left-radius: var(--radii-small);
 }
 
-.rc-mentions > textarea:focus-within {
+.rc-mentions > textarea:enabled:hover {
+  background: var(--colors-interactionBg);
+}
+
+.rc-mentions > textarea:enabled:focus {
+  background: transparent;
   box-shadow: var(--shadows-focus);
 }
 
@@ -45,7 +50,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  top: 28;
+  top: var(--sizes-controlSmall);
   bottom: 0;
   pointer-events: none;
   font-size: 0;

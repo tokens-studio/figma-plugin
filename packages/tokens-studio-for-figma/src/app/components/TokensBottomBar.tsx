@@ -106,6 +106,7 @@ export default function TokensBottomBar({ handleError }: Props) {
           align="center"
           css={{
             padding: '$3',
+            flexWrap: 'wrap',
           }}
         >
           <Stack direction="row" gap={1} css={{ color: '$fgMuted', fontSize: '$xsmall' }}>
@@ -113,7 +114,7 @@ export default function TokensBottomBar({ handleError }: Props) {
             <GenerateDocumentationButton />
             <StylesDropdown />
           </Stack>
-          <Stack direction="row" gap={2}>
+          <Stack direction="row" gap={2} css={{ marginLeft: 'auto' }}>
             {hasDuplicates && (
               <IconButton
                 onClick={handleResolveDuplicateOpen}

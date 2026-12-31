@@ -13,6 +13,8 @@ import { UpdateMode } from '@/constants/UpdateMode';
 import useTokens from '../store/useTokens';
 import { ApplyVariablesStylesOrRawValues } from '@/constants/ApplyVariablesStyleOrder';
 
+const menuLabelStyles = { padding: '$2 $3', lineHeight: 1.4 };
+
 export default function ApplySelector() {
   const { updateMode, applyVariablesStylesOrRawValue } = useSelector(settingsStateSelector, isEqual);
   const { t } = useTranslation(['tokens']);
@@ -79,7 +81,7 @@ export default function ApplySelector() {
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
           <DropdownMenu.Content side="top" css={{ maxWidth: '350px' }}>
-            <DropdownMenu.Label>{t('applyTo.applyCurrentTokensTo')}</DropdownMenu.Label>
+            <DropdownMenu.Label css={menuLabelStyles}>{t('applyTo.applyCurrentTokensTo')}</DropdownMenu.Label>
             <DropdownMenu.RadioGroup value={updateMode}>
               <DropdownMenu.RadioItem
                 data-testid="apply-to-selection"
@@ -109,7 +111,7 @@ export default function ApplySelector() {
               </DropdownMenu.RadioItem>
             </DropdownMenu.RadioGroup>
             <DropdownMenu.Separator />
-            <DropdownMenu.Label>{t('applyTo.applyCurrentTokensAs')}</DropdownMenu.Label>
+            <DropdownMenu.Label css={menuLabelStyles}>{t('applyTo.applyCurrentTokensAs')}</DropdownMenu.Label>
             <DropdownMenu.RadioGroup value={applyVariablesStylesOrRawValue}>
               <DropdownMenu.RadioItem
                 data-testid="apply-variables-styles"

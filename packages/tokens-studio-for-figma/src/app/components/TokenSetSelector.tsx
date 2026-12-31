@@ -272,7 +272,9 @@ export default function TokenSetSelector({ saveScrollPositionSet }: { saveScroll
           </Stack>
         )}
         {uiState.onboardingExplainerSets && (
-        <OnboardingExplainer data={onboardingData} closeOnboarding={closeOnboarding} />
+          <Box css={{ padding: '0 $3 $3' }}>
+            <OnboardingExplainer data={onboardingData} closeOnboarding={closeOnboarding} />
+          </Box>
         )}
       </Box>
     </Resizable>

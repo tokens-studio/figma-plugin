@@ -10,7 +10,8 @@ import { styled } from '@/stitches.config';
 import { tokenFilterSelector } from '@/selectors';
 
 const StyledInput = styled('input', {
-  background: 'transparent',
+  background: '$inputBg',
+  minWidth: 0,
   border: 'none',
   borderRadius: '$small',
   color: '$fgDefault',
@@ -19,12 +20,14 @@ const StyledInput = styled('input', {
   height: '$controlMedium',
   paddingLeft: '$6',
   paddingRight: '$1',
+  '&:not(:placeholder-shown)': { paddingRight: '$7' },
   gap: '$2',
   '&:hover': {
-    backgroundColor: '$bgSubtle',
+    backgroundColor: '$interactionBg',
   },
   '&:focus-visible': {
     outline: 'none',
+    backgroundColor: 'transparent',
     boxShadow: '$focus',
   },
 });
@@ -55,6 +58,7 @@ const TokenFilter = () => {
       css={{
         display: 'flex',
         flexGrow: 1,
+        minWidth: 0,
         flexShrink: 1,
         flexBasis: 0,
         alignItems: 'center',
@@ -62,17 +66,19 @@ const TokenFilter = () => {
         position: 'relative',
       }}
     >
-      <Box css={{ position: 'absolute', left: '$2' }}><Search /></Box>
+      <Box css={{ position: 'absolute', left: '$2', pointerEvents: 'none' }}><Search /></Box>
       <StyledInput
         spellCheck={false}
         type="text"
         value={tokenString}
         onChange={handleChange}
+        aria-label={t('search') as string}
         placeholder={t('search') as string}
       />
       {tokenString && (
         <Box css={{ position: 'absolute', right: '$2' }}>
           <IconButton
+            aria-label={t('multiSelect.clearSearch') as string}
             onClick={handleResetSearchString}
             icon={<XCircleFillIcon />}
             css={{ color: '$fgMuted' }}

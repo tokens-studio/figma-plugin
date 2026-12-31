@@ -14,8 +14,44 @@ export const globalStyles = globalCss({
   'button[disabled]': {
     opacity: 0.5,
   },
-  'button:focus': {
-    outline: 'none',
+  'button:focus-visible': {
+    outline: '2px solid $focus',
+    outlineOffset: '-2px',
+  },
+  'body [role="menu"], body [role="listbox"]': {
+    borderRadius: '$panel',
+  },
+  // Radix menus and selects use different box sizing and padding in the UI kit.
+  // Keep the compact row height as a minimum so translated labels can wrap.
+  '[role="menu"] [role^="menuitem"], [role="listbox"] [role="option"]': {
+    boxSizing: 'border-box',
+    height: 'auto',
+    minHeight: '$controlSmall',
+    padding: '$2 $3',
+    lineHeight: 1.4,
+    borderRadius: '$medium',
+    overflowWrap: 'anywhere',
+    alignItems: 'center',
+  },
+  // Align text in checkable menus, including unchecked rows and submenus.
+  '[role="menu"]:has([role="menuitemcheckbox"]) [role="menuitem"], [role="menu"] [role^="menuitem"][aria-checked], [role="listbox"] [role="option"]':
+    {
+      position: 'relative',
+      paddingLeft: '$6',
+    },
+  '[role="menu"] [role^="menuitem"][aria-checked] > span[data-state]': {
+    top: 0,
+    bottom: 0,
+    left: '$2',
+    width: '$5',
+    alignItems: 'center',
+  },
+  '[role="menu"] [role="separator"]': {
+    margin: '$1 $2',
+  },
+  'input::placeholder, textarea::placeholder': {
+    color: '$fgMuted',
+    opacity: 1,
   },
   'textarea.input, select.input, input.input': {
     outline: 'none',
@@ -98,7 +134,9 @@ export const globalStyles = globalCss({
     marginBottom: '$3',
   },
   '.ReactModal__Content': {
-    backgroundColor: '$bgDefault !important',
+    backgroundColor: '$bgSurface !important',
+    borderRadius: '$panel !important',
+    boxShadow: '$large',
     border: '1px solid !important',
     borderColor: '$borderMuted !important',
     overflowX: 'hidden !important',

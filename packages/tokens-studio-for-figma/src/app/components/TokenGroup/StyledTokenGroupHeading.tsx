@@ -1,5 +1,17 @@
 import { IconButton } from '@tokens-studio/ui';
+import { NavArrowDown } from 'iconoir-react';
 import { styled } from '@/stitches.config';
+
+export const GroupChevron = styled(NavArrowDown, {
+  width: '$4',
+  height: '$4',
+  flexShrink: 0,
+  variants: {
+    collapsed: {
+      true: { transform: 'rotate(-90deg)' },
+    },
+  },
+});
 
 export const StyledTokenGroupAddIcon = styled(IconButton, {
   opacity: 0,
@@ -12,7 +24,7 @@ export const StyledTokenGroupHeading = styled('div', {
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'space-between',
-  '&:hover, &:focus': {
+  '&:hover, &:focus-within': {
     [`& ${StyledTokenGroupAddIcon}`]: {
       opacity: 1,
     },
@@ -22,46 +34,24 @@ export const StyledTokenGroupHeading = styled('div', {
 export const StyledTokenGroupHeadingCollapsable = styled('button', {
   display: 'flex',
   alignItems: 'center',
-  padding: '$1 $2',
+  minHeight: '$controlSmall',
+  minWidth: 0,
+  padding: '0 $2',
   marginLeft: '-$2',
-  gap: '$2',
+  overflowWrap: 'anywhere',
   borderRadius: '$small',
-  '&:hover, &:focus': {
-    backgroundColor: '$bgSubtle',
-    boxShadow: 'none',
-    border: 'none',
-    [`+ ${StyledTokenGroupAddIcon}`]: {
-      opacity: 1,
-    },
-  },
-  '> svg': {
-    opacity: 0.5,
-  },
-  variants: {
-    collapsed: {
-      true: {
-        opacity: 0.75,
-      },
-    },
-  },
+  '&:hover': { backgroundColor: '$bgSubtle' },
 });
 
 export const StyledTokenGroupHeadingButton = styled('button', {
   display: 'flex',
   alignItems: 'center',
-  width: '100%',
-  height: '100%',
-  padding: '$4',
+  flex: 1,
+  minWidth: 0,
+  minHeight: '$controlMedium',
+  padding: '$1 $2',
+  textAlign: 'left',
+  overflowWrap: 'anywhere',
   gap: '$2',
-  '&:hover, &:focus': {
-    backgroundColor: '$bgSubtle',
-    outline: 'none',
-  },
-  variants: {
-    isCollapsed: {
-      true: {
-        opacity: 0.5,
-      },
-    },
-  },
+  borderRadius: '$small',
 });

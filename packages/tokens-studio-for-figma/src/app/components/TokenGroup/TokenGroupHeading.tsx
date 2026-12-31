@@ -9,8 +9,9 @@ import {
   editProhibitedSelector,
   activeTokenSetSelector,
 } from '@/selectors';
-import { IconCollapseArrow, IconExpandArrow, IconAdd } from '@/icons';
+import { IconAdd } from '@/icons';
 import {
+  GroupChevron,
   StyledTokenGroupHeading,
   StyledTokenGroupAddIcon,
   StyledTokenGroupHeadingCollapsable,
@@ -107,49 +108,50 @@ export function TokenGroupHeading({
   return (
     <>
       <StyledTokenGroupHeading>
-        <StyledTokenGroupHeadingCollapsable
-          collapsed={collapsed.includes(path)}
-          data-testid={`tokenlisting-group-${path}`}
-          type="button"
-        >
-          <ContextMenu>
-            <ContextMenu.Trigger data-testid={`group-heading-${path}-${label}-${id}`} onClick={handleToggleCollapsed}>
+        <ContextMenu>
+          <StyledTokenGroupHeadingCollapsable
+            aria-expanded={!collapsed.includes(path)}
+            data-testid={`tokenlisting-group-${path}`}
+            type="button"
+            onClick={handleToggleCollapsed}
+          >
+            <ContextMenu.Trigger data-testid={`group-heading-${path}-${label}-${id}`}>
               <Stack direction="row" gap={2} align="center" css={{ color: '$fgMuted' }}>
-                {collapsed.includes(path) ? <IconCollapseArrow /> : <IconExpandArrow />}
-                <Heading muted size="small">
+                <Heading muted size="small" css={{ fontSize: '$xsmall' }}>
                   {label}
                 </Heading>
+                <GroupChevron collapsed={collapsed.includes(path)} />
               </Stack>
             </ContextMenu.Trigger>
-            <ContextMenu.Portal>
-              <ContextMenu.Content>
-                <ContextMenu.Item disabled={!canEdit} onSelect={handleRename}>
-                  {t('rename')}
-                </ContextMenu.Item>
-                <ContextMenu.Item disabled={!canEdit} onSelect={handleDuplicate}>
-                  {t('duplicate')}
-                </ContextMenu.Item>
-                <ContextMenu.Item disabled={!canEdit} onSelect={handleDelete}>
-                  {t('delete')}
-                </ContextMenu.Item>
-                <ContextMenu.Separator />
-                <ContextMenu.Item onSelect={handleGenerateDocumentation}>
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '8px',
-                      width: '100%',
-                    }}
-                  >
-                    {t('generateDocumentation')}
-                    <ProBadge compact campaign="tokengroup-context-menu" />
-                  </div>
-                </ContextMenu.Item>
-              </ContextMenu.Content>
-            </ContextMenu.Portal>
-          </ContextMenu>
-        </StyledTokenGroupHeadingCollapsable>
+          </StyledTokenGroupHeadingCollapsable>
+          <ContextMenu.Portal>
+            <ContextMenu.Content>
+              <ContextMenu.Item disabled={!canEdit} onSelect={handleRename}>
+                {t('rename')}
+              </ContextMenu.Item>
+              <ContextMenu.Item disabled={!canEdit} onSelect={handleDuplicate}>
+                {t('duplicate')}
+              </ContextMenu.Item>
+              <ContextMenu.Item disabled={!canEdit} onSelect={handleDelete}>
+                {t('delete')}
+              </ContextMenu.Item>
+              <ContextMenu.Separator />
+              <ContextMenu.Item onSelect={handleGenerateDocumentation}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    width: '100%',
+                  }}
+                >
+                  {t('generateDocumentation')}
+                  <ProBadge compact campaign="tokengroup-context-menu" />
+                </div>
+              </ContextMenu.Item>
+            </ContextMenu.Content>
+          </ContextMenu.Portal>
+        </ContextMenu>
 
         <RenameTokenGroupModal
           isOpen={showRenameTokenGroupModal}
