@@ -82,4 +82,11 @@ describe('validateStudioTokensExtensions', () => {
     const validatedTokens = validateStudioTokensExtensions(tokens.valid as SingleToken);
     expect(validatedTokens).toEqual(output.valid.$extensions['studio.tokens']);
   });
+
+  it.each([null, undefined, 'text', 7, true])('returns undefined when studio.tokens is %p', (studioTokens) => {
+    const token = {
+      name: 'a', value: '1', type: 'number', $extensions: { 'studio.tokens': studioTokens },
+    } as any;
+    expect(validateStudioTokensExtensions(token)).toBeUndefined();
+  });
 });
