@@ -68,14 +68,16 @@ export default function TokenListingHeading({
         onClick={onCollapse}
         data-testid={`tokenlisting-${tokenKey}-collapse-button`}
       >
-        <Tooltip label={`Alt + Click ${t('toggle')}`}>
-          <Box css={{ display: 'flex', color: '$fgMuted', visibility: hasTokens ? 'visible' : 'hidden' }}>
-            <GroupChevron collapsed={isCollapsed} />
-          </Box>
-        </Tooltip>
         <Heading size="small" css={{ color: hasTokens ? '$fgDefault' : '$fgMuted', fontWeight: hasTokens ? 600 : 400 }}>
           {label}
         </Heading>
+        {hasTokens && (
+          <Tooltip label={`Alt + Click ${t('toggle')}`}>
+            <Box css={{ display: 'flex', color: '$fgMuted' }}>
+              <GroupChevron collapsed={isCollapsed} />
+            </Box>
+          </Tooltip>
+        )}
         {isPro ? <ProBadge campaign={`${tokenKey}-listing`} /> : null}
       </StyledTokenGroupHeadingButton>
       <Box css={{ display: 'flex', gap: '$1', alignItems: 'center' }}>

@@ -100,7 +100,7 @@ const TokenListing: React.FC<React.PropsWithChildren<React.PropsWithChildren<Pro
           <Box
             data-testid={`tokenlisting-${tokenKey}-content`}
             css={{
-              padding: '$2 $3',
+              padding: '$2 $1 $2 $5',
               display: collapsedTokenTypeObj[tokenKey as TokenTypes] ? 'none' : 'block',
             }}
           >

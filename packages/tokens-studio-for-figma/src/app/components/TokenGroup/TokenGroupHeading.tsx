@@ -117,10 +117,10 @@ export function TokenGroupHeading({
           >
             <ContextMenu.Trigger data-testid={`group-heading-${path}-${label}-${id}`}>
               <Stack direction="row" gap={2} align="center" css={{ color: '$fgMuted' }}>
-                <GroupChevron collapsed={collapsed.includes(path)} />
                 <Heading muted size="small" css={{ fontSize: '$xsmall' }}>
                   {label}
                 </Heading>
+                <GroupChevron collapsed={collapsed.includes(path)} />
               </Stack>
             </ContextMenu.Trigger>
           </StyledTokenGroupHeadingCollapsable>
