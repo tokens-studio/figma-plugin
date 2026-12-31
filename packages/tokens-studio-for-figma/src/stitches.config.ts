@@ -5,51 +5,35 @@ import { lightFigmaTheme as lightTheme, darkFigmaTheme as darkTheme, core } from
 // Keep the panel palette local to the plugin, including menus rendered in portals.
 function panelTheme(dark: boolean) {
   const base = dark ? darkTheme : lightTheme;
-  const ink = dark ? '#ebedf1' : '#262a33';
-  const tint = (amount: number) => `color-mix(in srgb, ${ink} ${amount}%, transparent)`;
-  const raised = dark ? '#282a31' : '#ffffff';
+  // Use only Figma's neutral steps for filled controls and selection.
+  const hover = dark ? base.colors.borderMuted : base.colors.borderSubtle;
   const accent = dark ? '#bba5ff' : '#6441bc';
   const primary = dark ? '#7350cb' : '#6946c4';
   const focus = dark ? '#bba5ff' : '#876adb';
-  const shadow = dark ? '0 8px 24px #00000052' : '0 8px 24px #262a331a';
+  const shadow = dark ? '0 8px 24px #00000052' : '0 8px 24px #0000001a';
 
   return {
     colors: {
       ...base.colors,
-      fgDefault: ink,
-      fgMuted: dark ? '#b2b5bf' : '#606470',
-      fgSubtle: dark ? '#a4a8b4' : '#666a75',
-      bgCanvas: dark ? '#191a1f' : '#f7f8fa',
-      bgDefault: dark ? '#202127' : '#ffffff',
-      bgSurface: raised,
-      bgSubtle: dark ? '#2c2e36' : '#f2f3f6',
-      borderMuted: tint(9),
-      borderSubtle: tint(7),
+      // The UI kit uses this spelling for context menus. Dropdowns use borderMuted.
+      contextMenuSeperator: base.colors.contextMenuSeparator,
       accentDefault: accent,
       accentEmphasis: primary,
       accentBorder: accent,
       accentBg: dark ? '#403359' : '#eee9fc',
       accentMuted: dark ? '#7554af' : '#c4aff9',
       focus,
-      interactionBg: tint(10),
-      inputBg: tint(6),
+      interactionBg: hover,
+      inputBg: base.colors.bgSubtle,
       inputBorderRest: 'transparent',
-      buttonSecondaryBgRest: tint(6),
-      buttonSecondaryBgHover: tint(10),
+      buttonSecondaryBgRest: base.colors.bgSubtle,
+      buttonSecondaryBgHover: hover,
       buttonSecondaryBorderRest: 'transparent',
-      buttonSecondaryFg: ink,
       buttonPrimaryBgRest: primary,
       buttonPrimaryBgHover: '#5935ad',
       buttonPrimaryBorderRest: 'transparent',
       buttonPrimaryFg: '#ffffff',
       buttonPrimaryMuted: dark ? '#44385d' : '#e8dffc',
-      contextMenuBg: raised,
-      contextMenuBgHover: tint(10),
-      contextMenuBorder: tint(9),
-      contextMenuSeparator: tint(9),
-      contextMenuFg: ink,
-      contextMenuFgMuted: dark ? '#b2b5bf' : '#606470',
-      contextMenuFgDisabled: tint(48),
       proBg: dark ? '#402d5a' : '#e1d8ec',
       proBorder: dark ? '#694993' : '#c2b2d8',
       proFg: dark ? '#c2b2d8' : '#694993',
@@ -58,7 +42,7 @@ function panelTheme(dark: boolean) {
       ...base.shadows,
       focus: `0 0 0 2px ${focus}`,
       focusMuted: `0 0 0 2px ${focus}`,
-      contextMenu: `0 0 0 1px ${tint(9)}, ${shadow}`,
+      contextMenu: `0 0 0 1px ${base.colors.borderSubtle}, ${shadow}`,
       large: shadow,
     },
   };

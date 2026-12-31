@@ -47,7 +47,6 @@ export const globalStyles = globalCss({
     alignItems: 'center',
   },
   '[role="menu"] [role="separator"]': {
-    backgroundColor: '$contextMenuSeparator',
     margin: '$1 $2',
   },
   'input::placeholder, textarea::placeholder': {

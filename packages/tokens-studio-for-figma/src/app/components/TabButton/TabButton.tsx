@@ -33,8 +33,19 @@ const StyledButton = styled('button', {
   color: '$fgMuted',
   whiteSpace: 'nowrap',
   textOverflow: 'ellipsis',
-  '&:not(:disabled):hover': {
-    backgroundColor: '$inputBg',
+  // Inset only the paint. The full button remains clickable and focusable.
+  position: 'relative',
+  isolation: 'isolate',
+  '&::before': {
+    content: '""',
+    position: 'absolute',
+    inset: '$1',
+    borderRadius: '$small',
+    pointerEvents: 'none',
+    zIndex: -1,
+  },
+  '&:not(:disabled):not([data-active="true"]):hover': {
+    '&::before': { backgroundColor: '$inputBg' },
     color: '$fgDefault',
   },
   '> svg': {
@@ -46,12 +57,16 @@ const StyledButton = styled('button', {
   },
   variants: {
     isActive: {
-      true: { color: '$fgDefault', backgroundColor: '$interactionBg' },
+      true: {
+        color: '$fgDefault',
+        '&::before': { backgroundColor: '$interactionBg' },
+      },
     },
     small: {
       true: {
         padding: '0 $2',
         minHeight: '$controlSmall',
+        '&::before': { inset: 0 },
       },
     },
   },
