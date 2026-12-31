@@ -51,10 +51,16 @@ export const StyledTokenButton = styled('button', {
     displayType: {
       LIST: {
         width: '100%',
-        borderRadius: '$medium',
+        margin: 0,
+        borderRadius: '$small',
         backgroundColor: 'transparent',
         [`& ${StyledTokenButtonText}`]: {
           justifyContent: 'flex-start',
+          minHeight: '$controlSmall',
+          padding: '$1 $2',
+          gap: '$3',
+          overflowWrap: 'anywhere',
+          '&::before': { width: '$5', height: '$5' },
         },
       },
       GRID: {

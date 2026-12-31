@@ -2,24 +2,19 @@ import React from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
 import { IconButton, Heading } from '@tokens-studio/ui';
-import {
-  IconCollapseArrow, IconExpandArrow, IconList, IconGrid, IconAdd,
-} from '@/icons';
-import {
-  activeTokenSetReadOnlySelector,
-  displayTypeSelector,
-  editProhibitedSelector,
-} from '@/selectors';
+import { IconList, IconGrid, IconAdd } from '@/icons';
+import { activeTokenSetReadOnlySelector, displayTypeSelector, editProhibitedSelector } from '@/selectors';
 import ProBadge from './ProBadge';
 import { Dispatch } from '../store';
 import Tooltip from './Tooltip';
 import Box from './Box';
 import Stack from './Stack';
-import { StyledTokenGroupHeadingButton } from './TokenGroup/StyledTokenGroupHeading';
+import { GroupChevron, StyledTokenGroupHeadingButton } from './TokenGroup/StyledTokenGroupHeading';
 import { useIsProUser } from '../hooks/useIsProUser';
 
 type Props = {
   isCollapsed: boolean;
+  hasTokens: boolean;
   isPro?: boolean;
   showNewForm: (options: { name?: string }) => void;
   label: string;
@@ -31,6 +26,7 @@ type Props = {
 export default function TokenListingHeading({
   isPro,
   isCollapsed,
+  hasTokens,
   showNewForm,
   label,
   tokenKey,
@@ -54,23 +50,39 @@ export default function TokenListingHeading({
   const { t } = useTranslation(['tokens']);
 
   return (
-    <Stack direction="row" align="center" justify="between" gap={4}>
+    <Stack
+      direction="row"
+      align="center"
+      justify="between"
+      gap={1}
+      css={{
+        borderRadius: '$medium',
+        paddingRight: '$1',
+        backgroundColor: hasTokens ? '$bgSubtle' : 'transparent',
+        '&:hover': { backgroundColor: '$bgSubtle' },
+      }}
+    >
       <StyledTokenGroupHeadingButton
-        isCollapsed={isCollapsed}
+        aria-expanded={hasTokens ? !isCollapsed : undefined}
         type="button"
         onClick={onCollapse}
         data-testid={`tokenlisting-${tokenKey}-collapse-button`}
       >
         <Tooltip label={`Alt + Click ${t('toggle')}`}>
-          <Box css={{ padding: '$2', margin: '-$2' }}>{isCollapsed ? <IconCollapseArrow /> : <IconExpandArrow />}</Box>
+          <Box css={{ display: 'flex', color: '$fgMuted', visibility: hasTokens ? 'visible' : 'hidden' }}>
+            <GroupChevron collapsed={isCollapsed} />
+          </Box>
         </Tooltip>
-        <Heading size="small">{label}</Heading>
+        <Heading size="small" css={{ color: hasTokens ? '$fgDefault' : '$fgMuted', fontWeight: hasTokens ? 600 : 400 }}>
+          {label}
+        </Heading>
         {isPro ? <ProBadge campaign={`${tokenKey}-listing`} /> : null}
       </StyledTokenGroupHeadingButton>
       <Box css={{ display: 'flex', gap: '$1', alignItems: 'center' }}>
         {showDisplayToggle && (
           <IconButton
             icon={displayType === 'GRID' ? <IconList /> : <IconGrid />}
+            aria-label={displayType === 'GRID' ? t('showAsList') : t('showAsGrid')}
             tooltip={displayType === 'GRID' ? t('showAsList') : t('showAsGrid')}
             onClick={handleToggleDisplayType}
             variant="invisible"
@@ -79,6 +91,7 @@ export default function TokenListingHeading({
         )}
 
         <IconButton
+          aria-label={`${t('addNew')} ${label}`}
           data-testid="button-add-new-token"
           disabled={editProhibited || activeTokenSetReadOnly || (isPro && !isProUser)}
           icon={<IconAdd />}

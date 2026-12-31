@@ -9,6 +9,9 @@ import { store } from '../store';
 import tokenTypes from '@/config/tokenType.defs.json';
 import { EditTokenFormStatus } from '@/constants/EditTokenFormStatus';
 
+// The package also loads Cypress's global Chai assertions.
+declare const expect: jest.Expect;
+
 const key = 'sizing';
 const schema = {
   label: 'Sizing',
@@ -52,7 +55,10 @@ describe('TokenListing', () => {
       schema={schema as TokenTypeSchema}
       values={values as DeepKeyTokenMap}
     />);
-    await fireEvent.click(getByTestId('tokenlisting-sizing-collapse-button'));
+    const toggle = getByTestId('tokenlisting-sizing-collapse-button');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
     const { collapsedTokenTypeObj } = store.getState().tokenState;
     expect(collapsedTokenTypeObj.sizing).toBe(true);
   });
