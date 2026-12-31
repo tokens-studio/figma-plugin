@@ -1,4 +1,5 @@
 import { AnyTokenList, SingleToken } from '@/types/tokens';
+import { isNamedToken } from '@/utils/isNamedToken';
 
 export enum ErrorType {
   UniqueToken = 'uniqueToken',
@@ -22,7 +23,7 @@ const getRenamedChildGroups = (newPrefix, oldPrefix, tokens) => {
   const childGroups = new Set();
 
   tokens.forEach((token) => {
-    if (token.name.startsWith(oldPrefixWithDot)) {
+    if (token.name?.startsWith(oldPrefixWithDot)) {
       const childGroup = getGroupName(token.name.replace(oldPrefixWithDot, newPrefixWithDot));
       childGroups.add(childGroup);
     }
@@ -36,7 +37,7 @@ export function validateRenameGroupName(tokensInParent, type, oldName, newName) 
     return { type: ErrorType.EmptyGroupName };
   }
   const tokensToRename = tokensInParent
-    .filter((token) => token.name.startsWith(oldName) && token.type === type)
+    .filter((token) => token.name?.startsWith(oldName) && token.type === type)
     .map((filteredToken) => ({
       oldName: filteredToken.name,
       newName: filteredToken.name.replace(oldName, newName),
@@ -56,7 +57,7 @@ export function validateRenameGroupName(tokensInParent, type, oldName, newName) 
     return token;
   });
 
-  let possibleDuplicates = newTokensAfterRename.filter((a) => (newTokensAfterRename.filter((b) => a.name === b.name).length > 1) && existingTokensAfterRename.some((t) => t.name === a.name && t.type === a.type && t.value === a.value));
+  let possibleDuplicates = newTokensAfterRename.filter((a) => isNamedToken(a) && (newTokensAfterRename.filter((b) => a.name === b.name).length > 1) && existingTokensAfterRename.some((t) => t.name === a.name && t.type === a.type && t.value === a.value));
   possibleDuplicates = [...new Map(possibleDuplicates.map((item) => [item.name, item])).values()];
 
   const foundOverlappingTokens = (newName !== oldName) && tokensInParent.filter((token) => [newName, ...renamedChildGroupNames].includes(token.name));
@@ -87,7 +88,7 @@ export function validateDuplicateGroupName(tokens, selectedTokenSets, activeToke
   if (!tokens[activeTokenSet]) {
     return null;
   }
-  const selectedTokenGroup = tokens[activeTokenSet].filter((token) => (token.name.startsWith(`${oldName}.`) && token.type === type));
+  const selectedTokenGroup = tokens[activeTokenSet].filter((token) => (token.name?.startsWith(`${oldName}.`) && token.type === type));
   const newTokenGroup = selectedTokenGroup.map((token) => {
     const { name, ...rest } = token;
     const duplicatedTokenGroupName = token.name.replace(oldName, newName);
@@ -111,7 +112,7 @@ export function validateDuplicateGroupName(tokens, selectedTokenSets, activeToke
       const newTokensAfterDuplicate = newTokens[setKey];
       const existingTokensAfterRename = tokens[setKey];
 
-      let overlappingTokens = newTokensAfterDuplicate.filter((a) => (newTokensAfterDuplicate.filter((b) => a.name === b.name).length > 1) && existingTokensAfterRename.some((t) => t.name === a.name && t.type === a.type && t.value === a.value));
+      let overlappingTokens = newTokensAfterDuplicate.filter((a) => isNamedToken(a) && (newTokensAfterDuplicate.filter((b) => a.name === b.name).length > 1) && existingTokensAfterRename.some((t) => t.name === a.name && t.type === a.type && t.value === a.value));
       overlappingTokens = [...new Map(overlappingTokens?.map((item) => [item.name, item])).values()];
       if (overlappingTokens?.length > 0) {
         acc[setKey] = overlappingTokens;

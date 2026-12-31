@@ -331,7 +331,7 @@ export default function useTokens() {
           const tokensInParent = tokens[activeTokenSet] ?? [];
           const tokensToRename: TokenToRename[] = [];
           tokensInParent.map((token) => {
-            if (token.name.startsWith(oldGroupName) && token.type === type) {
+            if (token.name?.startsWith(oldGroupName) && token.type === type) {
               tokensToRename.push({
                 oldName: token.name,
                 newName: token.name.replace(`${oldGroupName}`, `${newGroupName}`),
@@ -351,7 +351,7 @@ export default function useTokens() {
           track('renameStylesInTokenGroup', { newGroupName, oldGroupName });
           const tokensInParent = tokens[activeTokenSet] ?? [];
           const tokensToRename = tokensInParent
-            .filter((token) => token.name.startsWith(oldGroupName) && token.type === type)
+            .filter((token) => token.name?.startsWith(oldGroupName) && token.type === type)
             .map((filteredToken) => ({
               oldName: filteredToken.name,
               newName: filteredToken.name.replace(oldGroupName, newGroupName),

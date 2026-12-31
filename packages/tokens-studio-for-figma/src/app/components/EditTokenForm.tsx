@@ -142,7 +142,7 @@ function EditTokenForm({ resolvedTokens }: Props) {
     () => resolvedTokens
       .filter((token) => token.internal__Parent === activeTokenSet)
       .filter((token) => token.name !== internalEditToken?.initialName)
-      .find((token) => token.name.startsWith(`${internalEditToken?.name}.`)),
+      .find((token) => token.name?.startsWith(`${internalEditToken?.name}.`)),
     [internalEditToken, resolvedTokens, activeTokenSet],
   );
 

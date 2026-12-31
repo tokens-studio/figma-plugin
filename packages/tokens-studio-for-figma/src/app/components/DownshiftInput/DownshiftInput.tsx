@@ -26,6 +26,7 @@ import fuzzySearch from '@/utils/fuzzySearch';
 import MentionsInput from './MentionInput';
 import getResolvedText from '@/utils/getResolvedTextValue';
 import { getColorSwatchStyle } from '@/utils/color/getColorSwatchStyle';
+import { isNamedToken } from '@/utils/isNamedToken';
 
 type SearchField = 'Tokens' | 'Fonts' | 'Weights';
 
@@ -108,12 +109,12 @@ export const DownshiftInput: React.FunctionComponent<React.PropsWithChildren<Rea
       let initialFilteredValues: ResolveTokenValuesResult[] = [];
       if (isDocumentationType(type as Properties)) {
         initialFilteredValues = resolvedTokens
-          .filter((token: SingleToken) => token.name.toLowerCase() !== initialName?.toLowerCase()).sort((a, b) => (
+          .filter((token: SingleToken) => isNamedToken(token) && token.name.toLowerCase() !== initialName?.toLowerCase()).sort((a, b) => (
             a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
           ));
       } else {
         initialFilteredValues = resolvedTokens
-          .filter((token: SingleToken) => referenceTokenTypes.includes(token?.type) && token.name.toLowerCase() !== initialName?.toLowerCase()).sort((a, b) => (
+          .filter((token: SingleToken) => isNamedToken(token) && referenceTokenTypes.includes(token?.type) && token.name.toLowerCase() !== initialName?.toLowerCase()).sort((a, b) => (
             a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
           ));
       }

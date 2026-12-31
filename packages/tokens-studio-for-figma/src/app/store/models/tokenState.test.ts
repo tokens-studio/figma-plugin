@@ -1352,6 +1352,28 @@ describe('editToken', () => {
     });
   });
 
+  it('can rename, duplicate and delete a group when the set contains a token without a name', async () => {
+    const nameless = { value: '1', type: 'sizing' };
+    const group = { parent: 'nameless', type: 'sizing' };
+    const names = () => store.getState().tokenState.tokens.nameless.map((token) => token.name);
+    store.dispatch.tokenState.setTokens({
+      nameless: [nameless, { name: 'a.one', value: '2', type: 'sizing' }] as any,
+    });
+
+    await store.dispatch.tokenState.renameTokenGroup({
+      ...group, path: '', oldName: 'a', newName: 'b',
+    });
+    expect(names()).toEqual([undefined, 'b.one']);
+
+    await store.dispatch.tokenState.duplicateTokenGroup({
+      ...group, path: '', oldName: 'b', newName: 'c', tokenSets: ['nameless'],
+    });
+    expect(names()).toEqual([undefined, 'b.one', 'c.one']);
+
+    await store.dispatch.tokenState.deleteTokenGroup({ ...group, path: 'b' });
+    expect(names()).toEqual([undefined, 'c.one']);
+  });
+
   it('can rename token group', () => {
     store.dispatch.tokenState.renameTokenGroup({
       newName: 'text',

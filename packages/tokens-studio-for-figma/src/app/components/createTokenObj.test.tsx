@@ -111,6 +111,11 @@ const baseTokens = {
 describe('createTokenObj', () => {
   it('creates a token object', () => expect(createTokensObject(baseTokens.input)).toEqual(baseTokens.output));
 
+  it.each(['', 'colors'])('skips tokens without a name (filter "%s")', (filter) => {
+    const nameless = [{ value: '#fff', type: TokenTypes.COLOR }, { name: null, value: '1' }] as any[];
+    expect(createTokensObject([...nameless, ...baseTokens.input], filter)).toEqual(createTokensObject(baseTokens.input, filter));
+  });
+
   it('should transform name', () => {
     const tokenNames = [
       {

@@ -3,6 +3,7 @@ import extend from 'just-extend';
 import tokenTypes from '../../config/tokenType.defs.json';
 import { DeepKeyTokenMap, SingleToken, TokenTypeSchema } from '@/types/tokens';
 import { TokenTypes } from '@/constants/TokenTypes';
+import { isNamedToken } from '@/utils/isNamedToken';
 
 type CreateTokensObjectResult = Partial<Record<TokenTypes, {
   values: DeepKeyTokenMap
@@ -70,7 +71,7 @@ export function appendTypeToToken(token: Omit<SingleToken, 'type'> & { type?: To
 // Creates a tokens object so that tokens are displayed in groups in the UI.
 export function createTokensObject(tokens: (Omit<SingleToken, 'type'> & { type?: TokenTypes; })[], tokenFilter = '') {
   if (tokens.length > 0) {
-    const obj = tokens.reduce<CreateTokensObjectResult>((acc, cur) => {
+    const obj = tokens.filter(isNamedToken).reduce<CreateTokensObjectResult>((acc, cur) => {
       let hasSubstring:boolean = false;
       try {
         hasSubstring = cur.name?.toLowerCase().search(tokenFilter?.toLowerCase()) >= 0;

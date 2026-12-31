@@ -13,6 +13,7 @@ import {
 } from '@/selectors';
 import { TokenSetStatus } from '@/constants/TokenSetStatus';
 import { isEqual } from '@/utils/isEqual';
+import { isNamedToken } from '@/utils/isNamedToken';
 import {
   findOrderableTargetIndexesInTokenSetTreeList,
   tokenSetListToTree, TreeItem,
@@ -69,7 +70,7 @@ export default function TokenSetTree({
     const tokenCountMap = new Map<string, number>();
 
     Object.entries(tokens).forEach(([setName, setContent]) => {
-      const matchingTokens = setContent.filter((token) => token.name.toLowerCase().includes(tokenFilter.toLowerCase()));
+      const matchingTokens = setContent.filter((token) => isNamedToken(token) && token.name.toLowerCase().includes(tokenFilter.toLowerCase()));
 
       const setNameMatches = setName.toLowerCase().includes(tokenFilter.toLowerCase());
 

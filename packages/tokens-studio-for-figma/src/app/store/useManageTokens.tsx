@@ -231,7 +231,7 @@ export default function useManageTokens() {
     });
     const tokensInParent = tokens[activeTokenSet] ?? [];
     const tokensToRename = tokensInParent
-      .filter((token) => token.name.startsWith(oldName) && token.type === type)
+      .filter((token) => token.name?.startsWith(oldName) && token.type === type)
       .map((filteredToken) => ({
         oldName: filteredToken.name,
         newName: filteredToken.name.replace(oldName, newName),
