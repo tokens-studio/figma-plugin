@@ -1,26 +1,57 @@
 import React from 'react';
-import { InfoCircledIcon, Cross1Icon } from '@radix-ui/react-icons';
+import { Cross1Icon } from '@radix-ui/react-icons';
+import { ArrowUpRight, LightBulb } from 'iconoir-react';
 import { useTranslation } from 'react-i18next';
-import {
-  Link, IconButton, Heading, Box, Stack,
-} from '@tokens-studio/ui';
+import { IconButton } from '@tokens-studio/ui';
 import { styled } from '@/stitches.config';
 
-const StyledInfoIconButton = styled(InfoCircledIcon, {
-  color: '$accentDefault',
+const Tip = styled('aside', {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '$2',
+  padding: '$3',
+  backgroundColor: '$bgSubtle',
+  borderRadius: '$medium',
+  fontSize: '$xsmall',
+  lineHeight: 1.45,
+  overflowWrap: 'anywhere',
+  color: '$fgMuted',
+  minWidth: 0,
 });
 
-const StyledTextPlan = styled('p', {
-  fontWeight: '$sansRegular',
-  color: '$fgDefault',
-  fontSize: '$xsmall',
+const TipHeader = styled('div', {
+  display: 'flex',
+  alignItems: 'center',
+  gap: '$2',
+  margin: '-$2 -$2 0 0',
+  '& > svg': { color: '$accentDefault', flexShrink: 0 },
+  '& > h3': {
+    flex: 1, fontSize: 'inherit', margin: 0, color: '$fgDefault', fontWeight: 600,
+  },
+  '& > button': { flexShrink: 0 },
+});
+
+const LearnMore = styled('a', {
+  display: 'inline-flex',
+  alignSelf: 'flex-start',
+  maxWidth: '100%',
+  alignItems: 'center',
+  gap: '$1',
+  color: '$accentDefault',
+  fontWeight: '$sansBold',
+  minHeight: '$controlSmall',
+  marginBottom: '-$2',
+  borderRadius: '$small',
+  '&:hover': { textDecoration: 'underline' },
+  '&:focus-visible': { outline: '2px solid $focus' },
+  '& > svg': { flexShrink: 0 },
 });
 
 type Props = {
   data: {
-    title: string,
-    text: string,
-    url: string,
+    title: string;
+    text: string;
+    url: string;
   };
   closeOnboarding: () => void;
 };
@@ -28,25 +59,24 @@ type Props = {
 export default function OnboardingExplainer({ data, closeOnboarding }: Props) {
   const { t } = useTranslation(['general']);
   return (
-    <Box css={data.title === 'Sets' ? {
-      display: 'flex', flexDirection: 'column', gap: '$2', padding: '$4', borderTop: '1px solid $borderMuted', borderBottom: '1px solid $borderMuted',
-    } : {
-      display: 'flex', flexDirection: 'column', gap: '$2', padding: '$4', border: '1px solid $borderSubtle', borderRadius: '$medium',
-    }}
-    >
-      <Stack direction="row" gap={2} justify="between">
-        <Stack direction="row" justify="between" gap={2} align="center">
-          <StyledInfoIconButton />
-          <Heading size="small">{data.title}</Heading>
-        </Stack>
-        <IconButton variant="invisible" size="small" data-testid="closeButton" onClick={closeOnboarding} icon={<Cross1Icon />} />
-      </Stack>
-      <StyledTextPlan>
-        {data.text}
-      </StyledTextPlan>
-      <Link href={data.url} target="_blank" rel="noreferrer">
+    <Tip aria-label={data.title}>
+      <TipHeader>
+        <LightBulb width={14} height={14} aria-hidden />
+        <h3>{data.title}</h3>
+        <IconButton
+          variant="invisible"
+          size="small"
+          aria-label={t('close')}
+          data-testid="closeButton"
+          onClick={closeOnboarding}
+          icon={<Cross1Icon width={12} height={12} />}
+        />
+      </TipHeader>
+      <p>{data.text}</p>
+      <LearnMore href={data.url} target="_blank" rel="noreferrer">
         {t('readMore')}
-      </Link>
-    </Box>
+        <ArrowUpRight width={12} height={12} aria-hidden />
+      </LearnMore>
+    </Tip>
   );
 }
