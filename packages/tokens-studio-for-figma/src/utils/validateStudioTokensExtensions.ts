@@ -3,9 +3,11 @@ import { SingleToken } from '@/types/tokens';
 type StudioTokensExtension = NonNullable<SingleToken['$extensions']>['studio.tokens'];
 
 export default function validateStudioTokensExtensions(payload: SingleToken): StudioTokensExtension {
-  if (typeof payload?.$extensions?.['studio.tokens'] !== 'undefined') {
-    const studioTokensExtension = Object.keys(payload?.$extensions?.['studio.tokens']).reduce((accExt, k) => {
-      const extension = (payload?.$extensions?.['studio.tokens'] || {})[k];
+  const studioTokens = payload?.$extensions?.['studio.tokens'];
+  // Imported or synced data can contain null or a primitive here
+  if (studioTokens && typeof studioTokens === 'object') {
+    const studioTokensExtension = Object.keys(studioTokens).reduce((accExt, k) => {
+      const extension = studioTokens[k];
       if (extension && Object.values(extension).length > 0) {
         accExt[k] = extension;
       }
