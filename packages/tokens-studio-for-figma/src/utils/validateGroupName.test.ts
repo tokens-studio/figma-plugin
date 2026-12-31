@@ -412,3 +412,19 @@ describe('validateDuplicateGroupName', () => {
     });
   });
 });
+
+describe('group name validation with nameless tokens', () => {
+  const namelessTokens = [
+    { value: '1', type: 'sizing' },
+    { value: '1', type: 'sizing' },
+    { name: 'a.one', value: '1', type: 'sizing' },
+  ];
+
+  it('does not report them as duplicates when renaming', () => {
+    expect(validateRenameGroupName(namelessTokens, 'sizing', 'a', 'b')).toBeNull();
+  });
+
+  it('does not report them as duplicates when duplicating', () => {
+    expect(validateDuplicateGroupName({ core: namelessTokens }, ['core'], 'core', 'sizing', 'a', 'b')).toBeNull();
+  });
+});

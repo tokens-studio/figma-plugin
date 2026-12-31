@@ -683,7 +683,7 @@ export const tokenState = createModel<RootModel>()({
         tokens: {
           ...state.tokens,
           [data.parent]: state.tokens[data.parent].filter(
-            (token) => !(token.name.startsWith(`${data.path}.`) && token.type === data.type),
+            (token) => !(token.name?.startsWith(`${data.path}.`) && token.type === data.type),
           ),
         },
       };
@@ -697,7 +697,7 @@ export const tokenState = createModel<RootModel>()({
       } = data;
       const tokensInParent = state.tokens[parent] ?? [];
       const renamedTokensInParent = tokensInParent.map((token) => {
-        if (token.name.startsWith(`${oldName}.`) && token.type === type) {
+        if (token.name?.startsWith(`${oldName}.`) && token.type === type) {
           const { name, ...rest } = token;
           const newTokenName = name.replace(`${oldName}`, `${newName}`);
           return {
@@ -723,7 +723,7 @@ export const tokenState = createModel<RootModel>()({
         parent, oldName, newName, tokenSets, type,
       } = data;
       const selectedTokenGroup = state.tokens[parent].filter(
-        (token) => token.name.startsWith(`${oldName}.`) && token.type === type,
+        (token) => token.name?.startsWith(`${oldName}.`) && token.type === type,
       );
       const newTokenGroup = selectedTokenGroup.map((token) => {
         const { name, ...rest } = token;
@@ -1083,7 +1083,7 @@ export const tokenState = createModel<RootModel>()({
 
       const tokensInParent = rootState.tokenState.tokens[parent] ?? [];
       tokensInParent
-        .filter((token) => token.name.startsWith(`${newName}.`) && token.type === type)
+        .filter((token) => token.name?.startsWith(`${newName}.`) && token.type === type)
         .forEach((updatedToken) => {
           dispatch.tokenState.updateAliases({
             oldName: updatedToken.name.replace(`${newName}`, `${oldName}`),

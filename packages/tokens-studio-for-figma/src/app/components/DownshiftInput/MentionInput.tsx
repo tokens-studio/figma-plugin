@@ -22,6 +22,7 @@ import { getColorSwatchStyle } from '@/utils/color/getColorSwatchStyle';
 // Constants
 import { Properties } from '@/constants/Properties';
 import { TokenTypes } from '@/constants/TokenTypes';
+import { isNamedToken } from '@/utils/isNamedToken';
 
 export interface SuggestionDataItem {
   id: string;
@@ -64,7 +65,7 @@ export default function MentionsInput({
   const mentionData = useMemo<SuggestionDataItem[]>(() => {
     if (isDocumentationType(type as Properties)) {
       return resolvedTokens
-        .filter((token: SingleToken) => token.name !== initialName).sort((a, b) => (
+        .filter((token: SingleToken) => isNamedToken(token) && token.name !== initialName).sort((a, b) => (
           a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
         )).map((resolvedToken) => ({
           id: `${resolvedToken.name}}`,
@@ -72,7 +73,7 @@ export default function MentionsInput({
         }));
     }
     return resolvedTokens
-      .filter((token: SingleToken) => referenceTokenTypes.includes(token?.type) && token.name !== initialName).sort((a, b) => (
+      .filter((token: SingleToken) => isNamedToken(token) && referenceTokenTypes.includes(token?.type) && token.name !== initialName).sort((a, b) => (
         a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
       )).map((resolvedToken) => ({
         id: `${resolvedToken.name}}`,

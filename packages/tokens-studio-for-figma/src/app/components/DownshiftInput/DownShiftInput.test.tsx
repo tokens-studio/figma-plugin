@@ -303,4 +303,22 @@ describe('DownShiftInput', () => {
     });
     expect(await result.findByText('No suggestions found')).toBeInTheDocument();
   });
+
+  it('ignores tokens without a name', async () => {
+    const sizingCount = resolvedTokens.filter((token) => token.type === 'sizing').length;
+    const result = render(
+      <DownshiftInput
+        type="sizing"
+        resolvedTokens={[{ value: '4', type: 'sizing' } as SingleToken, ...resolvedTokens]}
+        setInputValue={mockSetInputValue}
+        handleChange={mockHandleChange}
+        value="{"
+        suffix
+      />,
+    );
+    result.getByTestId('downshift-input-suffix-button').click();
+    await waitFor(() => {
+      expect(result.getAllByTestId('downshift-input-item')).toHaveLength(sizingCount);
+    });
+  });
 });
